@@ -159,14 +159,19 @@ export class Sim {
     blob(42, midY, 3.0, ITEM.ore);
     blob(52, midY - 28, 2.2, ITEM.ore);
     blob(52, midY + 28, 2.2, ITEM.ore);
-    // umkämpft: Kohle auf halbem Weg und nahe der Mitte, Kristall oben/unten, Uranit im Zentrum
-    blob(46, midY - 13, 2.3, ITEM.coal);
-    blob(46, midY + 13, 2.3, ITEM.coal);
-    blob(cx, midY - 15, 2.7, ITEM.coal);
-    blob(cx, midY + 15, 2.7, ITEM.coal);
-    blob(cx, 9, 3.8, ITEM.crystal);
-    blob(cx, h - 10, 3.8, ITEM.crystal);
+    // Hinterland: Kohle und Kristall liegen hinter dem eigenen Haupthaus, jede Seite hat eigene Vorkommen.
+    // Stahl und Linse entstehen also hinten und müssen per Band nach vorn an die Front.
+    blob(14, midY - 14, 2.4, ITEM.coal);
+    blob(14, midY + 14, 2.4, ITEM.coal);
+    // etwas Erz direkt neben der Kohle: ein Stahlwerk im Hinterland kommt ohne lange Barren-Leitung aus
+    blob(21, midY - 19, 2.0, ITEM.ore);
+    blob(21, midY + 19, 2.0, ITEM.ore);
+    blob(9, midY - 26, 2.6, ITEM.crystal);
+    blob(9, midY + 26, 2.6, ITEM.crystal);
+    // umkämpft bleibt nur Stufe 3: Uranit im Zentrum und oben/unten auf der Mittellinie
     blob(cx, midY, 3.0, ITEM.uranite);
+    blob(cx, 10, 2.6, ITEM.uranite);
+    blob(cx, h - 11, 2.6, ITEM.uranite);
     // spiegeln
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w / 2; x++) this.deposit[this.idx(w - 1 - x, y)] = this.deposit[this.idx(x, y)];
