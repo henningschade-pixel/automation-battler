@@ -97,7 +97,21 @@ export const CONFIG = {
     maxChainNodes: 3,
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
   },
+
+  // KI-Verhaltensprofile: überschreiben einzelne Werte aus ai (für KI-gegen-KI und Balancing-Beobachtung)
+  aiProfiles: {
+    normal: { name: 'Normal' },
+    aggressiv: { name: 'Aggressiv', clusterMinutes: [0, 1, 2, 4, 6, 8, 10, 13, 16, 20], maxChainNodes: 5, towerThreshold: 25, steelMinute: 6 },
+    oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, steelMinute: 3 },
+    vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2 },
+  } as Record<string, { name: string } & Partial<AIConfig>>,
 };
+
+export type AIConfig = { thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number };
+export function aiConfig(profile: string): AIConfig {
+  const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
+  return { ...CONFIG.ai, ...o };
+}
 
 export type Kind = string; // 'hq' | 'belt' | 'tunnel' | 'splitter' | 'miner' | Verarbeitung | Druckgebäude
 

@@ -1,4 +1,4 @@
-import { CONFIG, DX, DY, ITEM, Kind, size } from '../config';
+import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, size } from '../config';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
 
@@ -27,9 +27,13 @@ export class AI {
   kernBuilt = 0;
   res = new Set<number>();
   sim!: Sim;
+  cfg: AIConfig;
+  profile: string;
 
-  constructor(p: number, seed: number) {
+  constructor(p: number, seed: number, profile = 'normal') {
     this.p = p;
+    this.profile = profile;
+    this.cfg = aiConfig(profile);
     this.rand = rng(seed);
   }
 
@@ -67,18 +71,18 @@ export class AI {
         return cmds;
       }
 
-    const want = CONFIG.ai.clusterMinutes.filter((m) => minutes >= m).length;
+    const want = this.cfg.clusterMinutes.filter((m) => minutes >= m).length;
     if (this.clusters.length < want && this.buildCluster(cmds)) return cmds;
-    if (minutes >= CONFIG.ai.steelMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildSteel(cmds)) return cmds;
+    if (minutes >= this.cfg.steelMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildSteel(cmds)) return cmds;
 
     const open = this.chains
-      .filter((c) => (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < CONFIG.ai.maxChainNodes))
+      .filter((c) => (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < this.cfg.maxChainNodes))
       .sort((a, b) => a.nodes.length - b.nodes.length);
     for (const c of open) if (this.extend(c, cmds)) return cmds;
     // Nichts anderes moeglich: vorhandene Ketten weiter verlaengern
     if (minutes >= 8)
     for (const c of this.chains)
-      if (c.purpose === 'front' && c.nodes.length < CONFIG.ai.maxChainNodes * 2 && this.extend(c, cmds)) return cmds;
+      if (c.purpose === 'front' && c.nodes.length < this.cfg.maxChainNodes * 2 && this.extend(c, cmds)) return cmds;
     return cmds;
   }
 
@@ -271,7 +275,7 @@ export class AI {
         const i = s.idx(x, y);
         const kind: Kind = !s.players[this.p].tech.tier2
           ? 'outpost'
-          : enemyP[i] > CONFIG.ai.towerThreshold || (c.nodes.length % 2 === 1 && this.rand() < 0.5) ? 'tower' : 'outpost';
+          : enemyP[i] > this.cfg.towerThreshold || (c.nodes.length % 2 === 1 && this.rand() < 0.5) ? 'tower' : 'outpost';
         if (!this.fits(kind, x, y)) continue;
         let border = 0;
         for (let yy = y - 3; yy <= y + 3; yy++)

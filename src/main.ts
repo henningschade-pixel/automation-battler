@@ -112,6 +112,7 @@ let tool: Tool | null = null;
 let dir = 0;
 let hover: [number, number] | null = null;
 let dragStart: [number, number] | null = null;
+let anchors: [number, number][] = []; // mit C gesetzte Zwischenpunkte beim Bandziehen
 let dragging = false;
 let removing = false;
 let lastOwnerKey = '';
@@ -120,6 +121,8 @@ let lastTech = '';
 
 let worker: Worker;
 const send = (m: any) => worker?.postMessage(m);
+const watching = () => !!S?.watch;
+const NAME = () => (watching() ? ['Blau', 'Rot'] : ['Du', 'KI']);
 
 // ---------- Pixi ----------
 const host = document.getElementById('game')!;
@@ -432,35 +435,30 @@ function anchor(kind: Kind, tx: number, ty: number): [number, number] {
   const [w, h] = size(kind);
   return [tx - Math.floor((w - 1) / 2), ty - Math.floor((h - 1) / 2)];
 }
-function beltPath(a: [number, number], b: [number, number]): [number, number, number][] {
-  const out: [number, number, number][] = [];
-  const dx = b[0] - a[0],
-    dy = b[1] - a[1];
-  if (!dx && !dy) return [[a[0], a[1], dir]];
-  const pts: [number, number][] = [];
-  const horizFirst = Math.abs(dx) >= Math.abs(dy);
-  let x = a[0],
-    y = a[1];
-  pts.push([x, y]);
-  const stepX = () => {
-    while (x !== b[0]) {
-      x += Math.sign(dx);
-      pts.push([x, y]);
+// Band-Weg über Wegpunkte (Start, Anker, Ziel): je Abschnitt erst die längere Achse, dann die kürzere
+function beltPath(wp: [number, number][]): [number, number, number][] {
+  const pts: [number, number][] = [wp[0]];
+  for (let i = 1; i < wp.length; i++) {
+    let [x, y] = wp[i - 1];
+    const [bx, by] = wp[i];
+    const dx = bx - x,
+      dy = by - y;
+    const stepX = () => {
+      while (x !== bx) pts.push([(x += Math.sign(dx)), y]);
+    };
+    const stepY = () => {
+      while (y !== by) pts.push([x, (y += Math.sign(dy))]);
+    };
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      stepX();
+      stepY();
+    } else {
+      stepY();
+      stepX();
     }
-  };
-  const stepY = () => {
-    while (y !== b[1]) {
-      y += Math.sign(dy);
-      pts.push([x, y]);
-    }
-  };
-  if (horizFirst) {
-    stepX();
-    stepY();
-  } else {
-    stepY();
-    stepX();
   }
+  if (pts.length === 1) return [[pts[0][0], pts[0][1], dir]];
+  const out: [number, number, number][] = [];
   for (let i = 0; i < pts.length; i++) {
     const [px, py] = pts[i];
     const [qx, qy] = i < pts.length - 1 ? pts[i + 1] : [px + (px - pts[i - 1][0]), py + (py - pts[i - 1][1])];
@@ -469,6 +467,7 @@ function beltPath(a: [number, number], b: [number, number]): [number, number, nu
   }
   return out;
 }
+const route = (): [number, number][] => [dragStart!, ...anchors, hover!];
 
 function radiusOf(kind: Kind) {
   if (PRESSURE[kind]) return PRESSURE[kind].radius;
@@ -483,13 +482,15 @@ function drawOverlay() {
   if (tool && tool.id === 'remove') {
     overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xff6b6b, width: 2 });
   } else if (tool && tool.id === 'belt' && dragging && dragStart) {
-    const path = beltPath(dragStart, hover);
+    const path = beltPath(route());
     for (let k = 0; k < path.length; k++) {
       const [x, y, d] = path[k];
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
       drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: 0 }, true, canPlace('belt', x, y));
     }
+    for (const [ax, ay] of anchors)
+      overlay.circle((ax + 0.5) * T, (ay + 0.5) * T, T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
   } else if (tool) {
     const kind = tool.id as Kind;
     const [ax, ay] = anchor(kind, tx, ty);
@@ -512,7 +513,13 @@ function drawOverlay() {
 
 // ---------- Eingabe ----------
 const canvas = app.canvas;
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (dragging && anchors.length) {
+    anchors.pop();
+    drawOverlay();
+  }
+});
 function tileAt(e: PointerEvent | WheelEvent): [number, number] {
   const r = canvas.getBoundingClientRect();
   const p = world.toLocal({ x: e.clientX - r.left, y: e.clientY - r.top });
@@ -524,11 +531,11 @@ let spaceDown = false;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const t = tileAt(e);
-  if (e.button === 1 || (e.button === 0 && spaceDown) || (e.button === 0 && !tool && !bAtTile(...t))) {
+  if (e.button === 1 || (e.button === 0 && spaceDown) || (e.button === 0 && (watching() || (!tool && !bAtTile(...t))))) {
     panning = { x: e.clientX, y: e.clientY, wx: world.x, wy: world.y };
     return;
   }
-  if (!S || S.winner >= 0) return;
+  if (!S || S.winner >= 0 || watching()) return;
   if (e.button === 2 || (tool && tool.id === 'remove')) {
     removing = true;
     send({ t: 'cmd', cmd: { t: 'remove', p: 0, x: t[0], y: t[1] } });
@@ -538,6 +545,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (tool.id === 'belt') {
     dragging = true;
     dragStart = t;
+    anchors = [];
     return;
   }
   const kind = tool.id as Kind;
@@ -561,7 +569,7 @@ canvas.addEventListener('pointerleave', () => {
 });
 const endDrag = () => {
   if (dragging && dragStart && hover) {
-    const path = beltPath(dragStart, hover);
+    const path = beltPath(route());
     for (let k = 0; k < path.length; k++) {
       const [x, y, d] = path[k];
       // Vorhandene Bänder bleiben beim Ziehen unverändert (Einmündung, Kreuzung); nur am Startpunkt
@@ -574,6 +582,7 @@ const endDrag = () => {
   }
   dragging = false;
   dragStart = null;
+  anchors = [];
   removing = false;
   panning = null;
 };
@@ -602,8 +611,30 @@ window.addEventListener('keydown', (e) => {
     spaceDown = true;
     e.preventDefault();
   }
+  if (dragging && dragStart) {
+    // Bandziehen: C setzt einen Anker, Rücktaste nimmt den letzten zurück, Esc bricht ab
+    if (k === 'c' && hover) {
+      const last = anchors[anchors.length - 1] ?? dragStart;
+      if (last[0] !== hover[0] || last[1] !== hover[1]) anchors.push([hover[0], hover[1]]);
+      drawOverlay();
+      return;
+    }
+    if (k === 'backspace') {
+      anchors.pop();
+      drawOverlay();
+      e.preventDefault();
+      return;
+    }
+    if (k === 'escape') {
+      dragging = false;
+      dragStart = null;
+      anchors = [];
+      drawOverlay();
+      return;
+    }
+  }
   keys.add(k);
-  const t = TOOLS.find((t) => t.key.toLowerCase() === k);
+  const t = watching() ? undefined : TOOLS.find((t) => t.key.toLowerCase() === k);
   if (t) selectTool(tool === t ? null : t);
   if (k === 'r') {
     dir = (dir + (e.shiftKey ? 3 : 1)) & 3;
@@ -657,14 +688,35 @@ function selectTool(t: Tool | null) {
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
   b.addEventListener('click', () => send({ t: 'speed', v: +b.dataset.speed! }));
 $('pause').addEventListener('click', () => send({ t: 'pause' }));
-$('restart').addEventListener('click', () => {
+// Spielmodus: Du gegen KI oder KI gegen KI, jeweils mit wählbarem KI-Verhalten
+const modeSel = $('mode') as HTMLSelectElement,
+  ai0Sel = $('ai0') as HTMLSelectElement,
+  ai1Sel = $('ai1') as HTMLSelectElement;
+const profOpts = Object.entries(CONFIG.aiProfiles)
+  .map(([id, p]) => `<option value="${id}">${p.name}</option>`)
+  .join('');
+ai0Sel.innerHTML = profOpts;
+ai1Sel.innerHTML = profOpts;
+const params = new URLSearchParams(location.hash.slice(1));
+if (params.get('mode') === 'eve') modeSel.value = 'eve';
+for (const [sel, key] of [[ai0Sel, 'blau'], [ai1Sel, 'rot']] as const) if (CONFIG.aiProfiles[params.get(key) ?? '']) sel.value = params.get(key)!;
+function restart() {
   $('end').hidden = true;
-  send({ t: 'restart', seed: CONFIG.seed });
-});
-$('again').addEventListener('click', () => {
-  $('end').hidden = true;
-  send({ t: 'restart', seed: CONFIG.seed });
-});
+  const eve = modeSel.value === 'eve';
+  ai0Sel.hidden = !eve;
+  ai0Sel.title = 'Verhalten der blauen KI';
+  ai1Sel.title = eve ? 'Verhalten der roten KI' : 'Verhalten der KI';
+  document.body.classList.toggle('watch', eve);
+  if (eve) {
+    selectTool(null);
+    $('help').hidden = true;
+  }
+  history.replaceState(null, '', eve ? `#mode=eve&blau=${ai0Sel.value}&rot=${ai1Sel.value}` : location.pathname + location.search);
+  send({ t: 'restart', seed: CONFIG.seed, profiles: [eve ? ai0Sel.value : null, ai1Sel.value] });
+}
+for (const el of [modeSel, ai0Sel, ai1Sel]) el.addEventListener('change', restart);
+$('restart').addEventListener('click', restart);
+$('again').addEventListener('click', restart);
 $('helpbtn').addEventListener('click', () => ($('help').hidden = false));
 $('helpclose').addEventListener('click', () => ($('help').hidden = true));
 $('fit').addEventListener('click', fit);
@@ -696,7 +748,10 @@ function updateHud() {
   const all = W * H;
   ($('terr0') as HTMLElement).style.width = `${(a / all) * 100}%`;
   ($('terr1') as HTMLElement).style.width = `${(b / all) * 100}%`;
-  $('terrtxt').textContent = `Du ${Math.round((a / all) * 100)}% · KI ${Math.round((b / all) * 100)}%`;
+  const [n0, n1] = NAME();
+  $('terrtxt').textContent = `${n0} ${Math.round((a / all) * 100)}% · ${n1} ${Math.round((b / all) * 100)}%`;
+  $('hq0l').textContent = watching() ? 'Haupthaus Blau' : 'Dein Haupthaus';
+  $('hq1l').textContent = watching() ? 'Haupthaus Rot' : 'KI-Haupthaus';
   const crit = CONFIG.territory.critical,
     max = CONFIG.territory.max;
   for (const p of [0, 1]) {
@@ -709,10 +764,13 @@ function updateHud() {
     btn.classList.toggle('on', !S.paused && +btn.dataset.speed! === S.speed);
 
   const me = S.players[0];
-  const storeHtml =
-    ITEMS.map((it, k) => (!it.raw && k && me.store[k] ? `<span><i class="dot" style="background:${hex(it.color)}"></i>${me.store[k]} ${it.name}</span>` : ''))
+  const storeOf = (st: number[]) =>
+    ITEMS.map((it, k) => (!it.raw && k && st[k] ? `<span><i class="dot" style="background:${hex(it.color)}"></i>${st[k]} ${it.name}</span>` : ''))
       .filter(Boolean)
       .join('') || '<span>leer</span>';
+  const storeHtml = watching()
+    ? [0, 1].map((p) => `<div class="storerow p${p}"><b>${NAME()[p]}</b>${storeOf(S.players[p].store)}</div>`).join('')
+    : storeOf(me.store);
   if ($('store').innerHTML !== storeHtml) $('store').innerHTML = storeHtml;
   const techHtml = Object.entries(CONFIG.tech)
     .map(([id, def]) => {
@@ -734,6 +792,9 @@ function updateHud() {
     .join('');
   // nur bei Änderung neu aufbauen, sonst geht ein Klick zwischen Drücken und Loslassen verloren
   if (techHtml !== lastTech) techBox.innerHTML = lastTech = techHtml;
+  techBox.style.display = watching() ? 'none' : '';
+  $('storehint').hidden = watching();
+  ($('store') as HTMLElement).style.flexDirection = watching() ? 'column' : '';
   for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
     const lk = locked(b.dataset.id!);
     b.classList.toggle('locked', lk);
@@ -748,14 +809,21 @@ function updateHud() {
     .map((k) => `<b>${KIND_NAME[k as Kind]}</b><span>${rates(k)}</span>`)
     .join('');
   if (rt !== lastRates) $('rates').innerHTML = lastRates = rt;
-  const ai = S.players[1];
-  $('aitech').textContent = `KI: Stufe ${ai.tech.tier3 ? 3 : ai.tech.tier2 ? 2 : 1}, Band ${ai.tech.belt}, Bohrer ${ai.tech.miner}, Druck ${ai.tech.pressure}`;
+  const techLine = (p: number) => {
+    const t = S.players[p].tech;
+    const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
+    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druck ${t.pressure}</span>`;
+  };
+  const aiHtml = (watching() ? [0, 1] : [1]).map(techLine).join('');
+  if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
 
   for (const ev of S.events) toast(ev);
   if (S.winner >= 0 && $('end').hidden) {
     $('end').hidden = false;
-    $('endtitle').textContent = S.winner === 0 ? 'Gewonnen' : S.winner === 1 ? 'Verloren' : 'Unentschieden';
-    $('endtxt').textContent = `${S.endReason}. Gebiet: Du ${a}, KI ${b} Kacheln.`;
+    $('endtitle').textContent = watching()
+      ? S.winner === 2 ? 'Unentschieden' : `${NAME()[S.winner]} gewinnt`
+      : S.winner === 0 ? 'Gewonnen' : S.winner === 1 ? 'Verloren' : 'Unentschieden';
+    $('endtxt').textContent = `${S.endReason}. Gebiet: ${n0} ${a}, ${n1} ${b} Kacheln.`;
   }
 }
 
@@ -770,7 +838,7 @@ function toast(txt: string) {
 function updateInfo() {
   const info = $('info');
   if (!S || !hover) {
-    info.textContent = tool ? `${tool.desc} ${rates(tool.id)}` : 'Werkzeug wählen (1-8) oder über die Karte fahren. Ziehen verschiebt, Mausrad zoomt.';
+    info.textContent = watching() ? 'Zuschauen: Ziehen verschiebt, Mausrad zoomt, über die Karte fahren zeigt Details. Oben Tempo, Pause und KI-Verhalten.' : tool ? `${tool.desc} ${rates(tool.id)}` : 'Werkzeug wählen (1-8) oder über die Karte fahren. Ziehen verschiebt, Mausrad zoomt.';
     return;
   }
   const [x, y] = hover;
@@ -780,9 +848,9 @@ function updateInfo() {
   }
   const i = y * W + x;
   const v = S.v[i];
-  const own = ['neutral', 'deins', 'KI'][S.owner[i]];
+  const own = watching() ? ['neutral', 'Blau', 'Rot'][S.owner[i]] : ['neutral', 'deins', 'KI'][S.owner[i]];
   const dep = deposit[i] ? ` · ${ITEM_NAME[deposit[i]]}-Vorkommen` : '';
-  let txt = `(${x},${y}) ${own} · Besitz ${v > 0 ? '+' : ''}${Math.round(v / 10)}% · Druck du ${Math.round(S.pp[i] / 10)} / KI ${Math.round(S.pa[i] / 10)}${dep}`;
+  let txt = `(${x},${y}) ${own} · Besitz ${v > 0 ? '+' : ''}${Math.round(v / 10)}% · Druck ${NAME()[0].toLowerCase()} ${Math.round(S.pp[i] / 10)} / ${NAME()[1]} ${Math.round(S.pa[i] / 10)}${dep}`;
   const b = bAtTile(x, y);
   if (b) {
     const inv = b.inv
@@ -797,7 +865,7 @@ function updateInfo() {
     }
     if (RECIPES[b.kind]) st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
     const rt = rates(b.kind);
-    txt += ` — ${KIND_NAME[b.kind as Kind]} (${b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
+    txt += ` — ${KIND_NAME[b.kind as Kind]} (${watching() ? NAME()[b.p] : b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
     if (b.item) txt += ` · trägt ${ITEM_NAME[b.item]}`;
   } else if (tool) txt += ` — ${KIND_NAME[tool.id as Kind] ?? ''} ${rates(tool.id)}`;
   info.textContent = txt;
@@ -834,3 +902,5 @@ worker.onmessage = (e: MessageEvent) => {
 window.addEventListener('resize', () => setTimeout(fit, 50));
 selectTool(null);
 (window as any).__dbg = { world, T, deposit: () => deposit, canvas };
+
+if (modeSel.value === 'eve') restart();

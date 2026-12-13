@@ -1,7 +1,8 @@
 import { CONFIG, PRESSURE } from './config';
 import { Sim, type Cmd } from './sim/sim';
 
-let sim = new Sim();
+let profiles: (string | null)[] = [null, 'normal']; // null = Mensch
+let sim = new Sim(CONFIG.seed, profiles);
 let speed = 1;
 let paused = false;
 let last = performance.now();
@@ -47,6 +48,8 @@ function snapshot() {
     events,
     paused,
     speed,
+    watch: !!profiles[0],
+    profiles,
   };
 }
 
@@ -57,6 +60,7 @@ function init() {
 self.onmessage = (e: MessageEvent) => {
   const m = e.data;
   if (m.t === 'cmd') {
+    if (profiles[0]) return; // KI gegen KI: nur zuschauen
     const c = m.cmd as Cmd;
     c.p = 0; // der Mensch steuert immer Seite 0
     sim.queue.push(c);
@@ -66,7 +70,8 @@ self.onmessage = (e: MessageEvent) => {
   } else if (m.t === 'pause') {
     paused = !paused;
   } else if (m.t === 'restart') {
-    sim = new Sim(m.seed ?? CONFIG.seed);
+    if (m.profiles) profiles = m.profiles;
+    sim = new Sim(m.seed ?? CONFIG.seed, profiles);
     paused = false;
     owed = 0;
     init();

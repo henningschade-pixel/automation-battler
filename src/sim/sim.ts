@@ -65,10 +65,13 @@ export class Sim {
   hqId = [0, 0];
   winner = -1; // 0 Spieler, 1 KI, 2 Unentschieden
   endReason = '';
-  ai: AI;
+  ais: (AI | null)[]; // KI je Seite; Seite 0 ist null, wenn ein Mensch spielt
+  get ai() {
+    return this.ais[1]!;
+  }
   events: string[] = [];
 
-  constructor(seed = CONFIG.seed) {
+  constructor(seed = CONFIG.seed, profiles: (string | null)[] = [null, 'normal']) {
     const n = this.w * this.h;
     this.rand = rng(seed);
     this.deposit = new Uint8Array(n);
@@ -79,7 +82,7 @@ export class Sim {
     this.pa = new Int32Array(n);
     for (let p = 0; p < 2; p++) this.players.push({ tech: Object.fromEntries(Object.keys(CONFIG.tech).map((t) => [t, 0])), store: new Array(N_ITEMS).fill(0) });
     this.genMap();
-    this.ai = new AI(1, seed ^ 0x5bd1e995);
+    this.ais = [0, 1].map((p) => (profiles[p] ? new AI(p, seed ^ (p ? 0x5bd1e995 : 0x2c1b3c6d), profiles[p]!) : null));
   }
 
   idx(x: number, y: number) {
@@ -258,15 +261,15 @@ export class Sim {
       for (const k in cost) if (ps.store[+k] < cost[k]) return;
       for (const k in cost) ps.store[+k] -= cost[k];
       ps.tech[c.tech] = lvl + 1;
-      if (c.p === 0) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
-      else this.events.push(`KI erforscht ${def.name} ${lvl + 1}`);
+      if (c.p === 0 && !this.ais[0]) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
+      else this.events.push(`${this.ais[0] ? (c.p ? 'Rot' : 'Blau') : 'KI'} erforscht ${def.name} ${lvl + 1}`);
     }
   }
 
   // ---------- Simulation ----------
   step() {
     if (this.winner >= 0) return;
-    if (this.tick % CONFIG.ai.thinkInterval === 0) for (const c of this.ai.think(this)) this.queue.push(c);
+    for (const ai of this.ais) if (ai && this.tick % ai.cfg.thinkInterval === 0) for (const c of ai.think(this)) this.queue.push(c);
     const q = this.queue;
     this.queue = [];
     for (const c of q) this.apply(c);
@@ -536,7 +539,7 @@ export class Sim {
       this.removeBuilding(b);
       if (b.kind === 'hq') {
         this.winner = 1 - b.p;
-        this.endReason = b.p === 0 ? 'Dein Haupthaus wurde übernommen' : 'Das Haupthaus der KI ist übernommen';
+        this.endReason = this.ais[0] ? `Das Haupthaus von ${b.p ? 'Rot' : 'Blau'} ist übernommen` : b.p === 0 ? 'Dein Haupthaus wurde übernommen' : 'Das Haupthaus der KI ist übernommen';
       }
     }
   }

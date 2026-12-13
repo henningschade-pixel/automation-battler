@@ -48,7 +48,10 @@ aside p{margin:0;color:var(--dim);font-size:12.5px}
 .pips{display:flex;gap:3px;align-items:center}
 .pip{width:9px;height:9px;border-radius:2px;background:#0d1013;border:1px solid #4a5562}
 .pip.on{background:var(--p0);border-color:var(--p0)}
-#aitech{font-size:12px;color:var(--p1)}
+#aitech{font-size:12px;color:var(--p1);display:grid;gap:4px}#aitech .p0{color:var(--p0)}
+.match{display:flex;gap:6px}select{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px}select.p0{border-color:var(--p0)}select.p1{border-color:var(--p1)}
+.storerow{display:flex;gap:10px;flex-wrap:wrap}.storerow>b{min-width:36px}
+body.watch #tools{display:none}
 .legend{display:grid;gap:4px;font-size:12px;color:var(--dim)}
 footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line);padding:8px 10px;display:grid;gap:6px}
 #tools{display:flex;gap:6px;flex-wrap:wrap}
@@ -92,17 +95,22 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 </head>
 <body>
 <header>
-  <h1>Automation-Battler <small>Prototyp 0.7</small></h1>
+  <h1>Automation-Battler <small>Prototyp 0.8</small></h1>
   <div class="clock" id="time" title="Restzeit der Partie">30:00</div>
   <div class="meter"><label id="terrtxt">Gebiet</label><div class="bar"><i id="terr0" style="background:var(--p0)"></i><i class="grow"></i><i id="terr1" style="background:var(--p1)"></i></div></div>
   <div class="hqs" title="Wie sicher das Haupthaus ist. Leer = vom Gegner übernommen.">
-    <span class="p0">Dein Haupthaus</span><div class="bar"><i id="hq0" style="background:var(--p0)"></i></div>
-    <span class="p1">KI-Haupthaus</span><div class="bar"><i id="hq1" style="background:var(--p1)"></i></div>
+    <span class="p0" id="hq0l">Dein Haupthaus</span><div class="bar"><i id="hq0" style="background:var(--p0)"></i></div>
+    <span class="p1" id="hq1l">KI-Haupthaus</span><div class="bar"><i id="hq1" style="background:var(--p1)"></i></div>
   </div>
   <div class="grow"></div>
   <div class="speed">
     <button id="pause">Pause</button>
-    <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
+    <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button><button data-speed="16">16×</button>
+  </div>
+  <div class="match" title="Spielmodus und KI-Verhalten. Eine Änderung startet die Partie neu.">
+    <select id="mode" aria-label="Spielmodus"><option value="pve">Du gegen KI</option><option value="eve">KI gegen KI (zuschauen)</option></select>
+    <select id="ai0" aria-label="Verhalten Blau" class="p0" hidden></select>
+    <select id="ai1" aria-label="Verhalten Rot" class="p1"></select>
   </div>
   <button id="fit" title="Karte einpassen (F)">Einpassen</button>
   <button id="restart">Neu</button>
@@ -134,7 +142,8 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
       <h3>Steuerung</h3>
       <ul>
         <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
-        <li>Bänder: mit der Maus ziehen. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
+        <li>Bänder: mit der Maus ziehen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
+        <li>Zuschauen: oben „KI gegen KI“ wählen und für Blau und Rot je ein Verhalten (Normal, Aggressiv, Ökonom, Vorsichtig). Tempo bis 16×, Pause und Kamera funktionieren wie im Spiel.</li>
         <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
       </ul>
       <p style="margin-top:12px">Tipp zum Start: Bohrer direkt neben eine Schmelze auf das Erz bei deinem Haupthaus setzen, dann ein Band von der Schmelze zu einem Ausleger am Rand.</p>
@@ -153,7 +162,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 <aside>
   <h2>Haupthaus-Lager</h2>
   <div id="store"></div>
-  <p>Forschung kostet veredelte Stoffe aus diesem Lager. Leite sie per Band ins Haupthaus.</p>
+  <p id="storehint">Forschung kostet veredelte Stoffe aus diesem Lager. Leite sie per Band ins Haupthaus.</p>
   <div id="tech"></div>
   <div id="aitech"></div>
   <h2>Produktionsraten</h2>
