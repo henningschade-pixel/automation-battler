@@ -52,6 +52,14 @@ aside p{margin:0;color:var(--dim);font-size:12.5px}
 .match{display:flex;gap:6px}select{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px}select.p0{border-color:var(--p0)}select.p1{border-color:var(--p1)}
 .storerow{display:flex;gap:10px;flex-wrap:wrap}.storerow>b{min-width:36px}
 body.watch #tools{display:none}
+body.pvp #ai1,body.pvp #ai0{display:none}
+#netchip.ok{border-color:#2f7d4f;color:#8fe0ad}#netchip.bad{border-color:#a33;color:#ff9a8a}
+.mpcode{font:700 40px/1 "Chakra Petch",sans-serif;letter-spacing:.15em;margin:10px 0;color:var(--hi)}
+.card.mp input{font:inherit;color:var(--ink);background:#0d1013;border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:34px}
+.card.mp #mpcode{width:110px;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.card.mp .mplink{width:100%}
+.mprow,.mpbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px!important}
+.card .note{color:var(--dim);font-size:13px}
 .legend{display:grid;gap:4px;font-size:12px;color:var(--dim)}
 footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line);padding:8px 10px;display:grid;gap:6px}
 #tools{display:flex;gap:6px;flex-wrap:wrap}
@@ -108,10 +116,11 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
     <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button><button data-speed="16">16×</button>
   </div>
   <div class="match" title="Spielmodus und KI-Verhalten. Eine Änderung startet die Partie neu.">
-    <select id="mode" aria-label="Spielmodus"><option value="pve">Du gegen KI</option><option value="eve">KI gegen KI (zuschauen)</option></select>
+    <select id="mode" aria-label="Spielmodus"><option value="pve">Du gegen KI</option><option value="eve">KI gegen KI (zuschauen)</option><option value="pvp">Online gegen Mensch</option></select>
     <select id="ai0" aria-label="Verhalten Blau" class="p0" hidden></select>
     <select id="ai1" aria-label="Verhalten Rot" class="p1"></select>
   </div>
+  <button id="netchip" hidden title="Mehrspieler-Raum"></button>
   <button id="fit" title="Karte einpassen (F)">Einpassen</button>
   <button id="restart">Neu</button>
   <button id="helpbtn">Hilfe</button>
@@ -139,6 +148,12 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
         <li>Volle Druckgebäude reichen überschüssige Barren an wegführende Bänder weiter. So lassen sich Ketten bauen.</li>
         <li>Jeder Barren ist eine Entscheidung: an die Front für mehr Gebiet oder ins Haupthaus für Weiterentwicklung. Dort schaltest du Stufe 2 und 3 frei und forschst Bandtempo, Bohrertempo und Druckstärke.</li>
       </ul>
+      <h3>Online gegen einen Menschen</h3>
+      <ul>
+        <li>Oben „Online gegen Mensch“ wählen, dann „Raum erstellen“. Den Code oder Link an den Mitspieler geben; der wählt „Mitspielen“ und gibt den Code ein (oder öffnet den Link).</li>
+        <li>Wer den Raum erstellt, spielt <b class="p0">Blau</b>, wer beitritt <b class="p1">Rot</b>. Pause, Tempo und „Neu“ gelten für beide.</li>
+        <li>Bricht die Verbindung ab, hält die Partie an und läuft weiter, sobald beide wieder verbunden sind. Nach Neuladen der Seite: „Online gegen Mensch“ → „Partie fortsetzen“.</li>
+      </ul>
       <h3>Steuerung</h3>
       <ul>
         <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
@@ -150,6 +165,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
       <p style="margin-top:14px"><button id="helpclose" class="on">Los geht's</button></p>
     </div>
   </div>
+  <div class="modal" id="mpwait" hidden><div class="card mp" id="mpcard"></div></div>
   <div class="modal" id="end" hidden>
     <div class="card" style="text-align:center">
       <h2 id="endtitle">Ende</h2>

@@ -104,7 +104,7 @@ export class Sim {
       for (let y = Math.floor(cy - r); y <= cy + r; y++)
         for (let x = Math.floor(cx - r); x <= cx + r; x++) {
           if (!this.inb(x, y) || x >= w / 2) continue;
-          const d = Math.hypot(x - cx, y - cy);
+          const d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)); // sqrt ist in allen Browsern bitgleich, hypot nicht
           if (d <= r && (d < r - 1 || this.rand() < 0.6)) this.deposit[this.idx(x, y)] = type;
         }
     };
@@ -147,7 +147,7 @@ export class Sim {
           // Mittelpunkt der Zone entscheidet
           const zx = Math.floor(xx / C) * C + (C - 1) / 2,
             zy = Math.floor(yy / C) * C + (C - 1) / 2;
-          if (Math.hypot(zx - cx, zy - cy) <= R + 0.3) {
+          if (Math.sqrt((zx - cx) * (zx - cx) + (zy - cy) * (zy - cy)) <= R + 0.3) {
             const i = this.idx(xx, yy);
             this.v[i] = p === 0 ? CONFIG.territory.max : -CONFIG.territory.max;
             this.owner[i] = p + 1;
@@ -261,9 +261,39 @@ export class Sim {
       for (const k in cost) if (ps.store[+k] < cost[k]) return;
       for (const k in cost) ps.store[+k] -= cost[k];
       ps.tech[c.tech] = lvl + 1;
-      if (c.p === 0 && !this.ais[0]) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
-      else this.events.push(`${this.ais[0] ? (c.p ? 'Rot' : 'Blau') : 'KI'} erforscht ${def.name} ${lvl + 1}`);
+      if (c.p === 0 && !this.ais[0] && this.ais[1]) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
+      else this.events.push(`${this.named() ? (c.p ? 'Rot' : 'Blau') : 'KI'} erforscht ${def.name} ${lvl + 1}`);
     }
+  }
+
+  /** Seiten heißen Blau/Rot statt Du/KI: KI gegen KI oder Mensch gegen Mensch */
+  named() {
+    return !!this.ais[0] || !this.ais[1];
+  }
+
+  /** Prüfsumme des Spielstands (FNV-1a). Beide Rechner im Mehrspieler müssen beim selben Tick denselben Wert haben. */
+  hash() {
+    let h = 2166136261;
+    const add = (n: number) => {
+      h ^= n | 0;
+      h = Math.imul(h, 16777619);
+    };
+    add(this.tick);
+    add(this.winner);
+    for (let i = 0; i < this.v.length; i++) {
+      add(this.v[i]);
+      add(this.owner[i]);
+    }
+    for (const b of this.buildings.values()) {
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.build);
+      for (const n of b.inv) add(n);
+      add(b.outq.length);
+    }
+    for (const p of this.players) {
+      for (const n of p.store) add(n);
+      for (const k in p.tech) add(p.tech[k]);
+    }
+    return h >>> 0;
   }
 
   // ---------- Simulation ----------
@@ -539,7 +569,7 @@ export class Sim {
       this.removeBuilding(b);
       if (b.kind === 'hq') {
         this.winner = 1 - b.p;
-        this.endReason = this.ais[0] ? `Das Haupthaus von ${b.p ? 'Rot' : 'Blau'} ist übernommen` : b.p === 0 ? 'Dein Haupthaus wurde übernommen' : 'Das Haupthaus der KI ist übernommen';
+        this.endReason = this.named() ? `Das Haupthaus von ${b.p ? 'Rot' : 'Blau'} ist übernommen` : b.p === 0 ? 'Dein Haupthaus wurde übernommen' : 'Das Haupthaus der KI ist übernommen';
       }
     }
   }

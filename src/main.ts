@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, size, techFor } from './config';
 import SimWorker from './worker?worker';
+import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpRestart, mpResume, mpSaved } from './net/mp';
 
 const T = 24; // Pixel pro Kachel
 const COL = {
@@ -60,7 +61,7 @@ const TOOLS: Tool[] = [
 // ---------- Produktionsraten (aus config.ts, mit aktueller Tech) ----------
 const perMin = (ticks: number) => Math.round(((60 * CONFIG.ticksPerSecond) / ticks) * 10) / 10;
 function rates(kind: string): string {
-  const tech = S ? S.players[0].tech : { belt: 0, miner: 0, pressure: 0 };
+  const tech = S ? S.players[ME()].tech : { belt: 0, miner: 0, pressure: 0 };
   const pb = (100 + CONFIG.pressureTechBonus * tech.pressure) / 100;
   const r = RECIPES[kind],
     p = PRESSURE[kind];
@@ -120,9 +121,16 @@ let lastRates = '';
 let lastTech = '';
 
 let worker: Worker;
-const send = (m: any) => worker?.postMessage(m);
+const netStats = { insync: 0, desync: 0 };
+// Eingaben gehen im Mehrspieler als Gast ans Netz, sonst an den eigenen Worker
+const send = (m: any) => {
+  if (mpLocal(m)) return;
+  worker?.postMessage(m);
+};
 const watching = () => !!S?.watch;
-const NAME = () => (watching() ? ['Blau', 'Rot'] : ['Du', 'KI']);
+const pvp = () => !!S && S.mode !== undefined && S.mode !== 'solo';
+const ME = () => (S?.me ?? 0) as number; // eigene Seite: 0 Blau, 1 Rot
+const NAME = () => (watching() ? ['Blau', 'Rot'] : pvp() ? (ME() === 0 ? ['Du', 'Gegner'] : ['Gegner', 'Du']) : ['Du', 'KI']);
 
 // ---------- Pixi ----------
 const host = document.getElementById('game')!;
@@ -411,7 +419,7 @@ function bAtTile(x: number, y: number) {
 }
 function locked(kind: string) {
   const need = techFor(kind);
-  return !!need && !!S && !S.players[0].tech[need];
+  return !!need && !!S && !S.players[ME()].tech[need];
 }
 function canPlace(kind: Kind, x: number, y: number) {
   if (locked(kind)) return false;
@@ -420,14 +428,14 @@ function canPlace(kind: Kind, x: number, y: number) {
     for (let xx = x; xx < x + w; xx++) {
       if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
       const ex = bAtTile(xx, yy);
-      if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === 0 && w === 1)) return false;
-      if (S.owner[yy * W + xx] !== 1) return false;
+      if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && w === 1)) return false;
+      if (S.owner[yy * W + xx] !== ME() + 1) return false;
     }
   if (kind === 'miner') {
     const d = deposit[y * W + x];
     if (!d) return false;
     const t = MINING[d].tech;
-    if (t && !S.players[0].tech[t]) return false;
+    if (t && !S.players[ME()].tech[t]) return false;
   }
   return true;
 }
@@ -487,7 +495,7 @@ function drawOverlay() {
       const [x, y, d] = path[k];
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: 0 }, true, canPlace('belt', x, y));
+      drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: ME() }, true, canPlace('belt', x, y));
     }
     for (const [ax, ay] of anchors)
       overlay.circle((ax + 0.5) * T, (ay + 0.5) * T, T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
@@ -500,7 +508,7 @@ function drawOverlay() {
     if (r) {
       overlay.circle((ax + w / 2) * T, (ay + h / 2) * T, (r + 0.5) * T).fill({ color: COL.p0, alpha: 0.08 }).stroke({ color: COL.p0, width: 1.5, alpha: 0.6 });
     }
-    drawBuilding(overlay, { kind, x: ax, y: ay, w, h, dir, p: 0, mult: 0 }, true, ok);
+    drawBuilding(overlay, { kind, x: ax, y: ay, w, h, dir, p: ME(), mult: 0 }, true, ok);
   } else {
     const b = bAtTile(tx, ty);
     if (b) {
@@ -538,7 +546,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!S || S.winner >= 0 || watching()) return;
   if (e.button === 2 || (tool && tool.id === 'remove')) {
     removing = true;
-    send({ t: 'cmd', cmd: { t: 'remove', p: 0, x: t[0], y: t[1] } });
+    send({ t: 'cmd', cmd: { t: 'remove', p: ME(), x: t[0], y: t[1] } });
     return;
   }
   if (!tool) return;
@@ -550,7 +558,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   const kind = tool.id as Kind;
   const [ax, ay] = anchor(kind, t[0], t[1]);
-  send({ t: 'cmd', cmd: { t: 'place', p: 0, kind, x: ax, y: ay, dir } });
+  send({ t: 'cmd', cmd: { t: 'place', p: ME(), kind, x: ax, y: ay, dir } });
 });
 canvas.addEventListener('pointermove', (e) => {
   if (panning) {
@@ -560,7 +568,7 @@ canvas.addEventListener('pointermove', (e) => {
   const t = tileAt(e);
   const changed = !hover || hover[0] !== t[0] || hover[1] !== t[1];
   hover = t;
-  if (removing && changed) send({ t: 'cmd', cmd: { t: 'remove', p: 0, x: t[0], y: t[1] } });
+  if (removing && changed) send({ t: 'cmd', cmd: { t: 'remove', p: ME(), x: t[0], y: t[1] } });
   if (changed) updateInfo();
 });
 canvas.addEventListener('pointerleave', () => {
@@ -576,7 +584,7 @@ const endDrag = () => {
       // wird ein Band weitergeführt und dabei gedreht
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      send({ t: 'cmd', cmd: { t: 'place', p: 0, kind: 'belt', x, y, dir: d } });
+      send({ t: 'cmd', cmd: { t: 'place', p: ME(), kind: 'belt', x, y, dir: d } });
     }
     if (path.length > 1) dir = path[path.length - 1][2];
   }
@@ -702,6 +710,17 @@ if (params.get('mode') === 'eve') modeSel.value = 'eve';
 for (const [sel, key] of [[ai0Sel, 'blau'], [ai1Sel, 'rot']] as const) if (CONFIG.aiProfiles[params.get(key) ?? '']) sel.value = params.get(key)!;
 function restart() {
   $('end').hidden = true;
+  if (MP) {
+    // Mehrspieler: nur der Gastgeber startet neu (der Gast bittet ihn darum)
+    if (MP.host) mpRestart();
+    else send({ t: 'restart' });
+    return;
+  }
+  if (modeSel.value === 'pvp') {
+    modeSel.value = 'pve';
+    openOnline();
+    return;
+  }
   const eve = modeSel.value === 'eve';
   ai0Sel.hidden = !eve;
   ai0Sel.title = 'Verhalten der blauen KI';
@@ -714,7 +733,13 @@ function restart() {
   history.replaceState(null, '', eve ? `#mode=eve&blau=${ai0Sel.value}&rot=${ai1Sel.value}` : location.pathname + location.search);
   send({ t: 'restart', seed: CONFIG.seed, profiles: [eve ? ai0Sel.value : null, ai1Sel.value] });
 }
-for (const el of [modeSel, ai0Sel, ai1Sel]) el.addEventListener('change', restart);
+for (const el of [modeSel, ai0Sel, ai1Sel]) el.addEventListener('change', () => {
+  if (MP && el === modeSel && modeSel.value !== 'pvp') {
+    mpLeave(true);
+    return;
+  }
+  restart();
+});
 $('restart').addEventListener('click', restart);
 $('again').addEventListener('click', restart);
 $('helpbtn').addEventListener('click', () => ($('help').hidden = false));
@@ -726,14 +751,14 @@ techBox.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('button');
   if (!btn?.dataset.tech || !S) return;
   const def = CONFIG.tech[btn.dataset.tech];
-  const me = S.players[0];
+  const me = S.players[ME()];
   const cost = def.costs[me.tech[btn.dataset.tech]];
   if (!cost) return toast(`${def.name} ist fertig erforscht`);
   if (def.needs && !me.tech[def.needs]) return toast(`Zuerst ${CONFIG.tech[def.needs].name} erforschen.`);
   const miss = Object.keys(cost).filter((k) => me.store[+k] < cost[+k]);
   if (miss.length)
     return toast(`Zu wenig im Haupthaus-Lager. Leite ${miss.map((k) => ITEM_NAME[+k]).join(' und ')} per Band ins Haupthaus.`);
-  send({ t: 'cmd', cmd: { t: 'research', p: 0, tech: btn.dataset.tech } });
+  send({ t: 'cmd', cmd: { t: 'research', p: ME(), tech: btn.dataset.tech } });
 });
 
 function fmt(t: number) {
@@ -750,8 +775,9 @@ function updateHud() {
   ($('terr1') as HTMLElement).style.width = `${(b / all) * 100}%`;
   const [n0, n1] = NAME();
   $('terrtxt').textContent = `${n0} ${Math.round((a / all) * 100)}% · ${n1} ${Math.round((b / all) * 100)}%`;
-  $('hq0l').textContent = watching() ? 'Haupthaus Blau' : 'Dein Haupthaus';
-  $('hq1l').textContent = watching() ? 'Haupthaus Rot' : 'KI-Haupthaus';
+  $('hq0l').textContent = watching() ? 'Haupthaus Blau' : pvp() ? (ME() === 0 ? 'Dein Haupthaus' : 'Gegner (Blau)') : 'Dein Haupthaus';
+  $('hq1l').textContent = watching() ? 'Haupthaus Rot' : pvp() ? (ME() === 1 ? 'Dein Haupthaus' : 'Gegner (Rot)') : 'KI-Haupthaus';
+  updateNetChip();
   const crit = CONFIG.territory.critical,
     max = CONFIG.territory.max;
   for (const p of [0, 1]) {
@@ -763,7 +789,7 @@ function updateHud() {
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
     btn.classList.toggle('on', !S.paused && +btn.dataset.speed! === S.speed);
 
-  const me = S.players[0];
+  const me = S.players[ME()];
   const storeOf = (st: number[]) =>
     ITEMS.map((it, k) => (!it.raw && k && st[k] ? `<span><i class="dot" style="background:${hex(it.color)}"></i>${st[k]} ${it.name}</span>` : ''))
       .filter(Boolean)
@@ -814,7 +840,7 @@ function updateHud() {
     const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
     return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druck ${t.pressure}</span>`;
   };
-  const aiHtml = (watching() ? [0, 1] : [1]).map(techLine).join('');
+  const aiHtml = (watching() ? [0, 1] : [1 - ME()]).map(techLine).join('');
   if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
 
   for (const ev of S.events) toast(ev);
@@ -822,7 +848,7 @@ function updateHud() {
     $('end').hidden = false;
     $('endtitle').textContent = watching()
       ? S.winner === 2 ? 'Unentschieden' : `${NAME()[S.winner]} gewinnt`
-      : S.winner === 0 ? 'Gewonnen' : S.winner === 1 ? 'Verloren' : 'Unentschieden';
+      : S.winner === 2 ? 'Unentschieden' : S.winner === ME() ? 'Gewonnen' : 'Verloren';
     $('endtxt').textContent = `${S.endReason}. Gebiet: ${n0} ${a}, ${n1} ${b} Kacheln.`;
   }
 }
@@ -848,7 +874,7 @@ function updateInfo() {
   }
   const i = y * W + x;
   const v = S.v[i];
-  const own = watching() ? ['neutral', 'Blau', 'Rot'][S.owner[i]] : ['neutral', 'deins', 'KI'][S.owner[i]];
+  const own = watching() ? ['neutral', 'Blau', 'Rot'][S.owner[i]] : pvp() ? ['neutral', ...NAME()][S.owner[i]] : ['neutral', 'deins', 'KI'][S.owner[i]];
   const dep = deposit[i] ? ` · ${ITEM_NAME[deposit[i]]}-Vorkommen` : '';
   let txt = `(${x},${y}) ${own} · Besitz ${v > 0 ? '+' : ''}${Math.round(v / 10)}% · Druck ${NAME()[0].toLowerCase()} ${Math.round(S.pp[i] / 10)} / ${NAME()[1]} ${Math.round(S.pa[i] / 10)}${dep}`;
   const b = bAtTile(x, y);
@@ -865,7 +891,7 @@ function updateInfo() {
     }
     if (RECIPES[b.kind]) st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
     const rt = rates(b.kind);
-    txt += ` — ${KIND_NAME[b.kind as Kind]} (${watching() ? NAME()[b.p] : b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
+    txt += ` — ${KIND_NAME[b.kind as Kind]} (${watching() || pvp() ? NAME()[b.p] : b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
     if (b.item) txt += ` · trägt ${ITEM_NAME[b.item]}`;
   } else if (tool) txt += ` — ${KIND_NAME[tool.id as Kind] ?? ''} ${rates(tool.id)}`;
   info.textContent = txt;
@@ -875,7 +901,10 @@ function updateInfo() {
 worker = new SimWorker();
 worker.onmessage = (e: MessageEvent) => {
   const m = e.data;
+  if (m.t === 'insync' || m.t === 'desync') netStats[m.t as 'insync' | 'desync']++;
+  if (mpFromWorker(m)) return;
   if (m.t === 'init') {
+    $('end').hidden = true;
     W = m.w;
     H = m.h;
     deposit = m.deposit;
@@ -901,6 +930,87 @@ worker.onmessage = (e: MessageEvent) => {
 
 window.addEventListener('resize', () => setTimeout(fit, 50));
 selectTool(null);
-(window as any).__dbg = { world, T, deposit: () => deposit, canvas };
+setupOnline();
+(window as any).__dbg = { world, T, deposit: () => deposit, canvas, send, S: () => S, net: () => netStats };
 
 if (modeSel.value === 'eve') restart();
+
+// ---------- Mehrspieler-Oberfläche ----------
+function openOnline() {
+  const sv = mpSaved();
+  const card = $('mpcard');
+  card.innerHTML = `<h2>Online gegen einen Menschen</h2>
+    <p>Zwei Browser verbinden sich direkt miteinander. Wer den Raum erstellt, spielt <b class="p0">Blau</b> (links) und gibt Pause und Tempo vor; wer beitritt, spielt <b class="p1">Rot</b> (rechts).</p>
+    <h3>Raum erstellen</h3><p><button id="mphost" class="on">Raum erstellen</button></p>
+    <h3>Mitspielen</h3><p class="mprow"><input id="mpcode" maxlength="5" placeholder="Code" autocomplete="off" spellcheck="false"><button id="mpjoin" class="on">Beitreten</button></p>
+    ${sv ? `<h3>Laufende Partie</h3><p>Raum ${sv.code.toUpperCase()} (${sv.host ? 'Gastgeber' : 'Gast'}) <button id="mpresume">Partie fortsetzen</button></p>` : ''}
+    <p style="margin-top:14px"><button id="mpclose">Schließen</button></p>`;
+  $('mpwait').hidden = false;
+  $('mphost').onclick = () => mpHost();
+  $('mpjoin').onclick = () => mpJoin(($('mpcode') as HTMLInputElement).value);
+  ($('mpcode') as HTMLInputElement).onkeydown = (e) => e.key === 'Enter' && mpJoin(($('mpcode') as HTMLInputElement).value);
+  if (sv) $('mpresume').onclick = () => mpResume();
+  $('mpclose').onclick = () => ($('mpwait').hidden = true);
+}
+function mpStatus(title: string | null, html = '', buttons: { label: string; act: () => void; primary?: boolean }[] = []) {
+  if (title === null) {
+    $('mpwait').hidden = true;
+    return;
+  }
+  const card = $('mpcard');
+  card.innerHTML = `<h2>${title}</h2>${html}<p class="mpbtns"></p>`;
+  const row = card.querySelector('.mpbtns')!;
+  for (const b of buttons) {
+    const el = document.createElement('button');
+    el.textContent = b.label;
+    if (b.primary) el.className = 'on';
+    el.onclick = b.act;
+    row.appendChild(el);
+  }
+  $('help').hidden = true;
+  $('mpwait').hidden = false;
+}
+let lastChip = '';
+function updateNetChip() {
+  const chip = $('netchip');
+  let txt = '',
+    cls = '';
+  if (MP) {
+    txt = `Raum ${MP.code.toUpperCase()} · ${MP.online ? 'online' : 'offline'}`;
+    cls = MP.online ? 'ok' : 'bad';
+    if (S?.netWait) {
+      txt += ' · wartet auf Mitspieler';
+      cls = 'bad';
+    } else if (S && S.behind > 40) txt += ' · holt auf';
+  }
+  if (txt + cls !== lastChip) {
+    lastChip = txt + cls;
+    chip.textContent = txt;
+    chip.className = cls;
+    chip.hidden = !txt;
+    modeSel.value = MP ? 'pvp' : modeSel.value === 'pvp' ? 'pve' : modeSel.value;
+    document.body.classList.toggle('pvp', !!MP);
+    if (MP) ai0Sel.hidden = true;
+  }
+}
+function setupOnline() {
+  mpInit({
+    toWorker: (m) => worker.postMessage(m),
+    status: mpStatus,
+    toast,
+    chip: updateNetChip,
+  });
+  $('netchip').onclick = () => {
+    if (!MP) return;
+    mpStatus(`Raum ${MP.code.toUpperCase()}`, `<p>Du spielst ${MP.me === 0 ? '<b class="p0">Blau</b> und bist Gastgeber' : '<b class="p1">Rot</b>'}. Verbindung: ${MP.online ? 'online' : 'offline'}.</p>`, [
+      { label: 'Weiterspielen', primary: true, act: () => mpStatus(null) },
+      { label: 'Raum verlassen', act: () => mpLeave(true) },
+    ]);
+  };
+  const code = new URLSearchParams(location.search).get('raum');
+  if (code) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    $('help').hidden = true;
+    mpJoin(code);
+  } else if (mpSaved()) openOnline();
+}
