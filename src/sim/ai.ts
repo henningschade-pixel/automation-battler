@@ -1,4 +1,4 @@
-import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, PRESSURE, size } from '../config';
+import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, PRESSURE, RECIPES, size } from '../config';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
 
@@ -15,7 +15,7 @@ interface Node extends Pos {
 interface Chain {
   src: Pos;
   nodes: Node[];
-  purpose: 'front' | 'hq';
+  purpose: 'front' | 'hq' | 'feed'; // feed: Schmelze, die nur einen Hochofen mit Barren versorgt
   kern?: boolean;
 }
 
@@ -83,11 +83,20 @@ export class AI {
     const cm = this.cfg.clusterMinutes;
     const last = cm[cm.length - 1];
     const want = Math.min(20, cm.filter((m) => minutes >= m).length + (minutes > last ? Math.floor((minutes - last) / 3) : 0));
-    if (this.clusters.length < want && this.buildCluster(cmds)) return cmds;
-    if (minutes >= this.cfg.steelMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildSteel(cmds)) return cmds;
+    if (this.clusters.length - this.chains.filter((c) => c.purpose === 'feed').length < want && this.buildCluster(cmds)) return cmds;
+    // Kohle liegt im Hinterland: vor der Stahlzeit das eigene Vorkommen mit einem Ausleger ins Gebiet holen
+    if (minutes >= this.cfg.steelMinute - 2 && this.kernBuilt < 2 && !this.hasFree(ITEM.coal) && this.claim(ITEM.coal, cmds)) return cmds;
+    if (minutes >= this.cfg.steelMinute && ps.tech.tier2 && this.kernBuilt < 2) {
+      // Hochofen braucht viele Barren: eine eigene Schmelze nur dafür, nah an der Kohle
+      if (!this.chains.some((c) => c.purpose === 'feed' && !c.nodes.length)) {
+        const coal = this.nearestDeposit(ITEM.coal, true);
+        if (coal && this.buildCluster(cmds, coal)) return cmds;
+      }
+      if (this.buildSteel(cmds)) return cmds;
+    }
 
     const open = this.chains
-      .filter((c) => (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < this.cfg.maxChainNodes))
+      .filter((c) => c.purpose !== 'feed' && (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < this.cfg.maxChainNodes))
       .sort((a, b) => a.nodes.length - b.nodes.length);
     for (const c of open) if (this.extend(c, cmds)) return cmds;
     // Nichts anderes moeglich: vorhandene Ketten weiter verlaengern
@@ -124,6 +133,59 @@ export class AI {
     for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % s.w, y: Math.floor(t / s.w) });
     c.nodes.splice(i, 1);
     return true;
+  }
+
+  // ---------- Hinterland erschliessen ----------
+  claimAt = -1e9;
+  /** Freies, eigenes Vorkommen dieses Stoffs vorhanden? */
+  hasFree(dep: number) {
+    const s = this.sim;
+    for (let i = 0; i < s.deposit.length; i++) if (s.deposit[i] === dep && s.owner[i] === this.me && !s.bAt[i]) return true;
+    return false;
+  }
+  nearestDeposit(dep: number, own: boolean): [number, number] | null {
+    const s = this.sim;
+    const hq = this.hq(this.p);
+    if (!hq) return null;
+    let best = Infinity,
+      out: [number, number] | null = null;
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++) {
+        const i = s.idx(x, y);
+        if (s.deposit[i] !== dep || (own ? s.owner[i] !== this.me || s.bAt[i] : s.owner[i] === this.me)) continue;
+        const d = Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1);
+        if (d < best) {
+          best = d;
+          out = [x, y];
+        }
+      }
+    return out;
+  }
+  /** Einen Ausleger Richtung des nächsten nicht eigenen Vorkommens setzen (höchstens alle 90 s) */
+  claim(dep: number, cmds: Cmd[]): boolean {
+    const s = this.sim;
+    if (s.tick - this.claimAt < 90 * CONFIG.ticksPerSecond) return false;
+    const hq = this.hq(this.p);
+    if (!hq) return false;
+    let best = Infinity,
+      tx = -1,
+      ty = -1;
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++) {
+        const i = s.idx(x, y);
+        if (s.deposit[i] !== dep || s.owner[i] === this.me) continue;
+        const d = Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1);
+        if (d < best) {
+          best = d;
+          tx = x;
+          ty = y;
+        }
+      }
+    if (tx < 0 || best > 40) return false; // nur eigenes Hinterland, nicht die Seite des Gegners
+    const c = this.chains.find((c) => c.purpose === 'front' && !c.kern) ?? this.chains.find((c) => !c.kern);
+    if (!c) return false;
+    this.claimAt = s.tick;
+    return this.extend(c, cmds, [tx, ty]);
   }
 
   // ---------- Hilfen ----------
@@ -183,7 +245,7 @@ export class AI {
   }
 
   // ---------- Produktionsnest: Bohrer + Schmelze ----------
-  buildCluster(cmds: Cmd[]): boolean {
+  buildCluster(cmds: Cmd[], near?: [number, number]): boolean {
     const s = this.sim;
     const hq = this.hq(this.p)!;
     // die ersten Nester nahe dem Haupthaus, spätere möglichst nah am Gegner: kurze Wege zur Front
@@ -192,9 +254,14 @@ export class AI {
     for (let y = 0; y < s.h; y++)
       for (let x = 0; x < s.w; x++)
         if (s.deposit[s.idx(x, y)] === ITEM.ore && this.free(x, y))
-          ores.push([this.clusters.length >= 3 && foe ? Math.abs(x - foe.x - 1) + Math.abs(y - foe.y - 1) : Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1), x, y]);
+          ores.push([
+            near ? Math.abs(x - near[0]) + Math.abs(y - near[1])
+            : this.clusters.length >= 3 && foe ? Math.abs(x - foe.x - 1) + Math.abs(y - foe.y - 1) : Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1),
+            x,
+            y,
+          ]);
     ores.sort((a, b) => a[0] - b[0]);
-    for (const [, x, y] of ores.slice(0, 20)) {
+    for (const [, x, y] of ores.slice(0, near ? 80 : 20)) {
       const spot = this.adjacentSpot('smelter', x, y);
       if (!spot) continue;
       this.place(cmds, 'miner', x, y);
@@ -202,7 +269,7 @@ export class AI {
       this.addMiners(cmds, spot[0], spot[1], 'smelter', ITEM.ore, 2);
       const pos = { x: spot[0], y: spot[1], kind: 'smelter' as Kind };
       this.clusters.push(pos);
-      this.chains.push({ src: pos, nodes: [], purpose: this.clusters.length === 1 ? 'hq' : 'front' });
+      this.chains.push({ src: pos, nodes: [], purpose: near ? 'feed' : this.clusters.length === 1 ? 'hq' : 'front' });
       return true;
     }
     return false;
@@ -259,6 +326,11 @@ export class AI {
           continue;
         }
         const fur = { x: fu[0], y: fu[1], kind: 'furnace' as Kind };
+        // nicht direkt neben eine Schmelze: die gäbe ihre Barren nur noch direkt hierher statt aufs Band zu ihrem eigenen Ziel
+        if (this.touches(fu[0], fu[1], 3, 2, (b) => b.kind === 'smelter' || b.kind === 'furnace')) {
+          this.res.clear();
+          continue;
+        }
         this.reserve('furnace', fu[0], fu[1]);
         let route: number[] | null = null;
         // Barren von der nächstgelegenen Schmelze oder einem Druckgebäude der Front (reicht Überschuss weiter)
@@ -268,14 +340,21 @@ export class AI {
         for (const c of this.chains) if (!c.kern) for (const n of c.nodes) if (n.kind !== 'hq') nodes.push(n);
         // Druckgebäude sind Endpunkte und geben nichts weiter: Barren nur direkt von einer Schmelze
         void nodes;
-        const sources = [...this.clusters].sort((a, b) => dist(a) - dist(b));
+        const feeds = this.chains.filter((c) => c.purpose === 'feed' && !c.nodes.length).map((c) => c.src);
+        const sources = (feeds.length ? feeds : [...this.clusters]).sort((a, b) => dist(a) - dist(b));
+        let srcPos: Pos | null = null;
         for (const c of sources) {
           const src = this.bAt(c);
           if (!src) continue;
           route = this.route(src, fur);
-          if (route) break;
+          if (route) {
+            srcPos = c;
+            break;
+          }
         }
-        if (!route) {
+        // Der Stahl muss auch wieder heraus: es muss einen Weg vom Hochofen zum Haupthaus geben
+        const hq = this.hq(this.p)!;
+        if (!route || !this.route(fur, { x: hq.x, y: hq.y, kind: 'hq' }, 400)) {
           this.res.clear();
           continue;
         }
@@ -284,6 +363,8 @@ export class AI {
         this.place(cmds, 'furnace', fu[0], fu[1]);
         this.addMiners(cmds, ck[0], ck[1], 'coker', ITEM.coal, 2);
         this.emitRoute(cmds, route, fur);
+        const fc = this.chains.find((c) => c.purpose === 'feed' && !c.nodes.length && c.src.x === srcPos!.x && c.src.y === srcPos!.y);
+        if (fc) fc.nodes.push({ ...fur, belts: route });
         // erster Hochofen liefert Stahl ins Haupthaus (Druckforschung), weitere an die Front
         const toHq = !this.chains.some((c) => c.kern && c.purpose === 'hq') && this.kernBuilt === 0;
         this.chains.push({ src: fur, nodes: [], purpose: toHq ? 'hq' : 'front', kern: true });
@@ -294,16 +375,19 @@ export class AI {
   }
 
   // ---------- Kette um ein Druckgebaeude verlaengern ----------
-  extend(c: Chain, cmds: Cmd[]): boolean {
+  extend(c: Chain, cmds: Cmd[], target?: [number, number]): boolean {
     const s = this.sim;
     // Neue Druckgebäude wachsen vom frontnächsten Knoten der Kette aus, nicht vom zuletzt gebauten (der kann nach einem Abbau im Kernland liegen)
     let tailPos: Pos = c.nodes.length ? c.nodes[c.nodes.length - 1] : c.src;
     const foe = this.hq(1 - this.p);
-    if (foe && c.purpose === 'front') {
-      let best = Infinity;
+    // Ziel: gegnerisches Haupthaus, beim Erschliessen das Vorkommen im Hinterland
+    const goal = target ? { x: target[0], y: target[1] } : foe;
+    if (target) tailPos = c.src;
+    if (goal && c.purpose === 'front') {
+      let best = target ? Math.abs(c.src.x - goal.x) + Math.abs(c.src.y - goal.y) : Infinity;
       for (const n of c.nodes) {
         if (n.kind === 'hq' || !this.bAt(n)) continue;
-        const d = Math.abs(n.x - foe.x) + Math.abs(n.y - foe.y);
+        const d = Math.abs(n.x - goal.x) + Math.abs(n.y - goal.y);
         if (d < best) {
           best = d;
           tailPos = n;
@@ -323,8 +407,8 @@ export class AI {
       return true;
     }
     const enemy = this.hq(1 - this.p);
-    const ex = enemy ? enemy.x + 1 : s.w / 2,
-      ey = enemy ? enemy.y + 1 : s.h / 2;
+    const ex = target ? target[0] : enemy ? enemy.x + 1 : s.w / 2,
+      ey = target ? target[1] : enemy ? enemy.y + 1 : s.h / 2;
     const tcx = tail.x + tail.w / 2,
       tcy = tail.y + tail.h / 2;
     const cands: [number, number, number, Kind][] = [];
@@ -334,7 +418,7 @@ export class AI {
         const d = Math.hypot(x - tcx, y - tcy);
         if (d < 4 || d > 10) continue;
         const i = s.idx(x, y);
-        const kind: Kind = !s.players[this.p].tech.tier2
+        const kind: Kind = target || !s.players[this.p].tech.tier2
           ? 'outpost'
           : enemyP[i] > this.cfg.towerThreshold || (c.nodes.length % 2 === 1 && this.rand() < 0.5) ? 'tower' : 'outpost';
         if (!this.fits(kind, x, y)) continue;
@@ -353,7 +437,8 @@ export class AI {
     for (const [, x, y, kind] of cands.slice(0, 15)) {
       const pos = { x, y, kind };
       this.reserve(kind, x, y);
-      const r = this.route(feed, pos);
+      // Stahl kommt aus dem Hinterland: längere Nachschubwege nach vorn erlaubt
+      const r = this.route(feed, pos, c.kern ? Math.round(this.cfg.maxRoute * 1.6) : this.cfg.maxRoute);
       if (!r) {
         for (const t of this.footprint(kind, x, y)) this.res.delete(t);
         continue;
@@ -374,7 +459,7 @@ export class AI {
   }
 
   // Breitensuche ueber freie eigene Kacheln von einem Gebaeude zum Zielrechteck
-  route(from: { x: number; y: number; w?: number; h?: number; kind: Kind }, to: Pos): number[] | null {
+  route(from: { x: number; y: number; w?: number; h?: number; kind: Kind }, to: Pos, maxLen = this.cfg.maxRoute): number[] | null {
     const s = this.sim;
     const [fw, fh] = size(from.kind);
     const [tw, th] = size(to.kind);
@@ -382,9 +467,19 @@ export class AI {
       (px >= x && px < x + w && (py === y - 1 || py === y + h)) || (py >= y && py < y + h && (px === x - 1 || px === x + w));
     const prev = new Int32Array(s.w * s.h).fill(-2);
     const queue: number[] = [];
+    const fromB = s.at(from.x, from.y),
+      toB = s.at(to.x, to.y);
+    // Kein Band direkt neben fremden Erzeugern (Bohrer, Verarbeitung): die legen sonst ihre Ware darauf und verstopfen die Leitung
+    const nearProducer = (x: number, y: number) => {
+      for (let d = 0; d < 4; d++) {
+        const b = s.at(x + DX[d], y + DY[d]);
+        if (b && b.p === this.p && b !== fromB && b !== toB && (b.kind === 'miner' || RECIPES[b.kind])) return true;
+      }
+      return false;
+    };
     for (let y = from.y - 1; y <= from.y + fh; y++)
       for (let x = from.x - 1; x <= from.x + fw; x++)
-        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] <= ITEM.ore) {
+        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] <= ITEM.ore && !nearProducer(x, y)) {
           prev[s.idx(x, y)] = -1;
           queue.push(s.idx(x, y));
         }
@@ -397,14 +492,45 @@ export class AI {
         const path: number[] = [];
         for (let c = i; c !== -1; c = prev[c]) path.push(c);
         path.reverse();
-        return path.length <= this.cfg.maxRoute ? path : null;
+        return path.length <= maxLen ? path : null;
       }
       for (let d = 0; d < 4; d++) {
         const nx = x + DX[d],
           ny = y + DY[d];
-        if (!this.free(nx, ny)) continue;
+        if (!this.free(nx, ny)) {
+          // Hindernis (z. B. fremdes Band): mit einem Tunnel darunter durch. Eingang hier, Ausgang k Kacheln weiter,
+          // danach geht es geradeaus weiter. So bleiben Haupthaus und Hinterland erreichbar, auch wenn Bänder sie umschließen.
+          if (prev[i] === -2 || (prev[i] >= 0 && !this.tunnelOk(prev[i], i))) continue;
+          if (nx >= from.x && nx < from.x + fw && ny >= from.y && ny < from.y + fh) continue; // zeigt in die Quelle
+          if (this.tunnelClash(x, y, d)) continue;
+          for (let k = 2; k <= CONFIG.tunnel.range; k++) {
+            const jx = x + DX[d] * k,
+              jy = y + DY[d] * k;
+            if (!s.inb(jx, jy)) break;
+            const mid = s.at(jx - DX[d], jy - DY[d]);
+            if (mid && mid.kind === 'tunnel' && mid.p === this.p && mid.dir === d) break; // fremder Tunnel gleicher Richtung fängt ab
+            const ax = jx + DX[d],
+              ay = jy + DY[d];
+            const j = s.idx(jx, jy);
+            if (!this.free(jx, jy) || s.deposit[j] > ITEM.ore || prev[j] !== -2 || this.tunnelClash(jx, jy, d, k) || nearProducer(jx, jy)) continue;
+            const intoTarget = ax >= to.x && ax < to.x + tw && ay >= to.y && ay < to.y + th;
+            if (!intoTarget && adj(to.x, to.y, tw, th, jx, jy)) continue; // Ausgang liefe am Ziel vorbei: Ziel würde darauf abladen
+            if (intoTarget) {
+              // Ausgang mündet direkt ins Ziel
+              prev[j] = i;
+              queue.push(j);
+              break;
+            }
+            if (!this.free(ax, ay) || s.deposit[s.idx(ax, ay)] > ITEM.ore || prev[s.idx(ax, ay)] !== -2 || nearProducer(ax, ay)) continue;
+            prev[j] = i;
+            prev[s.idx(ax, ay)] = j;
+            queue.push(s.idx(ax, ay));
+            break;
+          }
+          continue;
+        }
         const ni = s.idx(nx, ny);
-        if (prev[ni] !== -2 || s.deposit[ni] > ITEM.ore) continue;
+        if (prev[ni] !== -2 || s.deposit[ni] > ITEM.ore || nearProducer(nx, ny)) continue;
         prev[ni] = i;
         queue.push(ni);
       }
@@ -412,17 +538,50 @@ export class AI {
     return null;
   }
 
+  /** Grenzt ein eigenes Gebäude, das cond erfüllt, an das Rechteck? */
+  touches(x: number, y: number, w: number, h: number, cond: (b: B) => boolean) {
+    const s = this.sim;
+    for (let yy = y - 1; yy <= y + h; yy++)
+      for (let xx = x - 1; xx <= x + w; xx++) {
+        if ((yy === y - 1 || yy === y + h) === (xx === x - 1 || xx === x + w)) continue; // nur Kanten, keine Ecken
+        const b = s.at(xx, yy);
+        if (b && b.p === this.p && cond(b)) return true;
+      }
+    return false;
+  }
+
+  /** Läge ein neuer Tunnel (Richtung d) zwischen einem eigenen Tunneleingang gleicher Richtung und dessen Ausgang?
+   *  Dann würde er dessen Ware abfangen. skip: so viele Kacheln dahinter liegt der eigene Eingang (wird nicht geprüft). */
+  tunnelClash(x: number, y: number, d: number, skip = 0) {
+    const s = this.sim;
+    for (let k = 1; k <= CONFIG.tunnel.range; k++) {
+      if (k === skip) continue;
+      const t = s.at(x - DX[d] * k, y - DY[d] * k);
+      if (t && t.kind === 'tunnel' && t.p === this.p && t.dir === d) return true;
+    }
+    return false;
+  }
+
+  /** Ist a -> b ein normaler Bandschritt (benachbart)? Ein Tunnelausgang darf nicht gleich wieder Eingang sein. */
+  tunnelOk(a: number, b: number) {
+    const w = this.sim.w;
+    return Math.abs((a % w) - (b % w)) + Math.abs(Math.floor(a / w) - Math.floor(b / w)) === 1;
+  }
+
   emitRoute(cmds: Cmd[], path: number[], to: Pos) {
     const s = this.sim;
     const [tw, th] = size(to.kind);
+    const step = (a: number, b: number) => (b === undefined ? -1 : this.tunnelOk(a, b) ? 0 : 1); // 0 Band, 1 Tunnel
     for (let k = 0; k < path.length; k++) {
       const x = path[k] % s.w,
         y = (path[k] - x) / s.w;
       let dir = 0;
+      // Tunnel: Eingang vor einem Sprung, Ausgang danach
+      const tunnel = (k < path.length - 1 && step(path[k], path[k + 1]) === 1) || (k > 0 && step(path[k - 1], path[k]) === 1);
       if (k < path.length - 1) {
         const nx = path[k + 1] % s.w,
           ny = (path[k + 1] - nx) / s.w;
-        dir = DX.findIndex((dx, d) => dx === nx - x && DY[d] === ny - y);
+        dir = DX.findIndex((dx, d) => Math.sign(dx) === Math.sign(nx - x) && Math.sign(DY[d]) === Math.sign(ny - y));
       } else {
         for (let d = 0; d < 4; d++) {
           const nx = x + DX[d],
@@ -430,7 +589,7 @@ export class AI {
           if (nx >= to.x && nx < to.x + tw && ny >= to.y && ny < to.y + th) dir = d;
         }
       }
-      this.place(cmds, 'belt', x, y, dir);
+      this.place(cmds, tunnel ? 'tunnel' : 'belt', x, y, dir);
     }
   }
 }
