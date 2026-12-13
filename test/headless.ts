@@ -6,8 +6,8 @@ const dump = () => {
     let row = '';
     for (let x = 0; x < s.w; x++) {
       const b = s.at(x, y);
-      if (b) row += ({ hq: 'H', belt: '>v<^'[b.dir], tunnel: 'T', miner: 'M', smelter: 'S', factory: 'F', splitter: 'Y', tower: 'O', outpost: 'P' } as any)[b.kind];
-      else { const d = s.deposit[s.idx(x, y)]; const o = s.owner[s.idx(x, y)]; row += d === 1 ? (o ? 'e' : ',') : d === 2 ? (o ? 'k' : '*') : o === 1 ? '+' : o === 2 ? '-' : '.'; }
+      if (b) row += ({ hq: 'H', belt: '>v<^'[b.dir], tunnel: 'T', miner: 'M', smelter: 'S', coker: 'C', furnace: 'F', splitter: 'Y', tower: 'O', outpost: 'P', mill:'m', glassworks:'g', enricher:'n', reactor:'R', beacon:'B' } as any)[b.kind];
+      else { const d = s.deposit[s.idx(x, y)]; const o = s.owner[s.idx(x, y)]; row += d === 1 ? (o ? 'e' : ',') : d === 2 ? (o ? 'k' : '*') : d === 3 ? (o ? 'c' : ':') : d === 4 ? (o ? 'u' : '%') : o === 1 ? '+' : o === 2 ? '-' : '.'; }
     }
     out += row + '\n';
   }
@@ -25,5 +25,8 @@ for (let i = 0; i < T; i++) {
 console.log(dump());
 console.log('ms', Date.now() - t0, s.events.slice(-5));
 const st: Record<string, number[]> = {};
-for (const b of s.buildings.values()) if (b.kind === 'tower' || b.kind === 'outpost' || b.kind==='smelter') { (st[b.kind] ??= [0, 0]); st[b.kind][b.mult > 0 || b.timer>0 ? 0 : 1]++; }
+for (const b of s.buildings.values()) if (['tower','outpost','smelter','furnace','coker'].includes(b.kind)) { (st[b.kind] ??= [0, 0]); st[b.kind][b.mult > 0 || b.timer>0 ? 0 : 1]++; }
 console.log('active/idle', JSON.stringify(st));
+const fx: any = {};
+for (const b of s.buildings.values()) if (b.p === 1 && ['coker', 'furnace', 'tower', 'outpost'].includes(b.kind)) (fx[b.kind] ??= []).push(b.kind === 'coker' || b.kind === 'furnace' ? b.inv.join('') + '/' + b.outq.length : b.mult);
+console.log(JSON.stringify(fx));

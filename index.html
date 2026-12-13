@@ -52,7 +52,8 @@ aside p{margin:0;color:var(--dim);font-size:12.5px}
 .legend{display:grid;gap:4px;font-size:12px;color:var(--dim)}
 footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line);padding:8px 10px;display:grid;gap:6px}
 #tools{display:flex;gap:6px;flex-wrap:wrap}
-.tool{display:flex;align-items:center;gap:7px;padding:5px 10px 5px 6px}
+.tool{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 5px;font-size:12.5px;line-height:1.15;min-height:38px}
+.tn{display:grid;text-align:left}
 .hk{font:700 11px "Chakra Petch",sans-serif;background:#0d1013;border-radius:4px;padding:2px 5px;color:var(--dim)}
 .tool.on .hk{background:#06121f;color:#9fd0ff}
 .ic{width:16px;height:16px;display:inline-block;border-radius:3px;background:#3a434d}
@@ -65,11 +66,13 @@ footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line)
 .ic-tower{border-radius:50%;border:3px solid var(--p0);background:#2c333b}
 .ic-outpost{background:linear-gradient(90deg,transparent 30%,#d9dee5 30% 40%,transparent 40%),linear-gradient(var(--p0),var(--p0)) 6px 2px/8px 6px no-repeat,#2c333b}
 .ic-remove{background:linear-gradient(45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%)}
-button.locked{opacity:.45}button.locked::after{content:'Stufe 2';font-size:10px;color:var(--dim);margin-left:2px}
-.rate{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size:10px;color:var(--dim);margin-left:2px}
+.rate{font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tool.on .rate{color:#06121f}
 .rates{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;color:var(--dim)}
 .rates b{color:var(--ink);font-weight:600}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+.flow b{min-width:58px}
 #info{font-size:12.5px;color:var(--dim);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #toasts{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:grid;gap:6px;pointer-events:none}
 .toast{background:#000a;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-size:13px}
@@ -89,7 +92,7 @@ button.locked{opacity:.45}button.locked::after{content:'Stufe 2';font-size:10px;
 </head>
 <body>
 <header>
-  <h1>Automation-Battler <small>Prototyp 0.1</small></h1>
+  <h1>Automation-Battler <small>Prototyp 0.7</small></h1>
   <div class="clock" id="time" title="Restzeit der Partie">30:00</div>
   <div class="meter"><label id="terrtxt">Gebiet</label><div class="bar"><i id="terr0" style="background:var(--p0)"></i><i class="grow"></i><i id="terr1" style="background:var(--p1)"></i></div></div>
   <div class="hqs" title="Wie sicher das Haupthaus ist. Leer = vom Gegner übernommen.">
@@ -112,21 +115,25 @@ button.locked{opacity:.45}button.locked::after{content:'Stufe 2';font-size:10px;
     <div class="card">
       <h2>Druck statt Armeen</h2>
       <p>Du bist <b class="p0">Blau</b>, die KI ist <b class="p1">Rot</b>. Es gibt keine Einheiten: Gebiet gewinnst du nur über Druckgebäude, die du per Förderband mit Brennstoff versorgst. Wer das Haupthaus des anderen übernimmt, gewinnt. Nach 30 Minuten entscheidet der Gebietsanteil.</p>
-      <div class="flow"><span>Erz</span>→<span>Bohrer</span>→<span>Schmelze</span>→<span>Barren</span>→ Band →<span>Ausleger / Turm</span>→ Druck</div>
-      <div class="flow"><span>Kristall (Kartenmitte)</span>+<span>Barren</span>→<span>Fabrik</span>→<span>Kern</span>= 3-facher Druck</div>
+      <h3>Die Kette</h3>
+      <div class="flow"><b>Stufe 1</b><span>Erz</span>→ Schmelze →<span>Barren</span>· <span>Kohle</span>→ Kokerei →<span>Koks</span>· <span>Kristall</span>→ Mühle →<span>Kristallstaub</span></div>
+      <div class="flow"><b>Stufe 2</b><span>2 Barren + Koks</span>→ Hochofen →<span>Stahl</span>· <span>3 Staub + Koks</span>→ Glashütte →<span>Linse</span></div>
+      <div class="flow"><b>Stufe 3</b><span>Uranit + Stahl</span>→ Anreicherung →<span>Brennstab</span>· <span>Linse + Brennstab + 2 Barren</span>→ Reaktorwerk →<span>Fokuskern</span></div>
+      <div class="flow"><b>Druck</b> Ausleger und Turm verbrennen Barren (×1), Stahl (×3) oder Brennstab (×6). Das Leuchtfeuer verbrennt Fokuskerne (×16).</div>
       <h3>So funktioniert Gebiet</h3>
       <ul>
         <li>Jede Kachel hat einen Besitzanteil. Druck verschiebt ihn langsam. Erst ab 60 % wechselt die Kachel den Besitzer.</li>
         <li>Bauen darfst du nur auf eigenem Gebiet. Gebäude kosten nichts, gehen aber verloren, wenn ihr Boden kippt.</li>
         <li><b>Ausleger</b>: schwacher Druck, großer Radius, ab Start. <b>Turm</b>: starker Druck, kleiner Radius, ab Stufe 2. Konzentration oder breite Front?</li>
-        <li>Druckgebäude bauen sich erst auf: Solange Brennstoff brennt, steigt ihr Druck über 30 s (Turm) bzw. 45 s (Ausleger) von null auf voll. Der Ring bzw. Balken zeigt den Fortschritt.</li>
-        <li>Höhere Forschungsstufen kosten Kerne. Dafür brauchst du Kristall aus der Kartenmitte.</li>
+        <li>Druckgebäude bauen sich erst auf: Solange Brennstoff brennt, steigt ihr Druck über 30 s (Turm), 45 s (Ausleger) bzw. 60 s (Leuchtfeuer) von null auf voll. Ring bzw. Balken zeigen den Fortschritt.</li>
+        <li>Nur Erz liegt an deiner Basis. Kohle, Kristall und Uranit liegen auf dem Weg zur Mitte und müssen erobert werden.</li>
+        <li>Höhere Forschungsstufen kosten Stahl, Linsen und Fokuskerne. Das Haupthaus nimmt alle veredelten Stoffe an.</li>
         <li>Volle Druckgebäude reichen überschüssige Barren an wegführende Bänder weiter. So lassen sich Ketten bauen.</li>
-        <li>Jeder Barren ist eine Entscheidung: an die Front für mehr Gebiet oder ins Haupthaus für Weiterentwicklung. Dort schaltest du Stufe 2 frei (Fabrik und Turm) und forschst Bandtempo, Bohrertempo und Druckstärke.</li>
+        <li>Jeder Barren ist eine Entscheidung: an die Front für mehr Gebiet oder ins Haupthaus für Weiterentwicklung. Dort schaltest du Stufe 2 und 3 frei und forschst Bandtempo, Bohrertempo und Druckstärke.</li>
       </ul>
       <h3>Steuerung</h3>
       <ul>
-        <li><kbd>1</kbd>–<kbd>8</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
+        <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
         <li>Bänder: mit der Maus ziehen. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
         <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
       </ul>
@@ -146,16 +153,17 @@ button.locked{opacity:.45}button.locked::after{content:'Stufe 2';font-size:10px;
 <aside>
   <h2>Haupthaus-Lager</h2>
   <div id="store"></div>
-  <p>Forschung kostet Barren und Kerne aus diesem Lager. Leite dafür ein Band von einer Schmelze ins Haupthaus.</p>
+  <p>Forschung kostet veredelte Stoffe aus diesem Lager. Leite sie per Band ins Haupthaus.</p>
   <div id="tech"></div>
   <div id="aitech"></div>
   <h2>Produktionsraten</h2>
   <div class="rates" id="rates"></div>
   <h2>Karte</h2>
   <div class="legend">
-    <span><i class="dot" style="background:#8a6f55"></i>Erz: Basis-Rohstoff an beiden Basen</span>
-    <span><i class="dot" style="background:#6fe7ff"></i>Kristall: umkämpft in der Mitte</span>
-    <span><i class="dot" style="background:#e4e8ee"></i>Barren · <i class="dot" style="background:#ff4fd8"></i>Kern</span>
+    <span><i class="dot" style="background:#8a6f55"></i>Erz: an beiden Basen</span>
+    <span><i class="dot" style="background:#111;border:1px solid #666"></i>Kohle: auf halbem Weg und nahe der Mitte</span>
+    <span><i class="dot" style="background:#6fe7ff"></i>Kristall: oben und unten in der Mitte</span>
+    <span><i class="dot" style="background:#8ee04e"></i>Uranit: im Zentrum</span>
     <span>Kräftige Farbe = sicher, blasse Farbe = unter Druck</span>
   </div>
 </aside>

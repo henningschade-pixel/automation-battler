@@ -1,4 +1,4 @@
-import { CONFIG } from './config';
+import { CONFIG, PRESSURE } from './config';
 import { Sim, type Cmd } from './sim/sim';
 
 let sim = new Sim();
@@ -22,7 +22,7 @@ function snapshot() {
       item: b.item,
       prog: b.prog,
       mult: b.mult,
-      build: b.kind === 'tower' || b.kind === 'outpost' ? b.build / CONFIG[b.kind].buildTicks : 1,
+      build: PRESSURE[b.kind] ? b.build / PRESSURE[b.kind].buildTicks : 1,
       fuel: b.fuel,
       timer: b.timer,
       inv: b.inv.slice(),

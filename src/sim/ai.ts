@@ -1,4 +1,4 @@
-import { CONFIG, DX, DY, ITEM, Kind, SIZE } from '../config';
+import { CONFIG, DX, DY, ITEM, Kind, size } from '../config';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
 
@@ -43,9 +43,9 @@ export class AI {
 
     // Forschung
     const ps = sim.players[this.p];
-    for (const tech of ps.tech.tier2 ? ['pressure', 'belt', 'miner'] : ['tier2']) {
+    for (const tech of ps.tech.tier2 ? ['pressure', 'belt', 'miner', 'tier3'] : ['tier2']) {
       const cost = CONFIG.tech[tech].costs[ps.tech[tech]];
-      if (cost && ps.store[ITEM.barren] >= cost[0] && ps.store[ITEM.kern] >= cost[1]) {
+      if (cost && Object.keys(cost).every((k) => ps.store[+k] >= cost[+k])) {
         cmds.push({ t: 'research', p: this.p, tech });
         break;
       }
@@ -56,7 +56,7 @@ export class AI {
     // Die Barren-Leitung zum Haupthaus wird zur Front, sobald keine reine Barren-Forschung mehr offen ist
     const barrenOnly = Object.keys(CONFIG.tech).some((t) => {
       const cost = CONFIG.tech[t].costs[ps.tech[t]];
-      return cost && cost[1] === 0;
+      return cost && Object.keys(cost).every((k) => +k === ITEM.barren);
     });
     for (const c of this.chains)
       if (c.purpose === 'hq' && !barrenOnly) {
@@ -69,7 +69,7 @@ export class AI {
 
     const want = CONFIG.ai.clusterMinutes.filter((m) => minutes >= m).length;
     if (this.clusters.length < want && this.buildCluster(cmds)) return cmds;
-    if (minutes >= CONFIG.ai.kernMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildKern(cmds)) return cmds;
+    if (minutes >= CONFIG.ai.steelMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildSteel(cmds)) return cmds;
 
     const open = this.chains
       .filter((c) => (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < CONFIG.ai.maxChainNodes))
@@ -97,7 +97,7 @@ export class AI {
     return !s.bAt[i] && s.owner[i] === this.me && !this.res.has(i);
   }
   fits(kind: Kind, x: number, y: number, avoidDeposit = true) {
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     for (let yy = y; yy < y + h; yy++)
       for (let xx = x; xx < x + w; xx++) {
         if (!this.free(xx, yy)) return false;
@@ -106,7 +106,7 @@ export class AI {
     return true;
   }
   reserve(kind: Kind, x: number, y: number) {
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.res.add(this.sim.idx(xx, yy));
   }
   place(cmds: Cmd[], kind: Kind, x: number, y: number, dir = 0) {
@@ -163,7 +163,7 @@ export class AI {
   }
 
   adjacentSpot(kind: Kind, x: number, y: number, allowDeposit = false): [number, number] | null {
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     const opts: [number, number][] = [];
     for (let k = 0; k < h; k++) opts.push([x + 1, y - k], [x - w, y - k]);
     for (let k = 0; k < w; k++) opts.push([x - k, y + 1], [x - k, y - h]);
@@ -174,7 +174,7 @@ export class AI {
 
   addMiners(cmds: Cmd[], x: number, y: number, kind: Kind, dep: number, max: number) {
     const s = this.sim;
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     let n = 0;
     for (let yy = y - 1; yy <= y + h && n < max; yy++)
       for (let xx = x - 1; xx <= x + w && n < max; xx++) {
@@ -185,28 +185,46 @@ export class AI {
       }
   }
 
-  // ---------- Kern: Kristall-Bohrer + Fabrik, Barren von einer Schmelze ----------
-  buildKern(cmds: Cmd[]): boolean {
+  // Freier Platz für ein Gebäude, das an ein Rechteck grenzt
+  spotAround(kind: Kind, rx: number, ry: number, rw: number, rh: number): [number, number] | null {
+    const [w, h] = size(kind);
+    const opts: [number, number][] = [];
+    for (let x = rx - w + 1; x < rx + rw; x++) opts.push([x, ry - h], [x, ry + rh]);
+    for (let y = ry - h + 1; y < ry + rh; y++) opts.push([rx - w, y], [rx + rw, y]);
+    for (const [ox, oy] of opts) if (this.fits(kind, ox, oy)) return [ox, oy];
+    for (const [ox, oy] of opts) if (this.fits(kind, ox, oy, false)) return [ox, oy];
+    return null;
+  }
+
+  // ---------- Stahl: Kohle-Bohrer + Kokerei + Hochofen, Barren per Band ----------
+  buildSteel(cmds: Cmd[]): boolean {
     const s = this.sim;
     if (!this.clusters.length) return false;
     for (let y = 0; y < s.h; y++)
       for (let x = 0; x < s.w; x++) {
-        if (s.deposit[s.idx(x, y)] !== ITEM.crystal || !this.free(x, y)) continue;
-        const spot = this.adjacentSpot('factory', x, y, true);
-        if (!spot) continue;
-        // Barren-Zuleitung von der naechsten Schmelze
-        const fac = { x: spot[0], y: spot[1], kind: 'factory' as Kind };
+        if (s.deposit[s.idx(x, y)] !== ITEM.coal || !this.free(x, y)) continue;
+        const ck = this.adjacentSpot('coker', x, y, true);
+        if (!ck) continue;
         this.reserve('miner', x, y);
-        this.reserve('factory', spot[0], spot[1]);
+        this.reserve('coker', ck[0], ck[1]);
+        const fu = this.spotAround('furnace', ck[0], ck[1], 2, 2);
+        if (!fu) {
+          this.res.clear();
+          continue;
+        }
+        const fur = { x: fu[0], y: fu[1], kind: 'furnace' as Kind };
+        this.reserve('furnace', fu[0], fu[1]);
         let route: number[] | null = null;
         // Barren von der nächstgelegenen Schmelze oder einem Druckgebäude der Front (reicht Überschuss weiter)
-        const sources: Pos[] = [...this.clusters];
-        for (const c of this.chains) if (!c.kern) for (const n of c.nodes) if (n.kind !== 'hq') sources.push(n);
-        sources.sort((a, b) => Math.abs(a.x - x) + Math.abs(a.y - y) - Math.abs(b.x - x) - Math.abs(b.y - y));
-        for (const c of sources.slice(0, 6)) {
+        // zuerst direkt von einer Schmelze, sonst von einem Druckgebäude der Front (reicht Überschuss weiter)
+        const dist = (a: Pos) => Math.abs(a.x - x) + Math.abs(a.y - y);
+        const nodes: Pos[] = [];
+        for (const c of this.chains) if (!c.kern) for (const n of c.nodes) if (n.kind !== 'hq') nodes.push(n);
+        const sources = [...[...this.clusters].sort((a, b) => dist(a) - dist(b)), ...nodes.sort((a, b) => dist(a) - dist(b)).slice(0, 4)];
+        for (const c of sources) {
           const src = this.bAt(c);
           if (!src) continue;
-          route = this.route(src, fac);
+          route = this.route(src, fur);
           if (route) break;
         }
         if (!route) {
@@ -214,10 +232,11 @@ export class AI {
           continue;
         }
         this.place(cmds, 'miner', x, y);
-        this.place(cmds, 'factory', spot[0], spot[1]);
-        this.addMiners(cmds, spot[0], spot[1], 'factory', ITEM.crystal, 1);
-        this.emitRoute(cmds, route, fac);
-        this.chains.push({ src: fac, nodes: [], purpose: 'front', kern: true });
+        this.place(cmds, 'coker', ck[0], ck[1]);
+        this.place(cmds, 'furnace', fu[0], fu[1]);
+        this.addMiners(cmds, ck[0], ck[1], 'coker', ITEM.coal, 2);
+        this.emitRoute(cmds, route, fur);
+        this.chains.push({ src: fur, nodes: [], purpose: 'front', kern: true });
         this.kernBuilt++;
         return true;
       }
@@ -260,7 +279,7 @@ export class AI {
         let crystal = 0;
         for (let yy = y - 5; yy <= y + 5; yy++)
           for (let xx = x - 5; xx <= x + 5; xx++)
-            if (s.inb(xx, yy) && s.deposit[s.idx(xx, yy)] === ITEM.crystal && s.owner[s.idx(xx, yy)] !== this.me)
+            if (s.inb(xx, yy) && s.deposit[s.idx(xx, yy)] > ITEM.ore && s.owner[s.idx(xx, yy)] !== this.me)
               crystal++;
         const score = -Math.hypot(x - ex, y - ey) * 1.5 + border * 1.2 + crystal * 0.8 + this.rand() * 4;
         cands.push([score, x, y, kind]);
@@ -283,7 +302,7 @@ export class AI {
   }
 
   footprint(kind: Kind, x: number, y: number) {
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     const out: number[] = [];
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) out.push(this.sim.idx(xx, yy));
     return out;
@@ -292,15 +311,15 @@ export class AI {
   // Breitensuche ueber freie eigene Kacheln von einem Gebaeude zum Zielrechteck
   route(from: { x: number; y: number; w?: number; h?: number; kind: Kind }, to: Pos): number[] | null {
     const s = this.sim;
-    const [fw, fh] = SIZE[from.kind];
-    const [tw, th] = SIZE[to.kind];
+    const [fw, fh] = size(from.kind);
+    const [tw, th] = size(to.kind);
     const adj = (x: number, y: number, w: number, h: number, px: number, py: number) =>
       (px >= x && px < x + w && (py === y - 1 || py === y + h)) || (py >= y && py < y + h && (px === x - 1 || px === x + w));
     const prev = new Int32Array(s.w * s.h).fill(-2);
     const queue: number[] = [];
     for (let y = from.y - 1; y <= from.y + fh; y++)
       for (let x = from.x - 1; x <= from.x + fw; x++)
-        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] !== ITEM.crystal) {
+        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] <= ITEM.ore) {
           prev[s.idx(x, y)] = -1;
           queue.push(s.idx(x, y));
         }
@@ -320,7 +339,7 @@ export class AI {
           ny = y + DY[d];
         if (!this.free(nx, ny)) continue;
         const ni = s.idx(nx, ny);
-        if (prev[ni] !== -2 || s.deposit[ni] === ITEM.crystal) continue;
+        if (prev[ni] !== -2 || s.deposit[ni] > ITEM.ore) continue;
         prev[ni] = i;
         queue.push(ni);
       }
@@ -330,7 +349,7 @@ export class AI {
 
   emitRoute(cmds: Cmd[], path: number[], to: Pos) {
     const s = this.sim;
-    const [tw, th] = SIZE[to.kind];
+    const [tw, th] = size(to.kind);
     for (let k = 0; k < path.length; k++) {
       const x = path[k] % s.w,
         y = (path[k] - x) / s.w;

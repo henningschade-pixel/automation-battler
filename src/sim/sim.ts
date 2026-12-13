@@ -1,4 +1,4 @@
-import { CONFIG, DX, DY, ITEM, Kind, SIZE } from '../config';
+import { BELTLIKE, CONFIG, DX, DY, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techFor } from '../config';
 import { AI } from './ai';
 import { rng } from './rng';
 export { rng };
@@ -45,7 +45,6 @@ function isqrt(n: number) {
   return x;
 }
 
-const BELTLIKE = (k: Kind) => k === 'belt' || k === 'tunnel';
 
 export class Sim {
   w = CONFIG.map.w;
@@ -78,7 +77,7 @@ export class Sim {
     this.bAt = new Int32Array(n);
     this.pp = new Int32Array(n);
     this.pa = new Int32Array(n);
-    for (let p = 0; p < 2; p++) this.players.push({ tech: { tier2: 0, belt: 0, miner: 0, pressure: 0 }, store: [0, 0, 0, 0, 0] });
+    for (let p = 0; p < 2; p++) this.players.push({ tech: Object.fromEntries(Object.keys(CONFIG.tech).map((t) => [t, 0])), store: new Array(N_ITEMS).fill(0) });
     this.genMap();
     this.ai = new AI(1, seed ^ 0x5bd1e995);
   }
@@ -109,15 +108,22 @@ export class Sim {
     const C = CONFIG.territory.cell;
     const hqY = Math.floor(h / 2 / C) * C; // Haupthaus liegt genau in einer Zone
     const midY = hqY + 1;
+    // eigene Basis: Erz
     blob(10, midY - 4, 1.8, ITEM.ore);
     blob(10, midY + 4, 1.8, ITEM.ore);
-    blob(17, midY - 10, 2.3, ITEM.ore);
-    blob(17, midY + 10, 2.3, ITEM.ore);
-    blob(26, midY, 2.7, ITEM.ore);
-    blob(w / 2 - 0.5, 7, 3.4, ITEM.crystal);
-    blob(w / 2 - 0.5, h - 8, 3.4, ITEM.crystal);
-    blob(29, midY - 13, 1.9, ITEM.ore);
-    blob(29, midY + 13, 1.9, ITEM.ore);
+    blob(19, midY - 12, 2.3, ITEM.ore);
+    blob(19, midY + 12, 2.3, ITEM.ore);
+    blob(28, midY, 2.7, ITEM.ore);
+    // umkämpft: Kohle auf halbem Weg und in der Mitte, Kristall oben/unten, Uranit im Zentrum
+    blob(30, midY - 9, 2.0, ITEM.coal);
+    blob(30, midY + 9, 2.0, ITEM.coal);
+    blob(w / 2 - 0.5, midY - 9, 2.4, ITEM.coal);
+    blob(w / 2 - 0.5, midY + 9, 2.4, ITEM.coal);
+    blob(w / 2 - 0.5, 6, 3.4, ITEM.crystal);
+    blob(w / 2 - 0.5, h - 7, 3.4, ITEM.crystal);
+    blob(w / 2 - 0.5, midY, 2.6, ITEM.uranite);
+    blob(34, midY - 17, 1.9, ITEM.ore);
+    blob(34, midY + 17, 1.9, ITEM.ore);
     // spiegeln
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w / 2; x++) this.deposit[this.idx(w - 1 - x, y)] = this.deposit[this.idx(x, y)];
@@ -150,7 +156,7 @@ export class Sim {
 
   // ---------- Gebäude ----------
   addBuilding(kind: Kind, p: number, x: number, y: number, dir: number): B {
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     const b: B = {
       id: this.nextId++,
       kind,
@@ -164,7 +170,7 @@ export class Sim {
       prog: 0,
       ft: false,
       mv: -1,
-      inv: [0, 0, 0, 0, 0],
+      inv: new Array(N_ITEMS).fill(0),
       outq: [],
       timer: 0,
       fuel: 0,
@@ -208,9 +214,9 @@ export class Sim {
 
   canPlace(p: number, kind: Kind, x: number, y: number): boolean {
     if (kind === 'hq') return false;
-    const need = CONFIG.unlock[kind];
+    const need = techFor(kind);
     if (need && !this.players[p].tech[need]) return false;
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     for (let yy = y; yy < y + h; yy++)
       for (let xx = x; xx < x + w; xx++) {
         if (!this.inb(xx, yy)) return false;
@@ -218,7 +224,12 @@ export class Sim {
         if (this.bAt[i]) return false;
         if (this.owner[i] !== p + 1) return false;
       }
-    if (kind === 'miner' && !this.deposit[this.idx(x, y)]) return false;
+    if (kind === 'miner') {
+      const dep = this.deposit[this.idx(x, y)];
+      if (!dep) return false;
+      const t = MINING[dep].tech;
+      if (t && !this.players[p].tech[t]) return false;
+    }
     return true;
   }
 
@@ -243,9 +254,9 @@ export class Sim {
       const lvl = ps.tech[c.tech] ?? 0;
       const cost = def.costs[lvl];
       if (!cost) return;
-      if (ps.store[ITEM.barren] < cost[0] || ps.store[ITEM.kern] < cost[1]) return;
-      ps.store[ITEM.barren] -= cost[0];
-      ps.store[ITEM.kern] -= cost[1];
+      if (def.needs && !ps.tech[def.needs]) return;
+      for (const k in cost) if (ps.store[+k] < cost[k]) return;
+      for (const k in cost) ps.store[+k] -= cost[k];
       ps.tech[c.tech] = lvl + 1;
       if (c.p === 0) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
       else this.events.push(`KI erforscht ${def.name} ${lvl + 1}`);
@@ -273,107 +284,93 @@ export class Sim {
   }
 
   canEverAccept(kind: Kind, item: number) {
-    if (kind === 'smelter') return !!CONFIG.smelter.input[item];
-    if (kind === 'factory') return !!CONFIG.factory.input[item];
-    if (kind === 'tower' || kind === 'outpost' || kind === 'hq') return item === ITEM.barren || item === ITEM.kern;
+    if (RECIPES[kind]) return !!RECIPES[kind].input[item];
+    if (PRESSURE[kind]) return PRESSURE[kind].fuels.includes(item);
+    if (kind === 'hq') return !ITEMS[item].raw;
     return false;
   }
 
   accept(b: B, item: number): boolean {
-    switch (b.kind) {
-      case 'smelter':
-      case 'factory': {
-        const def = CONFIG[b.kind];
-        if (def.input[item] && b.inv[item] < 4) {
-          b.inv[item]++;
-          return true;
-        }
-        return false;
+    const r = RECIPES[b.kind];
+    if (r) {
+      const q = r.input[item];
+      if (q && b.inv[item] < q * 2 + 2) {
+        b.inv[item]++;
+        return true;
       }
-      case 'tower':
-      case 'outpost': {
-        if (item !== ITEM.barren && item !== ITEM.kern) return false;
-        const cap = CONFIG[b.kind].cap;
-        if (b.inv[3] + b.inv[4] < cap) {
-          b.inv[item]++;
-          return true;
-        }
-        if (b.outq.length < 2) {
-          b.outq.push(item); // Überschuss wird weitergereicht
-          return true;
-        }
-        return false;
+      return false;
+    }
+    const pr = PRESSURE[b.kind];
+    if (pr) {
+      if (!pr.fuels.includes(item)) return false;
+      let held = 0;
+      for (const f of pr.fuels) held += b.inv[f];
+      if (held < pr.cap) {
+        b.inv[item]++;
+        return true;
       }
-      case 'hq':
-        if (item === ITEM.barren || item === ITEM.kern) {
-          this.players[b.p].store[item]++;
-          return true;
-        }
-        return false;
-      case 'splitter':
-        if (b.outq.length < 2) {
-          b.outq.push(item);
-          return true;
-        }
-        return false;
+      if (b.outq.length < 2) {
+        b.outq.push(item); // Überschuss wird weitergereicht
+        return true;
+      }
+      return false;
+    }
+    if (b.kind === 'hq') {
+      // Haupthaus nimmt alle veredelten Stoffe für die Forschung an
+      if (ITEMS[item].raw) return false;
+      this.players[b.p].store[item]++;
+      return true;
+    }
+    if (b.kind === 'splitter' && b.outq.length < 2) {
+      b.outq.push(item);
+      return true;
     }
     return false;
   }
 
   updateBuilding(b: B) {
     const ps = this.players[b.p];
-    switch (b.kind) {
-      case 'miner': {
-        const interval = Math.max(
-          5,
-          Math.trunc((CONFIG.miner.interval * 100) / (100 + CONFIG.miner.intervalTechBonus * ps.tech.miner)),
-        );
-        if (b.outq.length < 3) {
-          b.timer++;
-          if (b.timer >= interval) {
-            b.timer = 0;
-            b.outq.push(b.dep);
-          }
+    const r = RECIPES[b.kind];
+    const pr = PRESSURE[b.kind];
+    if (b.kind === 'miner') {
+      const base = MINING[b.dep]?.time ?? 40;
+      const interval = Math.max(5, Math.trunc((base * 100) / (100 + CONFIG.minerTechBonus * ps.tech.miner)));
+      if (b.outq.length < 3) {
+        b.timer++;
+        if (b.timer >= interval) {
+          b.timer = 0;
+          b.outq.push(b.dep);
         }
-        break;
       }
-      case 'smelter':
-      case 'factory': {
-        const def = CONFIG[b.kind];
-        if (b.timer > 0) {
-          b.timer++;
-          if (b.timer >= def.time) {
-            b.timer = 0;
-            b.outq.push(def.output);
-          }
-        } else if (b.outq.length < 3) {
-          let ok = true;
-          for (const k in def.input) if (b.inv[+k] < def.input[k]) ok = false;
-          if (ok) {
-            for (const k in def.input) b.inv[+k] -= def.input[k];
-            b.timer = 1;
-          }
+    } else if (r) {
+      const [out, qty] = r.output;
+      if (b.timer > 0) {
+        b.timer++;
+        if (b.timer >= r.time) {
+          b.timer = 0;
+          for (let k = 0; k < qty; k++) b.outq.push(out);
         }
-        break;
-      }
-      case 'tower':
-      case 'outpost': {
-        if (b.fuel > 0) b.fuel--;
-        if (b.fuel === 0) {
-          const burn = CONFIG[b.kind].burnTicks;
-          if (b.inv[4] > 0) {
-            b.inv[4]--;
-            b.fuel = burn;
-            b.mult = CONFIG.fuelMult[4];
-          } else if (b.inv[3] > 0) {
-            b.inv[3]--;
-            b.fuel = burn;
-            b.mult = CONFIG.fuelMult[3];
-          } else b.mult = 0;
+      } else if (b.outq.length <= qty) {
+        let ok = true;
+        for (const k in r.input) if (b.inv[+k] < r.input[k]) ok = false;
+        if (ok) {
+          for (const k in r.input) b.inv[+k] -= r.input[k];
+          b.timer = 1;
         }
-        if (b.mult > 0 && b.build < CONFIG[b.kind].buildTicks) b.build++;
-        break;
       }
+    } else if (pr) {
+      if (b.fuel > 0) b.fuel--;
+      if (b.fuel === 0) {
+        // bester vorhandener Brennstoff zuerst
+        let best = 0;
+        for (const f of pr.fuels) if (b.inv[f] > 0 && (!best || ITEMS[f].fuel > ITEMS[best].fuel)) best = f;
+        if (best) {
+          b.inv[best]--;
+          b.fuel = pr.burnTicks;
+          b.mult = ITEMS[best].fuel;
+        } else b.mult = 0;
+      }
+      if (b.mult > 0 && b.build < pr.buildTicks) b.build++;
     }
     if (b.outq.length) this.tryOutput(b);
   }
@@ -382,13 +379,13 @@ export class Sim {
     const item = b.outq[0];
     const per = this.perimeter(b);
     const n = per.length;
-    const producer = b.kind === 'miner' || b.kind === 'smelter' || b.kind === 'factory';
-    // Produzenten liefern direkt an angrenzende Schmelzen/Fabriken, wenn vorhanden; sonst auf Bänder
+    const producer = b.kind === 'miner' || !!RECIPES[b.kind];
+    // Produzenten liefern direkt an angrenzende Verarbeitung, die den Stoff braucht; sonst auf Bänder
     if (producer) {
       let hasDirect = false;
       for (let k = 0; k < n; k++) {
         const t = this.buildings.get(this.bAt[per[(b.rr + k) % n]]);
-        if (t && t.p === b.p && t !== b && (t.kind === 'smelter' || t.kind === 'factory') && this.canEverAccept(t.kind, item)) {
+        if (t && t.p === b.p && t !== b && RECIPES[t.kind] && this.canEverAccept(t.kind, item)) {
           hasDirect = true;
           if (this.accept(t, item)) {
             b.outq.shift();
@@ -456,8 +453,8 @@ export class Sim {
 
   pressureOf(b: B): [number, number] {
     if (b.kind === 'hq') return [CONFIG.hq.strength * 10, CONFIG.hq.radius];
-    if ((b.kind === 'tower' || b.kind === 'outpost') && b.mult > 0) {
-      const def = CONFIG[b.kind];
+    const def = PRESSURE[b.kind];
+    if (def && b.mult > 0) {
       const bonus = 100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure;
       const ramp = Math.min(b.build, def.buildTicks);
       const S = Math.trunc((def.strength * 10 * b.mult * bonus * ramp) / (100 * def.buildTicks));

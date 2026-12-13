@@ -1,5 +1,56 @@
 // Alle Spielwerte an einem Ort. Zum Balancing hier ändern, dann neu bauen.
-// Zeiten in Ticks (20 Ticks = 1 Sekunde).
+// Zeiten in Ticks (20 Ticks = 1 Sekunde). Kette nach dem Kettenplaner-Beispiel "Vier-Stoff-Kette".
+
+const s = (sec: number) => Math.round(sec * 20); // Sekunden -> Ticks
+
+// ---------- Stoffe ----------
+// fuel: Druckfaktor, wenn der Stoff in einem Druckgebäude verbrannt wird (0 = kein Brennstoff)
+export const ITEMS = [
+  { key: 'none', name: '', color: 0x000000, fuel: 0, raw: false },
+  { key: 'ore', name: 'Erz', color: 0xa99a88, fuel: 0, raw: true }, // 1
+  { key: 'crystal', name: 'Kristall', color: 0x6fd0ff, fuel: 0, raw: true }, // 2
+  { key: 'coal', name: 'Kohle', color: 0x2e2e2e, fuel: 0, raw: true }, // 3
+  { key: 'uranite', name: 'Uranit', color: 0x8ee04e, fuel: 0, raw: true }, // 4
+  { key: 'barren', name: 'Barren', color: 0xe3a15a, fuel: 1, raw: false }, // 5
+  { key: 'dust', name: 'Kristallstaub', color: 0xb7e6ff, fuel: 0, raw: false }, // 6
+  { key: 'coke', name: 'Koks', color: 0x7a5a42, fuel: 0, raw: false }, // 7
+  { key: 'steel', name: 'Stahl', color: 0x8ea3b5, fuel: 3, raw: false }, // 8
+  { key: 'lens', name: 'Linse', color: 0x19c6c6, fuel: 0, raw: false }, // 9
+  { key: 'rod', name: 'Brennstab', color: 0xf0c020, fuel: 6, raw: false }, // 10
+  { key: 'focus', name: 'Fokuskern', color: 0xff4f6a, fuel: 16, raw: false }, // 11
+];
+export const ITEM = Object.fromEntries(ITEMS.map((it, i) => [it.key, i])) as Record<string, number>;
+export const ITEM_NAME = ITEMS.map((it) => it.name);
+export const N_ITEMS = ITEMS.length;
+
+// ---------- Verarbeitung ----------
+// time: Taktzeit; input/output: Menge je Takt; tech: nötige Forschung zum Bauen
+export const RECIPES = {
+  smelter: { name: 'Schmelze', short: 'Schmelze', w: 2, h: 2, time: s(1), input: { [ITEM.ore]: 1 }, output: [ITEM.barren, 1], tech: '' },
+  mill: { name: 'Mühle', short: 'Mühle', w: 2, h: 1, time: s(2), input: { [ITEM.crystal]: 1 }, output: [ITEM.dust, 2], tech: '' },
+  coker: { name: 'Kokerei', short: 'Kokerei', w: 2, h: 2, time: s(2), input: { [ITEM.coal]: 2 }, output: [ITEM.coke, 1], tech: '' },
+  furnace: { name: 'Hochofen', short: 'Hochofen', w: 3, h: 2, time: s(3), input: { [ITEM.barren]: 2, [ITEM.coke]: 1 }, output: [ITEM.steel, 1], tech: 'tier2' },
+  glassworks: { name: 'Glashütte', short: 'Glas', w: 2, h: 2, time: s(3), input: { [ITEM.dust]: 3, [ITEM.coke]: 1 }, output: [ITEM.lens, 1], tech: 'tier2' },
+  enricher: { name: 'Anreicherung', short: 'Anreich.', w: 2, h: 3, time: s(4), input: { [ITEM.uranite]: 1, [ITEM.steel]: 1 }, output: [ITEM.rod, 1], tech: 'tier3' },
+  reactor: { name: 'Reaktorwerk', short: 'Reaktor', w: 3, h: 3, time: s(6), input: { [ITEM.lens]: 1, [ITEM.rod]: 1, [ITEM.barren]: 2 }, output: [ITEM.focus, 1], tech: 'tier3' },
+} as Record<string, { name: string; short: string; w: number; h: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
+
+// ---------- Druckgebäude ----------
+// strength = Druck in der Mitte (mal Druckfaktor des Brennstoffs), fällt linear bis radius+1 auf 0
+// burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange Brennstoff brennt)
+export const PRESSURE = {
+  outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, radius: 9, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
+  tower: { name: 'Turm', w: 1, h: 1, strength: 30, radius: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
+  beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, radius: 10, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
+} as Record<string, { name: string; w: number; h: number; strength: number; radius: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string }>;
+
+// Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
+export const MINING: Record<number, { time: number; tech: string }> = {
+  [ITEM.ore]: { time: s(2), tech: '' },
+  [ITEM.crystal]: { time: s(2), tech: '' },
+  [ITEM.coal]: { time: s(2), tech: '' },
+  [ITEM.uranite]: { time: s(4), tech: 'tier3' },
+};
 
 export const CONFIG = {
   seed: 20261213,
@@ -7,20 +58,19 @@ export const CONFIG = {
   matchMinutes: 30, // danach entscheidet der Gebietsanteil (Fallback)
 
   map: {
-    w: 72, // Vielfaches von territory.cell
-    h: 42,
+    w: 84, // Vielfaches von territory.cell
+    h: 48,
   },
 
   territory: {
-    max: 1000, // Besitzanteil einer Kachel laeuft von -max (KI) bis +max (Spieler)
-    critical: 600, // ab diesem Wert wechselt eine Kachel den Besitzer
+    max: 1000, // Besitzanteil einer Kachel läuft von -max (KI) bis +max (Spieler)
+    critical: 600, // ab diesem Wert wechselt eine Zone den Besitzer
     cell: 3, // Gebiet wird in Zonen von cell x cell Kacheln verrechnet (1 = jede Kachel einzeln)
     startRadius: 7, // Startgebiet um das Haupthaus (Kacheln)
     updateEvery: 5, // Druck wird alle N Ticks verrechnet
-    gain: 1, // Besitzanteil pro Druckpunkt und Verrechnung (kleiner = traeger)
+    gain: 1, // Besitzanteil pro Druckpunkt und Verrechnung (kleiner = träger)
   },
 
-  // Druckquellen: strength = Druck in der Mitte, faellt linear bis radius+1 auf 0
   hq: { w: 3, h: 3, strength: 10, radius: 8 },
 
   belt: {
@@ -28,65 +78,51 @@ export const CONFIG = {
     speedPerTech: 30,
   },
   tunnel: { range: 5 }, // max. Abstand zwischen Tunnel-Eingang und -Ausgang
+  minerTechBonus: 25, // % schneller pro Tech-Stufe
+  pressureTechBonus: 25, // % mehr Druck pro Tech-Stufe
 
-  miner: { interval: 40, intervalTechBonus: 25 }, // Bonus in % pro Tech-Stufe
-  smelter: { w: 2, h: 2, time: 20, input: { 1: 1 } as Record<number, number>, output: 3 },
-  factory: { w: 2, h: 2, time: 50, input: { 3: 1, 2: 1 } as Record<number, number>, output: 4 },
-
-  // Druckgebäude: hoher Druck auf kleiner Fläche vs. wenig Druck auf großer Fläche
-  tower: { w: 1, h: 1, strength: 30, radius: 4, burnTicks: 40, cap: 4, buildTicks: 600 },
-  outpost: { w: 2, h: 2, strength: 8, radius: 9, burnTicks: 60, cap: 4, buildTicks: 900 },
-  // buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt. Läuft nur, solange Brennstoff brennt.
-
-  // Druck-Multiplikator je Brennstoff (3 = Barren, 4 = Kern)
-  fuelMult: { 3: 1, 4: 3 } as Record<number, number>,
-  pressureTechBonus: 25, // % pro Tech-Stufe
-
-  // Tech-Pfade am Haupthaus: Kosten je Stufe in [Barren, Kern]
+  // Tech-Pfade am Haupthaus: Kosten je Stufe als { Stoff: Menge }
   tech: {
-    tier2: { name: 'Stufe 2: Fabrik & Turm', costs: [[20, 0]] },
-    // höhere Stufen verlangen veredelte Elemente (Kern)
-    belt: { name: 'Bandtempo', costs: [[15, 0], [20, 10], [30, 25]] },
-    miner: { name: 'Bohrertempo', costs: [[20, 0], [25, 10], [40, 25]] },
-    pressure: { name: 'Druckstärke', costs: [[10, 10], [15, 25], [20, 45]] },
-  } as Record<string, { name: string; costs: number[][] }>,
-
-  // Gebäude, die erst eine Tech-Stufe brauchen (alles andere ist ab Start baubar)
-  unlock: { factory: 'tier2', tower: 'tier2' } as Record<string, string>,
+    tier2: { name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
+    tier3: { name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 30, [ITEM.steel]: 20 }], needs: 'tier2' },
+    belt: { name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 20, [ITEM.steel]: 10 }, { [ITEM.steel]: 20, [ITEM.lens]: 8 }] },
+    miner: { name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 25, [ITEM.steel]: 10 }, { [ITEM.steel]: 25, [ITEM.lens]: 8 }] },
+    pressure: { name: 'Druckstärke', costs: [{ [ITEM.barren]: 10, [ITEM.steel]: 5 }, { [ITEM.steel]: 20, [ITEM.lens]: 5 }, { [ITEM.steel]: 20, [ITEM.focus]: 3 }] },
+  } as Record<string, { name: string; costs: Record<number, number>[]; needs?: string }>,
 
   ai: {
     thinkInterval: 40, // KI entscheidet alle N Ticks
     clusterMinutes: [0, 1, 3, 5, 7, 9, 12, 15, 18, 22], // ab wann die KI ein weiteres Produktionsnest baut
-    kernMinute: 7, // ab wann die KI Kristall/Kern nutzt
+    steelMinute: 5, // ab wann die KI Kohle und Stahl nutzt
     maxChainNodes: 3,
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
   },
 };
 
-export type Kind =
-  | 'hq'
-  | 'belt'
-  | 'tunnel'
-  | 'miner'
-  | 'smelter'
-  | 'factory'
-  | 'splitter'
-  | 'tower'
-  | 'outpost';
+export type Kind = string; // 'hq' | 'belt' | 'tunnel' | 'splitter' | 'miner' | Verarbeitung | Druckgebäude
 
-export const SIZE: Record<Kind, [number, number]> = {
-  hq: [CONFIG.hq.w, CONFIG.hq.h],
-  belt: [1, 1],
-  tunnel: [1, 1],
-  miner: [1, 1],
-  smelter: [CONFIG.smelter.w, CONFIG.smelter.h],
-  factory: [CONFIG.factory.w, CONFIG.factory.h],
-  splitter: [1, 1],
-  tower: [CONFIG.tower.w, CONFIG.tower.h],
-  outpost: [CONFIG.outpost.w, CONFIG.outpost.h],
+export const isRecipe = (k: string) => k in RECIPES;
+export const isPressure = (k: string) => k in PRESSURE;
+export const BELTLIKE = (k: string) => k === 'belt' || k === 'tunnel';
+
+export function size(kind: Kind): [number, number] {
+  if (kind === 'hq') return [CONFIG.hq.w, CONFIG.hq.h];
+  if (RECIPES[kind]) return [RECIPES[kind].w, RECIPES[kind].h];
+  if (PRESSURE[kind]) return [PRESSURE[kind].w, PRESSURE[kind].h];
+  return [1, 1];
+}
+export function techFor(kind: Kind): string {
+  return RECIPES[kind]?.tech || PRESSURE[kind]?.tech || '';
+}
+export const KIND_NAME: Record<string, string> = {
+  hq: 'Haupthaus',
+  belt: 'Band',
+  tunnel: 'Tunnel',
+  splitter: 'Verteiler',
+  miner: 'Bohrer',
+  ...Object.fromEntries(Object.entries(RECIPES).map(([k, r]) => [k, r.name])),
+  ...Object.fromEntries(Object.entries(PRESSURE).map(([k, r]) => [k, r.name])),
 };
 
-export const ITEM = { none: 0, ore: 1, crystal: 2, barren: 3, kern: 4 } as const;
-export const ITEM_NAME = ['', 'Erz', 'Kristall', 'Barren', 'Kern'];
 export const DX = [1, 0, -1, 0];
 export const DY = [0, 1, 0, -1];

@@ -1,5 +1,5 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { CONFIG, DX, DY, ITEM_NAME, Kind, SIZE } from './config';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, size, techFor } from './config';
 import SimWorker from './worker?worker';
 
 const T = 24; // Pixel pro Kachel
@@ -9,81 +9,98 @@ const COL = {
   grid: 0x2a3139,
   p0: 0x3aa0ff,
   p1: 0xff5b45,
-  ore: 0x8a6f55,
-  crystal: 0x6fe7ff,
-  items: [0, 0xb08a62, 0x8ff3ff, 0xe4e8ee, 0xff4fd8],
+  items: ITEMS.map((it) => it.color),
 };
 const pc = (p: number) => (p === 0 ? COL.p0 : COL.p1);
-
-const KIND_NAME: Record<Kind, string> = {
-  hq: 'Haupthaus',
-  belt: 'Band',
-  tunnel: 'Tunnel',
-  miner: 'Bohrer',
-  smelter: 'Schmelze',
-  factory: 'Fabrik',
-  splitter: 'Verteiler',
-  tower: 'Turm',
-  outpost: 'Ausleger',
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+// Grundfarbe der Verarbeitungsgebäude
+const RECIPE_COL: Record<string, number> = {
+  smelter: 0x4a3a33,
+  mill: 0x2f4a5a,
+  coker: 0x3a302a,
+  furnace: 0x4a4038,
+  glassworks: 0x264a4a,
+  enricher: 0x3a4a2a,
+  reactor: 0x4a2a36,
 };
 
 interface Tool {
   id: Kind | 'remove';
   key: string;
   desc: string;
+  group: string;
 }
+const recipeDesc = (k: string) => {
+  const r = RECIPES[k];
+  const ins = Object.entries(r.input).map(([i, q]) => `${q} ${ITEM_NAME[+i]}`).join(' + ');
+  return `${r.w}x${r.h}. ${ins} → ${r.output[1]} ${ITEM_NAME[r.output[0]]}.`;
+};
+const pressDesc = (k: string) => {
+  const p = PRESSURE[k];
+  return `${p.w}x${p.h}. Druck ${p.strength}, Radius ${p.radius}. Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}.`;
+};
 const TOOLS: Tool[] = [
-  { id: 'belt', key: '1', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
-  { id: 'tunnel', key: '2', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
-  { id: 'miner', key: '3', desc: 'Auf Erz oder Kristall setzen. Gibt an angrenzende Schmelze/Fabrik oder Bänder ab.' },
-  { id: 'smelter', key: '4', desc: '2x2. Macht aus Erz Barren (Basisstufe).' },
-  { id: 'factory', key: '5', desc: '2x2. Macht aus Barren + Kristall einen Kern (3-facher Druck).' },
-  { id: 'splitter', key: '6', desc: 'Verteilt Items abwechselnd auf alle wegführenden Bänder.' },
-  { id: 'tower', key: '7', desc: 'Hoher Druck auf kleiner Fläche (Radius 3). Verbraucht Barren oder Kern.' },
-  { id: 'outpost', key: '8', desc: '2x2. Wenig Druck auf großer Fläche (Radius 7). Verbraucht Barren oder Kern.' },
-  { id: 'remove', key: 'X', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
+  { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
+  { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
+  { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder.' },
+  { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Vorkommen setzen (Erz, Kristall, Kohle, ab Stufe 3 Uranit). Gibt direkt an angrenzende Verarbeitung oder auf Bänder ab.' },
+  { id: 'smelter', key: '5', group: 'Verarbeitung', desc: recipeDesc('smelter') },
+  { id: 'coker', key: '6', group: 'Verarbeitung', desc: recipeDesc('coker') },
+  { id: 'mill', key: '7', group: 'Verarbeitung', desc: recipeDesc('mill') },
+  { id: 'furnace', key: '8', group: 'Verarbeitung', desc: recipeDesc('furnace') },
+  { id: 'glassworks', key: '9', group: 'Verarbeitung', desc: recipeDesc('glassworks') },
+  { id: 'enricher', key: '0', group: 'Verarbeitung', desc: recipeDesc('enricher') },
+  { id: 'reactor', key: 'U', group: 'Verarbeitung', desc: recipeDesc('reactor') },
+  { id: 'outpost', key: 'Z', group: 'Druck', desc: 'Wenig Druck auf großer Fläche. ' + pressDesc('outpost') },
+  { id: 'tower', key: 'T', group: 'Druck', desc: 'Hoher Druck auf kleiner Fläche. ' + pressDesc('tower') },
+  { id: 'beacon', key: 'L', group: 'Druck', desc: 'Sehr hoher Druck mit Fokuskern. ' + pressDesc('beacon') },
+  { id: 'remove', key: 'X', group: '', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
 ];
 
 // ---------- Produktionsraten (aus config.ts, mit aktueller Tech) ----------
-const perMin = (ticks: number) => Math.round((60 * CONFIG.ticksPerSecond) / ticks);
+const perMin = (ticks: number) => Math.round(((60 * CONFIG.ticksPerSecond) / ticks) * 10) / 10;
 function rates(kind: string): string {
   const tech = S ? S.players[0].tech : { belt: 0, miner: 0, pressure: 0 };
   const pb = (100 + CONFIG.pressureTechBonus * tech.pressure) / 100;
+  const r = RECIPES[kind],
+    p = PRESSURE[kind];
+  if (r) {
+    const c = perMin(r.time);
+    const ins = Object.entries(r.input).map(([i, q]) => `${Math.round(q * c * 10) / 10} ${ITEM_NAME[+i]}`).join(' + ');
+    return `${ins}/min → ${Math.round(r.output[1] * c * 10) / 10} ${ITEM_NAME[r.output[0]]}/min`;
+  }
+  if (p) {
+    const fuels = p.fuels.map((f) => `${ITEM_NAME[f]} ${Math.round(p.strength * ITEMS[f].fuel * pb)}`).join(', ');
+    return `verbraucht ${perMin(p.burnTicks)}/min · Druck je Brennstoff: ${fuels} · Radius ${p.radius} · Aufbau ${Math.round(p.buildTicks / CONFIG.ticksPerSecond)} s`;
+  }
   switch (kind) {
     case 'miner': {
-      const iv = Math.max(5, Math.trunc((CONFIG.miner.interval * 100) / (100 + CONFIG.miner.intervalTechBonus * tech.miner)));
-      return `+${perMin(iv)} Erz oder Kristall/min`;
-    }
-    case 'smelter':
-      return `${perMin(CONFIG.smelter.time)} Erz/min → ${perMin(CONFIG.smelter.time)} Barren/min`;
-    case 'factory':
-      return `${perMin(CONFIG.factory.time)} Barren + ${perMin(CONFIG.factory.time)} Kristall/min → ${perMin(CONFIG.factory.time)} Kern/min`;
-    case 'tower':
-    case 'outpost': {
-      const d = CONFIG[kind];
-      return `verbraucht ${perMin(d.burnTicks)}/min · Druck ${Math.round(d.strength * pb)} (Kern ${Math.round(d.strength * 3 * pb)}) · Radius ${d.radius} · Aufbau ${Math.round(d.buildTicks / CONFIG.ticksPerSecond)} s`;
+      const f = (100 + CONFIG.minerTechBonus * tech.miner) / 100;
+      return Object.entries(MINING)
+        .map(([i, m]) => `${ITEM_NAME[+i]} ${Math.round(perMin(m.time) * f * 10) / 10}/min`)
+        .join(', ');
     }
     case 'belt':
     case 'tunnel': {
       const sp = CONFIG.belt.speed + CONFIG.belt.speedPerTech * tech.belt;
-      return `${Math.round((sp * CONFIG.ticksPerSecond * 60) / 1000)} Items/min`;
+      return `${Math.round((sp * CONFIG.ticksPerSecond * 60) / 1000)} Waren/min`;
     }
     case 'splitter':
       return 'verteilt abwechselnd';
     case 'hq':
-      return `Druck ${CONFIG.hq.strength} · Radius ${CONFIG.hq.radius} · nimmt Barren und Kern für Forschung`;
+      return `Druck ${CONFIG.hq.strength} · Radius ${CONFIG.hq.radius} · nimmt alle veredelten Stoffe für Forschung`;
   }
   return '';
 }
-const shortRate = (kind: string) =>
-  (<Record<string, () => string>>{
-    miner: () => rates('miner').split(' ')[0] + '/min',
-    smelter: () => `${perMin(CONFIG.smelter.time)}/min`,
-    factory: () => `${perMin(CONFIG.factory.time)}/min`,
-    tower: () => `Druck ${CONFIG.tower.strength}`,
-    outpost: () => `Druck ${CONFIG.outpost.strength}`,
-    belt: () => rates('belt').split(' ')[0] + '/min',
-  })[kind]?.() ?? '';
+const shortRate = (kind: string) => {
+  const r = RECIPES[kind],
+    p = PRESSURE[kind];
+  if (r) return `${Math.round(r.output[1] * perMin(r.time) * 10) / 10}/min`;
+  if (p) return `Druck ${p.strength}`;
+  if (kind === 'miner') return `${perMin(MINING[1].time)}/min`;
+  if (kind === 'belt') return rates('belt').split(' ')[0] + '/min';
+  return '';
+};
 
 // ---------- Zustand ----------
 let W = CONFIG.map.w,
@@ -119,6 +136,7 @@ let ownTex: Texture;
 let ownSprite: Sprite;
 const borders = new Graphics();
 const buildG = new Graphics();
+const labelG = new Container();
 const itemG = new Graphics();
 const overlay = new Graphics();
 
@@ -133,7 +151,7 @@ function setupWorld() {
   ownSprite.width = W * T;
   ownSprite.height = H * T;
   drawTerrain();
-  world.addChild(terrain, ownSprite, borders, buildG, itemG, overlay);
+  world.addChild(terrain, ownSprite, borders, buildG, labelG, itemG, overlay);
   fit();
 }
 
@@ -148,16 +166,28 @@ function drawTerrain() {
       const px = x * T,
         py = y * T;
       if (d === 1) {
-        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: COL.ore, alpha: 0.55 });
+        // Erz
+        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x8a6f55, alpha: 0.55 });
         terrain.circle(px + 7, py + 8, 3).fill(0xa98a6b);
         terrain.circle(px + 16, py + 14, 4).fill(0x6e5642);
         terrain.circle(px + 9, py + 17, 2).fill(0xc2a07c);
       } else if (d === 2) {
+        // Kristall
         terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x1d4a55, alpha: 0.8 });
-        terrain
-          .poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T - 3, px + 6, py + T / 2])
-          .fill(COL.crystal);
+        terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T - 3, px + 6, py + T / 2]).fill(0x6fe7ff);
         terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T / 2]).fill(0xd8fbff);
+      } else if (d === 3) {
+        // Kohle
+        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x4a4a4a, alpha: 0.6 });
+        terrain.poly([px + 4, py + 15, px + 9, py + 7, px + 15, py + 9, px + 13, py + 17]).fill(0x111111);
+        terrain.poly([px + 12, py + 19, px + 17, py + 12, px + 21, py + 17, px + 18, py + 21]).fill(0x1c1c1c);
+        terrain.circle(px + 9, py + 10, 1.2).fill(0x8a8a8a);
+      } else if (d === 4) {
+        // Uranit
+        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x24401a, alpha: 0.85 });
+        terrain.circle(px + T / 2, py + T / 2, 7).fill({ color: 0x8ee04e, alpha: 0.25 });
+        terrain.poly([px + 8, py + 17, px + 11, py + 6, px + 16, py + 9, px + 15, py + 18]).fill(0x8ee04e);
+        terrain.poly([px + 11, py + 6, px + 16, py + 9, px + 13, py + 12]).fill(0xd6ffb0);
       }
     }
   for (let x = 0; x <= W; x++) terrain.moveTo(x * T, 0).lineTo(x * T, H * T);
@@ -254,6 +284,11 @@ function arrow(g: Graphics, cx: number, cy: number, d: number, size: number, col
   ]).fill({ color, alpha });
 }
 
+function fuelColor(mult: number) {
+  const it = ITEMS.find((x) => x.fuel === mult && mult > 0);
+  return it ? it.color : 0xffffff;
+}
+
 function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
   const px = b.x * T,
     py = b.y * T,
@@ -279,44 +314,46 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       g.moveTo(px + 6, py + 6).lineTo(px + T - 6, py + T - 6).moveTo(px + T - 6, py + 6).lineTo(px + 6, py + T - 6);
       g.stroke({ color: 0xd9dee5, width: 2, alpha: al });
       break;
-    case 'smelter':
-      g.roundRect(px + 2, py + 2, w - 4, h - 4, 4).fill({ color: 0x4a3a33, alpha: al }).stroke({ color: c, width: 2, alpha: al });
-      g.rect(px + w - 14, py + 5, 7, 14).fill({ color: 0x2a2220, alpha: al });
-      g.circle(cx - 4, cy + 5, 7).fill({ color: b.timer > 0 ? 0xff9a3c : 0x6b4b3a, alpha: al });
-      break;
-    case 'factory':
-      g.roundRect(px + 2, py + 2, w - 4, h - 4, 4).fill({ color: 0x3e3550, alpha: al }).stroke({ color: c, width: 2, alpha: al });
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        g.circle(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 3).fill({ color: 0xcfc4e6, alpha: al });
-      }
-      g.circle(cx, cy, 6).fill({ color: b.timer > 0 ? 0xff4fd8 : 0x6b5a85, alpha: al });
-      break;
     case 'splitter':
       g.poly([cx, py + 2, px + T - 2, cy, cx, py + T - 2, px + 2, cy]).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
       g.circle(cx, cy, 3).fill({ color: 0xffffff, alpha: al });
       break;
     case 'tower': {
       const on = b.mult > 0;
-      if (!ghost && b.build < 1) g.arc(cx, cy, 11.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.build).stroke({ color: 0xffffff, width: 2, alpha: 0.9 });
+      const fc = fuelColor(b.mult);
+      if (!ghost && b.build < 1) g.moveTo(cx, cy - 11.5).arc(cx, cy, 11.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.build).stroke({ color: 0xffffff, width: 2, alpha: 0.9 });
       if (on && !ghost) g.circle(cx, cy, 13).fill({ color: c, alpha: b.mult > 1 ? 0.45 : 0.22 });
       g.circle(cx, cy, 9).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 3, alpha: al });
-      g.circle(cx, cy, 3.5).fill({ color: on ? (b.mult > 1 ? COL.items[4] : 0xffffff) : 0x555c66, alpha: al });
+      g.circle(cx, cy, 3.5).fill({ color: on ? fc : 0x555c66, alpha: al });
       break;
     }
-    case 'outpost': {
+    case 'outpost':
+    case 'beacon': {
       const on = b.mult > 0;
+      const fc = fuelColor(b.mult);
       if (!ghost && b.build < 1) {
         g.rect(px + 4, py + h - 6, w - 8, 3).fill({ color: 0x000000, alpha: 0.6 });
         g.rect(px + 4, py + h - 6, (w - 8) * b.build, 3).fill(0xffffff);
       }
       if (on && !ghost) g.roundRect(px - 2, py - 2, w + 4, h + 4, 8).fill({ color: c, alpha: b.mult > 1 ? 0.4 : 0.18 });
       g.roundRect(px + 3, py + 3, w - 6, h - 6, 6).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 2, alpha: al });
-      g.moveTo(cx - 5, py + h - 9).lineTo(cx - 5, py + 9).stroke({ color: 0xd9dee5, width: 2, alpha: al });
-      g.poly([cx - 5, py + 9, cx + 9, py + 13, cx - 5, py + 18]).fill({
-        color: on ? (b.mult > 1 ? COL.items[4] : c) : 0x555c66,
-        alpha: al,
-      });
+      if (b.kind === 'beacon') {
+        g.star(cx, cy - 2, 8, 20, 9).fill({ color: on ? fc : 0x555c66, alpha: al });
+        g.circle(cx, cy - 2, 6).fill({ color: 0x2c333b, alpha: al });
+        g.circle(cx, cy - 2, 3).fill({ color: on ? 0xffffff : 0x777777, alpha: al });
+      } else {
+        g.moveTo(cx - 5, py + h - 9).lineTo(cx - 5, py + 9).stroke({ color: 0xd9dee5, width: 2, alpha: al });
+        g.poly([cx - 5, py + 9, cx + 9, py + 13, cx - 5, py + 18]).fill({ color: on ? fc : 0x555c66, alpha: al });
+      }
+      break;
+    }
+    default: {
+      // Verarbeitung: Grundfläche, Farbe des Produkts, Arbeitslicht
+      const r = RECIPES[b.kind];
+      if (!r) break;
+      g.roundRect(px + 2, py + 2, w - 4, h - 4, 4).fill({ color: RECIPE_COL[b.kind] ?? 0x3a3f46, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.rect(px + 5, py + 5, 6, 6).fill({ color: COL.items[r.output[0]], alpha: al });
+      g.circle(px + w - 8, py + 8, 3).fill({ color: b.timer > 0 ? 0xffd27a : 0x555c66, alpha: al });
       break;
     }
     case 'hq':
@@ -326,9 +363,30 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
   }
 }
 
+const labels = new Map<number, Text>();
 function drawBuildings() {
   buildG.clear();
-  for (const b of S.blds) drawBuilding(buildG, b);
+  const seen = new Set<number>();
+  for (const b of S.blds) {
+    drawBuilding(buildG, b);
+    // Namensschild für Verarbeitung und große Druckgebäude
+    const name = RECIPES[b.kind]?.short ?? (b.kind === 'beacon' ? 'Leuchtfeuer' : '');
+    if (!name) continue;
+    seen.add(b.id);
+    let t = labels.get(b.id);
+    if (!t) {
+      t = new Text({ text: name, style: { fontFamily: 'Inter, sans-serif', fontSize: 9, fill: 0xe8edf2, fontWeight: '600' }, resolution: 3 });
+      t.anchor.set(0.5, 1);
+      labelG.addChild(t);
+      labels.set(b.id, t);
+    }
+    t.position.set((b.x + b.w / 2) * T, (b.y + b.h) * T - 3);
+  }
+  for (const [id, t] of labels)
+    if (!seen.has(id)) {
+      t.destroy();
+      labels.delete(id);
+    }
 }
 
 function drawItems() {
@@ -349,12 +407,12 @@ function bAtTile(x: number, y: number) {
   return i ? S.blds[i - 1] : null;
 }
 function locked(kind: string) {
-  const need = CONFIG.unlock[kind];
+  const need = techFor(kind);
   return !!need && !!S && !S.players[0].tech[need];
 }
 function canPlace(kind: Kind, x: number, y: number) {
   if (locked(kind)) return false;
-  const [w, h] = SIZE[kind];
+  const [w, h] = size(kind);
   for (let yy = y; yy < y + h; yy++)
     for (let xx = x; xx < x + w; xx++) {
       if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
@@ -362,11 +420,16 @@ function canPlace(kind: Kind, x: number, y: number) {
       if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === 0 && w === 1)) return false;
       if (S.owner[yy * W + xx] !== 1) return false;
     }
-  if (kind === 'miner' && !deposit[y * W + x]) return false;
+  if (kind === 'miner') {
+    const d = deposit[y * W + x];
+    if (!d) return false;
+    const t = MINING[d].tech;
+    if (t && !S.players[0].tech[t]) return false;
+  }
   return true;
 }
 function anchor(kind: Kind, tx: number, ty: number): [number, number] {
-  const [w, h] = SIZE[kind];
+  const [w, h] = size(kind);
   return [tx - Math.floor((w - 1) / 2), ty - Math.floor((h - 1) / 2)];
 }
 function beltPath(a: [number, number], b: [number, number]): [number, number, number][] {
@@ -408,8 +471,7 @@ function beltPath(a: [number, number], b: [number, number]): [number, number, nu
 }
 
 function radiusOf(kind: Kind) {
-  if (kind === 'tower') return CONFIG.tower.radius;
-  if (kind === 'outpost') return CONFIG.outpost.radius;
+  if (PRESSURE[kind]) return PRESSURE[kind].radius;
   if (kind === 'hq') return CONFIG.hq.radius;
   return 0;
 }
@@ -431,7 +493,7 @@ function drawOverlay() {
   } else if (tool) {
     const kind = tool.id as Kind;
     const [ax, ay] = anchor(kind, tx, ty);
-    const [w, h] = SIZE[kind];
+    const [w, h] = size(kind);
     const ok = canPlace(kind, ax, ay);
     const r = radiusOf(kind);
     if (r) {
@@ -567,11 +629,16 @@ app.ticker.add((tk) => {
 // ---------- UI ----------
 const $ = (id: string) => document.getElementById(id)!;
 const toolbar = $('tools');
+function toolIcon(id: string) {
+  const r = RECIPES[id];
+  if (r) return `<i class="ic" style="background:${hex(RECIPE_COL[id] ?? 0x3a3f46)};box-shadow:inset 5px 5px 0 -1px ${hex(ITEMS[r.output[0]].color)}"></i>`;
+  return `<i class="ic ic-${id}"></i>`;
+}
 toolbar.innerHTML = TOOLS.map(
-  (t) =>
-    `<button class="tool" data-id="${t.id}" title="${t.desc}"><span class="hk">${t.key}</span><i class="ic ic-${t.id}"></i><span>${
+  (t, i) =>
+    `${i && t.group !== TOOLS[i - 1].group ? '<span class="sep"></span>' : ''}<button class="tool" data-id="${t.id}" title="${t.desc}"><span class="hk">${t.key}</span>${toolIcon(t.id)}<span class="tn">${
       t.id === 'remove' ? 'Abreißen' : KIND_NAME[t.id as Kind]
-    }</span><small class="rate" data-rate="${t.id}"></small></button>`,
+    }<small class="rate" data-rate="${t.id}"></small></span></button>`,
 ).join('');
 toolbar.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('button');
@@ -610,8 +677,10 @@ techBox.addEventListener('click', (e) => {
   const me = S.players[0];
   const cost = def.costs[me.tech[btn.dataset.tech]];
   if (!cost) return toast(`${def.name} ist fertig erforscht`);
-  if (me.store[3] < cost[0] || me.store[4] < cost[1])
-    return toast(`Zu wenig im Haupthaus-Lager. Leite Barren${cost[1] ? ' und Kerne' : ''} per Band ins Haupthaus.`);
+  if (def.needs && !me.tech[def.needs]) return toast(`Zuerst ${CONFIG.tech[def.needs].name} erforschen.`);
+  const miss = Object.keys(cost).filter((k) => me.store[+k] < cost[+k]);
+  if (miss.length)
+    return toast(`Zu wenig im Haupthaus-Lager. Leite ${miss.map((k) => ITEM_NAME[+k]).join(' und ')} per Band ins Haupthaus.`);
   send({ t: 'cmd', cmd: { t: 'research', p: 0, tech: btn.dataset.tech } });
 });
 
@@ -640,16 +709,24 @@ function updateHud() {
     btn.classList.toggle('on', !S.paused && +btn.dataset.speed! === S.speed);
 
   const me = S.players[0];
-  $('store').innerHTML = `<span><i class="dot" style="background:#e4e8ee"></i>${me.store[3]} Barren</span><span><i class="dot" style="background:#ff4fd8"></i>${me.store[4]} Kern</span>`;
+  const storeHtml =
+    ITEMS.map((it, k) => (!it.raw && k && me.store[k] ? `<span><i class="dot" style="background:${hex(it.color)}"></i>${me.store[k]} ${it.name}</span>` : ''))
+      .filter(Boolean)
+      .join('') || '<span>leer</span>';
+  if ($('store').innerHTML !== storeHtml) $('store').innerHTML = storeHtml;
   const techHtml = Object.entries(CONFIG.tech)
     .map(([id, def]) => {
       const lvl = me.tech[id];
       const cost = def.costs[lvl];
-      const can = cost && me.store[3] >= cost[0] && me.store[4] >= cost[1];
-      let costTxt = cost ? `Kosten: ${cost[0]} Barren${cost[1] ? ` + ${cost[1]} Kern` : ''}` : 'Fertig erforscht';
-      if (cost && !can) {
-        const miss = [cost[0] - me.store[3], cost[1] - me.store[4]];
-        costTxt += ` · es fehlen ${[miss[0] > 0 ? `${miss[0]} Barren` : '', miss[1] > 0 ? `${miss[1]} Kern` : ''].filter(Boolean).join(' + ')}`;
+      const gate = def.needs && !me.tech[def.needs];
+      const can = cost && !gate && Object.keys(cost).every((k) => me.store[+k] >= cost[+k]);
+      const list = (c: Record<number, number>) => Object.entries(c).map(([k, n]) => `${n} ${ITEM_NAME[+k]}`).join(' + ');
+      let costTxt = cost ? `Kosten: ${list(cost)}` : 'Fertig erforscht';
+      if (cost && gate) costTxt += ` · erst ${CONFIG.tech[def.needs!].name.split(':')[0]}`;
+      else if (cost && !can) {
+        const miss: Record<number, number> = {};
+        for (const k in cost) if (me.store[+k] < cost[k]) miss[+k] = cost[k] - me.store[+k];
+        costTxt += ` · es fehlen ${list(miss)}`;
       } else if (cost) costTxt += ' · jetzt erforschen';
       const pips = def.costs.map((_, i) => `<i class="pip${i < lvl ? ' on' : ''}"></i>`).join('');
       return `<button data-tech="${id}" class="${can ? 'ready' : cost ? 'short' : 'done'}"><b>${def.name}</b><span class="pips">${pips}</span><small>${costTxt}</small></button>`;
@@ -658,19 +735,21 @@ function updateHud() {
   // nur bei Änderung neu aufbauen, sonst geht ein Klick zwischen Drücken und Loslassen verloren
   if (techHtml !== lastTech) techBox.innerHTML = lastTech = techHtml;
   for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
-    b.classList.toggle('locked', locked(b.dataset.id!));
+    const lk = locked(b.dataset.id!);
+    b.classList.toggle('locked', lk);
+    if (lk) b.dataset.lock = techFor(b.dataset.id!) === 'tier3' ? 'Stufe 3' : 'Stufe 2';
     const r = b.querySelector<HTMLElement>('.rate')!;
     const txt = shortRate(b.dataset.id!);
     if (r.textContent !== txt) r.textContent = txt;
     const full = `${TOOLS.find((t) => t.id === b.dataset.id)!.desc} ${rates(b.dataset.id!)}`;
     if (b.title !== full) b.title = full;
   }
-  const rt = ['miner', 'smelter', 'factory', 'tower', 'outpost', 'belt']
+  const rt = ['miner', ...Object.keys(RECIPES), ...Object.keys(PRESSURE), 'belt']
     .map((k) => `<b>${KIND_NAME[k as Kind]}</b><span>${rates(k)}</span>`)
     .join('');
   if (rt !== lastRates) $('rates').innerHTML = lastRates = rt;
   const ai = S.players[1];
-  $('aitech').textContent = `KI: Stufe ${ai.tech.tier2 ? 2 : 1}, Band ${ai.tech.belt}, Bohrer ${ai.tech.miner}, Druck ${ai.tech.pressure}`;
+  $('aitech').textContent = `KI: Stufe ${ai.tech.tier3 ? 3 : ai.tech.tier2 ? 2 : 1}, Band ${ai.tech.belt}, Bohrer ${ai.tech.miner}, Druck ${ai.tech.pressure}`;
 
   for (const ev of S.events) toast(ev);
   if (S.winner >= 0 && $('end').hidden) {
@@ -711,11 +790,12 @@ function updateInfo() {
       .filter(Boolean)
       .join(', ');
     let st = '';
-    if (b.kind === 'tower' || b.kind === 'outpost') {
-      st = b.mult > 1 ? ' · aktiv (Kern)' : b.mult ? ' · aktiv' : ' · ohne Brennstoff';
+    if (PRESSURE[b.kind]) {
+      const f = ITEMS.find((x) => x.fuel === b.mult && b.mult > 0);
+      st = f ? ` · brennt ${f.name} (×${b.mult})` : ' · ohne Brennstoff';
       if (b.build < 1) st += ` · Aufbau ${Math.floor(b.build * 100)}%`;
     }
-    if (b.kind === 'smelter' || b.kind === 'factory') st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
+    if (RECIPES[b.kind]) st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
     const rt = rates(b.kind);
     txt += ` — ${KIND_NAME[b.kind as Kind]} (${b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
     if (b.item) txt += ` · trägt ${ITEM_NAME[b.item]}`;
@@ -733,6 +813,8 @@ worker.onmessage = (e: MessageEvent) => {
     deposit = m.deposit;
     occ = new Int32Array(W * H);
     lastOwnerKey = '';
+    for (const t of labels.values()) t.destroy();
+    labels.clear();
     setupWorld();
   } else if (m.t === 'state') {
     S = m;
