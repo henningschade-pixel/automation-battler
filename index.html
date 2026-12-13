@@ -103,7 +103,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 </head>
 <body>
 <header>
-  <h1>Automation-Battler <small>Prototyp 0.8</small></h1>
+  <h1>Automation-Battler <small>Prototyp 0.9</small></h1>
   <div class="clock" id="time" title="Restzeit der Partie">30:00</div>
   <div class="meter"><label id="terrtxt">Gebiet</label><div class="bar"><i id="terr0" style="background:var(--p0)"></i><i class="grow"></i><i id="terr1" style="background:var(--p1)"></i></div></div>
   <div class="hqs" title="Wie sicher das Haupthaus ist. Leer = vom Gegner übernommen.">
@@ -121,6 +121,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
     <select id="ai1" aria-label="Verhalten Rot" class="p1"></select>
   </div>
   <button id="netchip" hidden title="Mehrspieler-Raum"></button>
+  <button id="usebtn" title="Verbrauch und Auslastung an allen Gebäuden einblenden (V)">Verbrauch</button>
   <button id="fit" title="Karte einpassen (F)">Einpassen</button>
   <button id="restart">Neu</button>
   <button id="helpbtn">Hilfe</button>
@@ -159,6 +160,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
         <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
         <li>Bänder: mit der Maus ziehen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
         <li>Zuschauen: oben „KI gegen KI“ wählen und für Blau und Rot je ein Verhalten (Normal, Aggressiv, Ökonom, Vorsichtig). Tempo bis 16×, Pause und Kamera funktionieren wie im Spiel.</li>
+        <li>Verbrauch: Der Balken oben an jedem Gebäude zeigt die Auslastung (grün voll, gelb teilweise, rot steht). <kbd>V</kbd> blendet an allen Gebäuden den Verbrauch pro Minute ein. Beim Überfahren und im Panel „Ist-Verbrauch“ stehen die genauen Werte.</li>
         <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
       </ul>
       <p style="margin-top:12px">Tipp zum Start: Bohrer direkt neben eine Schmelze auf das Erz bei deinem Haupthaus setzen, dann ein Band von der Schmelze zu einem Ausleger am Rand.</p>
@@ -181,7 +183,9 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
   <p id="storehint">Forschung kostet veredelte Stoffe aus diesem Lager. Leite sie per Band ins Haupthaus.</p>
   <div id="tech"></div>
   <div id="aitech"></div>
-  <h2>Produktionsraten</h2>
+  <h2>Ist-Verbrauch <small style="font-weight:400;color:var(--dim)">(letzte 30 s, je Minute)</small></h2>
+  <div class="rates" id="live"></div>
+  <h2>Produktionsraten <small style="font-weight:400;color:var(--dim)">(Sollwerte)</small></h2>
   <div class="rates" id="rates"></div>
   <h2>Karte</h2>
   <div class="legend">

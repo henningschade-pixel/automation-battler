@@ -107,6 +107,7 @@ function snapshot() {
       timer: b.timer,
       inv: b.inv.slice(),
       outq: b.outq.length,
+      ...(b.kind === 'belt' || b.kind === 'tunnel' || b.kind === 'splitter' ? {} : { use: b.useRate.slice(), made: b.madeRate.slice(), busy: b.busy }),
     });
   const [ta, tb] = sim.territoryCount();
   const events = sim.events;

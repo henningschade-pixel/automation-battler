@@ -118,6 +118,7 @@ let dragging = false;
 let removing = false;
 let lastOwnerKey = '';
 let lastRates = '';
+let lastLive = '';
 let lastTech = '';
 
 let worker: Worker;
@@ -372,7 +373,35 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       g.star(cx, cy, 5, 18, 8).fill(c);
       break;
   }
+  // Auslastungsbalken an der Oberkante: grün = ausgelastet, gelb = teilweise, rot = steht
+  if (!ghost && b.busy !== undefined && b.kind !== 'hq') {
+    const bw = w - 6;
+    g.rect(px + 3, py + 1, bw, 3).fill({ color: 0x000000, alpha: 0.55 });
+    if (b.busy > 0) g.rect(px + 3, py + 1, (bw * Math.min(100, b.busy)) / 100, 3).fill(busyColor(b.busy));
+  }
 }
+const busyColor = (v: number) => (v >= 80 ? 0x5fd36a : v >= 30 ? 0xffc94d : 0xff6b6b);
+
+// Ist-Werte eines Gebäudes aus der Messung der Simulation
+const perMinTxt = (arr: number[] | undefined) =>
+  (arr ?? [])
+    .map((n, k) => (n ? `${Math.round(n)} ${ITEM_NAME[k]}` : ''))
+    .filter(Boolean)
+    .join(' + ');
+function liveTxt(b: any) {
+  if (b.busy === undefined) return '';
+  const parts: string[] = [];
+  const u = perMinTxt(b.use),
+    m = perMinTxt(b.made);
+  if (b.kind === 'hq') return u ? `liefert ins Lager ${u}/min` : 'keine Lieferungen';
+  if (u) parts.push(`verbraucht ${u}/min`);
+  else if (b.kind !== 'miner') parts.push('verbraucht nichts');
+  if (m) parts.push(`erzeugt ${m}/min`);
+  parts.push(`Auslastung ${b.busy}%`);
+  return parts.join(' · ');
+}
+const useSum = (b: any) => (b.use ?? []).reduce((a: number, n: number) => a + n, 0);
+let showUse = false;
 
 const labels = new Map<number, Text>();
 function drawBuildings() {
@@ -381,7 +410,11 @@ function drawBuildings() {
   for (const b of S.blds) {
     drawBuilding(buildG, b);
     // Namensschild für Verarbeitung und große Druckgebäude
-    const name = RECIPES[b.kind]?.short ?? (b.kind === 'beacon' ? 'Leuchtfeuer' : '');
+    let name = RECIPES[b.kind]?.short ?? (b.kind === 'beacon' ? 'Leuchtfeuer' : '');
+    if (showUse && b.busy !== undefined) {
+      const n = b.kind === 'miner' ? (b.made ?? []).reduce((a: number, x: number) => a + x, 0) : useSum(b);
+      name = `${Math.round(n)}/min${b.kind === 'hq' ? '' : ` ${b.busy}%`}`;
+    }
     if (!name) continue;
     seen.add(b.id);
     let t = labels.get(b.id);
@@ -391,6 +424,7 @@ function drawBuildings() {
       labelG.addChild(t);
       labels.set(b.id, t);
     }
+    if (t.text !== name) t.text = name;
     t.position.set((b.x + b.w / 2) * T, (b.y + b.h) * T - 3);
   }
   for (const [id, t] of labels)
@@ -651,6 +685,10 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape' || k === 'q') selectTool(null);
   if (k === 'p') send({ t: 'pause' });
   if (k === 'f') fit();
+  if (k === 'v') {
+    showUse = !showUse;
+    $('usebtn').classList.toggle('on', showUse);
+  }
 });
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
@@ -745,6 +783,10 @@ $('again').addEventListener('click', restart);
 $('helpbtn').addEventListener('click', () => ($('help').hidden = false));
 $('helpclose').addEventListener('click', () => ($('help').hidden = true));
 $('fit').addEventListener('click', fit);
+$('usebtn').addEventListener('click', () => {
+  showUse = !showUse;
+  $('usebtn').classList.toggle('on', showUse);
+});
 
 const techBox = $('tech');
 techBox.addEventListener('click', (e) => {
@@ -835,6 +877,35 @@ function updateHud() {
     .map((k) => `<b>${KIND_NAME[k as Kind]}</b><span>${rates(k)}</span>`)
     .join('');
   if (rt !== lastRates) $('rates').innerHTML = lastRates = rt;
+  // Ist-Werte je Gebäudeart (eigene Seite; beim Zuschauen beide Seiten)
+  const sides = watching() ? [0, 1] : [ME()];
+  let lv = '';
+  for (const p of sides) {
+    const agg = new Map<string, { n: number; use: number[]; made: number[]; busy: number }>();
+    for (const b of S.blds) {
+      if (b.p !== p || b.busy === undefined) continue;
+      let a = agg.get(b.kind);
+      if (!a) agg.set(b.kind, (a = { n: 0, use: new Array(ITEMS.length).fill(0), made: new Array(ITEMS.length).fill(0), busy: 0 }));
+      a.n++;
+      a.busy += b.busy;
+      b.use.forEach((v: number, k: number) => (a!.use[k] += v));
+      b.made.forEach((v: number, k: number) => (a!.made[k] += v));
+    }
+    if (watching()) lv += `<b class="p${p}" style="grid-column:1/-1">${NAME()[p]}</b>`;
+    for (const k of ['hq', 'miner', ...Object.keys(RECIPES), ...Object.keys(PRESSURE)]) {
+      const a = agg.get(k);
+      if (!a) continue;
+      const u = perMinTxt(a.use),
+        m = perMinTxt(a.made);
+      const txt =
+        k === 'hq'
+          ? u ? `Lager +${u}/min` : 'keine Lieferungen'
+          : [u ? `− ${u}/min` : k === 'miner' ? '' : 'kein Verbrauch', m ? `+ ${m}/min` : '', `Ø ${Math.round(a.busy / a.n)}% ausgelastet`].filter(Boolean).join(' · ');
+      lv += `<b>${a.n}× ${KIND_NAME[k as Kind]}</b><span>${txt}</span>`;
+    }
+  }
+  if (!lv) lv = '<span style="grid-column:1/-1">noch keine Gebäude</span>';
+  if (lv !== lastLive) $('live').innerHTML = lastLive = lv;
   const techLine = (p: number) => {
     const t = S.players[p].tech;
     const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
@@ -890,6 +961,8 @@ function updateInfo() {
       if (b.build < 1) st += ` · Aufbau ${Math.floor(b.build * 100)}%`;
     }
     if (RECIPES[b.kind]) st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
+    const live = liveTxt(b);
+    if (live) st += ` · ${live}`;
     const rt = rates(b.kind);
     txt += ` — ${KIND_NAME[b.kind as Kind]} (${watching() || pvp() ? NAME()[b.p] : b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
     if (b.item) txt += ` · trägt ${ITEM_NAME[b.item]}`;

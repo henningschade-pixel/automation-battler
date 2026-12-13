@@ -90,6 +90,8 @@ export const CONFIG = {
     pressure: { name: 'Druckstärke', costs: [{ [ITEM.barren]: 10, [ITEM.steel]: 5 }, { [ITEM.steel]: 20, [ITEM.lens]: 5 }, { [ITEM.steel]: 20, [ITEM.focus]: 3 }] },
   } as Record<string, { name: string; costs: Record<number, number>[]; needs?: string }>,
 
+  statWindow: 600, // Messfenster für Verbrauch und Auslastung in Ticks (30 s)
+
   ai: {
     thinkInterval: 40, // KI entscheidet alle N Ticks
     clusterMinutes: [0, 1, 3, 5, 7, 9, 12, 15, 18, 22], // ab wann die KI ein weiteres Produktionsnest baut

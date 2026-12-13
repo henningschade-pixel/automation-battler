@@ -30,6 +30,13 @@ export interface B {
   rr: number;
   dep: number;
   perim: number[] | null;
+  // Messung über ein Fenster von CONFIG.statWindow Ticks: Verbrauch, Erzeugung, Auslastung
+  use: number[]; // verbraucht im laufenden Fenster, je Stoff
+  made: number[]; // erzeugt im laufenden Fenster, je Stoff
+  busyT: number; // Ticks mit Arbeit im laufenden Fenster
+  useRate: number[]; // letztes Fenster, hochgerechnet je Minute
+  madeRate: number[];
+  busy: number; // Auslastung im letzten Fenster in Prozent
 }
 
 export interface PlayerState {
@@ -182,6 +189,12 @@ export class Sim {
       rr: 0,
       dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
       perim: null,
+      use: new Array(N_ITEMS).fill(0),
+      made: new Array(N_ITEMS).fill(0),
+      busyT: 0,
+      useRate: new Array(N_ITEMS).fill(0),
+      madeRate: new Array(N_ITEMS).fill(0),
+      busy: 0,
     };
     this.buildings.set(b.id, b);
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.bAt[this.idx(xx, yy)] = b.id;
@@ -352,6 +365,7 @@ export class Sim {
       // Haupthaus nimmt alle veredelten Stoffe für die Forschung an
       if (ITEMS[item].raw) return false;
       this.players[b.p].store[item]++;
+      b.use[item]++;
       return true;
     }
     if (b.kind === 'splitter' && b.outq.length < 2) {
@@ -369,25 +383,32 @@ export class Sim {
       const base = MINING[b.dep]?.time ?? 40;
       const interval = Math.max(5, Math.trunc((base * 100) / (100 + CONFIG.minerTechBonus * ps.tech.miner)));
       if (b.outq.length < 3) {
+        b.busyT++;
         b.timer++;
         if (b.timer >= interval) {
           b.timer = 0;
           b.outq.push(b.dep);
+          b.made[b.dep]++;
         }
       }
     } else if (r) {
       const [out, qty] = r.output;
       if (b.timer > 0) {
+        b.busyT++;
         b.timer++;
         if (b.timer >= r.time) {
           b.timer = 0;
           for (let k = 0; k < qty; k++) b.outq.push(out);
+          b.made[out] += qty;
         }
       } else if (b.outq.length <= qty) {
         let ok = true;
         for (const k in r.input) if (b.inv[+k] < r.input[k]) ok = false;
         if (ok) {
-          for (const k in r.input) b.inv[+k] -= r.input[k];
+          for (const k in r.input) {
+            b.inv[+k] -= r.input[k];
+            b.use[+k] += r.input[k];
+          }
           b.timer = 1;
         }
       }
@@ -399,13 +420,30 @@ export class Sim {
         for (const f of pr.fuels) if (b.inv[f] > 0 && (!best || ITEMS[f].fuel > ITEMS[best].fuel)) best = f;
         if (best) {
           b.inv[best]--;
+          b.use[best]++;
           b.fuel = pr.burnTicks;
           b.mult = ITEMS[best].fuel;
         } else b.mult = 0;
       }
       if (b.mult > 0 && b.build < pr.buildTicks) b.build++;
+      if (b.mult > 0) b.busyT++;
     }
+    if (!BELTLIKE(b.kind) && b.kind !== 'splitter') this.rollStats(b);
     if (b.outq.length) this.tryOutput(b);
+  }
+
+  rollStats(b: B) {
+    const win = CONFIG.statWindow;
+    if ((this.tick + b.id) % win !== 0) return;
+    const f = (60 * CONFIG.ticksPerSecond) / win;
+    for (let k = 0; k < N_ITEMS; k++) {
+      b.useRate[k] = b.use[k] * f;
+      b.madeRate[k] = b.made[k] * f;
+      b.use[k] = 0;
+      b.made[k] = 0;
+    }
+    b.busy = Math.trunc((b.busyT * 100) / win);
+    b.busyT = 0;
   }
 
   tryOutput(b: B) {
