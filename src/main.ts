@@ -1,0 +1,754 @@
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { CONFIG, DX, DY, ITEM_NAME, Kind, SIZE } from './config';
+import SimWorker from './worker?worker';
+
+const T = 24; // Pixel pro Kachel
+const COL = {
+  ground: 0x1b2026,
+  ground2: 0x1f252b,
+  grid: 0x2a3139,
+  p0: 0x3aa0ff,
+  p1: 0xff5b45,
+  ore: 0x8a6f55,
+  crystal: 0x6fe7ff,
+  items: [0, 0xb08a62, 0x8ff3ff, 0xe4e8ee, 0xff4fd8],
+};
+const pc = (p: number) => (p === 0 ? COL.p0 : COL.p1);
+
+const KIND_NAME: Record<Kind, string> = {
+  hq: 'Haupthaus',
+  belt: 'Band',
+  tunnel: 'Tunnel',
+  miner: 'Bohrer',
+  smelter: 'Schmelze',
+  factory: 'Fabrik',
+  splitter: 'Verteiler',
+  tower: 'Turm',
+  outpost: 'Ausleger',
+};
+
+interface Tool {
+  id: Kind | 'remove';
+  key: string;
+  desc: string;
+}
+const TOOLS: Tool[] = [
+  { id: 'belt', key: '1', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
+  { id: 'tunnel', key: '2', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
+  { id: 'miner', key: '3', desc: 'Auf Erz oder Kristall setzen. Gibt an angrenzende Schmelze/Fabrik oder Bänder ab.' },
+  { id: 'smelter', key: '4', desc: '2x2. Macht aus Erz Barren (Basisstufe).' },
+  { id: 'factory', key: '5', desc: '2x2. Macht aus Barren + Kristall einen Kern (3-facher Druck).' },
+  { id: 'splitter', key: '6', desc: 'Verteilt Items abwechselnd auf alle wegführenden Bänder.' },
+  { id: 'tower', key: '7', desc: 'Hoher Druck auf kleiner Fläche (Radius 3). Verbraucht Barren oder Kern.' },
+  { id: 'outpost', key: '8', desc: '2x2. Wenig Druck auf großer Fläche (Radius 7). Verbraucht Barren oder Kern.' },
+  { id: 'remove', key: 'X', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
+];
+
+// ---------- Produktionsraten (aus config.ts, mit aktueller Tech) ----------
+const perMin = (ticks: number) => Math.round((60 * CONFIG.ticksPerSecond) / ticks);
+function rates(kind: string): string {
+  const tech = S ? S.players[0].tech : { belt: 0, miner: 0, pressure: 0 };
+  const pb = (100 + CONFIG.pressureTechBonus * tech.pressure) / 100;
+  switch (kind) {
+    case 'miner': {
+      const iv = Math.max(5, Math.trunc((CONFIG.miner.interval * 100) / (100 + CONFIG.miner.intervalTechBonus * tech.miner)));
+      return `+${perMin(iv)} Erz oder Kristall/min`;
+    }
+    case 'smelter':
+      return `${perMin(CONFIG.smelter.time)} Erz/min → ${perMin(CONFIG.smelter.time)} Barren/min`;
+    case 'factory':
+      return `${perMin(CONFIG.factory.time)} Barren + ${perMin(CONFIG.factory.time)} Kristall/min → ${perMin(CONFIG.factory.time)} Kern/min`;
+    case 'tower':
+    case 'outpost': {
+      const d = CONFIG[kind];
+      return `verbraucht ${perMin(d.burnTicks)}/min · Druck ${Math.round(d.strength * pb)} (Kern ${Math.round(d.strength * 3 * pb)}) · Radius ${d.radius} · Aufbau ${Math.round(d.buildTicks / CONFIG.ticksPerSecond)} s`;
+    }
+    case 'belt':
+    case 'tunnel': {
+      const sp = CONFIG.belt.speed + CONFIG.belt.speedPerTech * tech.belt;
+      return `${Math.round((sp * CONFIG.ticksPerSecond * 60) / 1000)} Items/min`;
+    }
+    case 'splitter':
+      return 'verteilt abwechselnd';
+    case 'hq':
+      return `Druck ${CONFIG.hq.strength} · Radius ${CONFIG.hq.radius} · nimmt Barren und Kern für Forschung`;
+  }
+  return '';
+}
+const shortRate = (kind: string) =>
+  (<Record<string, () => string>>{
+    miner: () => rates('miner').split(' ')[0] + '/min',
+    smelter: () => `${perMin(CONFIG.smelter.time)}/min`,
+    factory: () => `${perMin(CONFIG.factory.time)}/min`,
+    tower: () => `Druck ${CONFIG.tower.strength}`,
+    outpost: () => `Druck ${CONFIG.outpost.strength}`,
+    belt: () => rates('belt').split(' ')[0] + '/min',
+  })[kind]?.() ?? '';
+
+// ---------- Zustand ----------
+let W = CONFIG.map.w,
+  H = CONFIG.map.h;
+let deposit = new Uint8Array(W * H);
+let S: any = null; // letzter Snapshot
+let occ = new Int32Array(W * H); // Index in S.blds + 1
+let tool: Tool | null = null;
+let dir = 0;
+let hover: [number, number] | null = null;
+let dragStart: [number, number] | null = null;
+let dragging = false;
+let removing = false;
+let lastOwnerKey = '';
+let lastRates = '';
+let lastTech = '';
+
+let worker: Worker;
+const send = (m: any) => worker?.postMessage(m);
+
+// ---------- Pixi ----------
+const host = document.getElementById('game')!;
+const app = new Application();
+await app.init({ resizeTo: host, background: '#12161a', antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
+host.appendChild(app.canvas);
+
+const world = new Container();
+app.stage.addChild(world);
+const terrain = new Graphics();
+const ownCanvas = document.createElement('canvas');
+let ownCtx = ownCanvas.getContext('2d')!;
+let ownTex: Texture;
+let ownSprite: Sprite;
+const borders = new Graphics();
+const buildG = new Graphics();
+const itemG = new Graphics();
+const overlay = new Graphics();
+
+function setupWorld() {
+  world.removeChildren();
+  ownCanvas.width = W;
+  ownCanvas.height = H;
+  ownCtx = ownCanvas.getContext('2d')!;
+  ownTex = Texture.from(ownCanvas);
+  ownTex.source.scaleMode = 'nearest';
+  ownSprite = new Sprite(ownTex);
+  ownSprite.width = W * T;
+  ownSprite.height = H * T;
+  drawTerrain();
+  world.addChild(terrain, ownSprite, borders, buildG, itemG, overlay);
+  fit();
+}
+
+function drawTerrain() {
+  terrain.clear();
+  terrain.rect(0, 0, W * T, H * T).fill(COL.ground);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) if ((x + y) % 2 === 0) terrain.rect(x * T, y * T, T, T).fill(COL.ground2);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const d = deposit[y * W + x];
+      const px = x * T,
+        py = y * T;
+      if (d === 1) {
+        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: COL.ore, alpha: 0.55 });
+        terrain.circle(px + 7, py + 8, 3).fill(0xa98a6b);
+        terrain.circle(px + 16, py + 14, 4).fill(0x6e5642);
+        terrain.circle(px + 9, py + 17, 2).fill(0xc2a07c);
+      } else if (d === 2) {
+        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x1d4a55, alpha: 0.8 });
+        terrain
+          .poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T - 3, px + 6, py + T / 2])
+          .fill(COL.crystal);
+        terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T / 2]).fill(0xd8fbff);
+      }
+    }
+  for (let x = 0; x <= W; x++) terrain.moveTo(x * T, 0).lineTo(x * T, H * T);
+  for (let y = 0; y <= H; y++) terrain.moveTo(0, y * T).lineTo(W * T, y * T);
+  terrain.stroke({ color: COL.grid, width: 1, alpha: 0.5 });
+  // Zonen, in denen Gebiet verrechnet wird
+  const C = CONFIG.territory.cell;
+  if (C > 1) {
+    for (let x = 0; x <= W; x += C) terrain.moveTo(x * T, 0).lineTo(x * T, H * T);
+    for (let y = 0; y <= H; y += C) terrain.moveTo(0, y * T).lineTo(W * T, y * T);
+    terrain.stroke({ color: 0x3a444f, width: 1.5, alpha: 0.7 });
+  }
+}
+
+function fit() {
+  const sw = app.screen.width,
+    sh = app.screen.height;
+  const s = Math.min(sw / (W * T), sh / (H * T)) * 0.98;
+  world.scale.set(s);
+  world.position.set((sw - W * T * s) / 2, (sh - H * T * s) / 2);
+}
+
+// ---------- Zeichnen ----------
+function drawOwnership() {
+  const img = ownCtx.createImageData(W, H);
+  const max = CONFIG.territory.max;
+  for (let i = 0; i < W * H; i++) {
+    const o = S.owner[i],
+      v = S.v[i];
+    let r = 0,
+      g = 0,
+      b = 0,
+      a = 0;
+    const side = o === 1 ? 1 : o === 2 ? -1 : 0;
+    if (side) {
+      const strength = Math.max(0, (v * side) / max);
+      const c = side === 1 ? COL.p0 : COL.p1;
+      r = c >> 16;
+      g = (c >> 8) & 255;
+      b = c & 255;
+      a = 0.16 + 0.24 * strength;
+      // umkämpft: Druck vom Gegner sichtbar machen
+      const enemy = side === 1 ? S.pa[i] : S.pp[i];
+      if (enemy > 0 && v * side < max) a *= 0.7;
+    } else if (v !== 0) {
+      const c = v > 0 ? COL.p0 : COL.p1;
+      r = c >> 16;
+      g = (c >> 8) & 255;
+      b = c & 255;
+      a = 0.18 * (Math.abs(v) / max);
+    }
+    img.data[i * 4] = r;
+    img.data[i * 4 + 1] = g;
+    img.data[i * 4 + 2] = b;
+    img.data[i * 4 + 3] = Math.round(a * 255);
+  }
+  ownCtx.putImageData(img, 0, 0);
+  ownTex.source.update();
+
+  // Grenzen nur neu zeichnen, wenn sich Besitz geaendert hat
+  let key = 0;
+  for (let i = 0; i < W * H; i++) key = (key * 31 + S.owner[i]) | 0;
+  if (String(key) === lastOwnerKey) return;
+  lastOwnerKey = String(key);
+  borders.clear();
+  for (const side of [1, 2]) {
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (S.owner[y * W + x] !== side) continue;
+        const o = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < W && yy < H && S.owner[yy * W + xx] === side;
+        if (!o(x + 1, y)) borders.moveTo((x + 1) * T, y * T).lineTo((x + 1) * T, (y + 1) * T);
+        if (!o(x - 1, y)) borders.moveTo(x * T, y * T).lineTo(x * T, (y + 1) * T);
+        if (!o(x, y + 1)) borders.moveTo(x * T, (y + 1) * T).lineTo((x + 1) * T, (y + 1) * T);
+        if (!o(x, y - 1)) borders.moveTo(x * T, y * T).lineTo((x + 1) * T, y * T);
+      }
+    borders.stroke({ color: side === 1 ? COL.p0 : COL.p1, width: 2, alpha: 0.9 });
+  }
+}
+
+function arrow(g: Graphics, cx: number, cy: number, d: number, size: number, color: number, alpha = 1) {
+  const fx = DX[d],
+    fy = DY[d];
+  const sx = -fy,
+    sy = fx;
+  g.poly([
+    cx + fx * size,
+    cy + fy * size,
+    cx - fx * size * 0.6 + sx * size * 0.75,
+    cy - fy * size * 0.6 + sy * size * 0.75,
+    cx - fx * size * 0.2,
+    cy - fy * size * 0.2,
+    cx - fx * size * 0.6 - sx * size * 0.75,
+    cy - fy * size * 0.6 - sy * size * 0.75,
+  ]).fill({ color, alpha });
+}
+
+function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
+  const px = b.x * T,
+    py = b.y * T,
+    w = b.w * T,
+    h = b.h * T;
+  const c = ghost ? (valid ? 0x9dff9d : 0xff6b6b) : pc(b.p);
+  const al = ghost ? 0.55 : 1;
+  const cx = px + w / 2,
+    cy = py + h / 2;
+  switch (b.kind as Kind) {
+    case 'belt':
+      g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: 0x2c333b, alpha: al });
+      g.rect(px + 2, py + 2, T - 4, T - 4).stroke({ color: c, width: 1, alpha: 0.5 * al });
+      arrow(g, cx, cy, b.dir, 6, c, 0.85 * al);
+      break;
+    case 'tunnel':
+      g.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x0d1013, alpha: al });
+      g.arc(cx, cy + 4, 8, Math.PI, 0).stroke({ color: c, width: 3, alpha: al });
+      arrow(g, cx, cy + 2, b.dir, 4, 0xffffff, 0.8 * al);
+      break;
+    case 'miner':
+      g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.moveTo(px + 6, py + 6).lineTo(px + T - 6, py + T - 6).moveTo(px + T - 6, py + 6).lineTo(px + 6, py + T - 6);
+      g.stroke({ color: 0xd9dee5, width: 2, alpha: al });
+      break;
+    case 'smelter':
+      g.roundRect(px + 2, py + 2, w - 4, h - 4, 4).fill({ color: 0x4a3a33, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.rect(px + w - 14, py + 5, 7, 14).fill({ color: 0x2a2220, alpha: al });
+      g.circle(cx - 4, cy + 5, 7).fill({ color: b.timer > 0 ? 0xff9a3c : 0x6b4b3a, alpha: al });
+      break;
+    case 'factory':
+      g.roundRect(px + 2, py + 2, w - 4, h - 4, 4).fill({ color: 0x3e3550, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        g.circle(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 3).fill({ color: 0xcfc4e6, alpha: al });
+      }
+      g.circle(cx, cy, 6).fill({ color: b.timer > 0 ? 0xff4fd8 : 0x6b5a85, alpha: al });
+      break;
+    case 'splitter':
+      g.poly([cx, py + 2, px + T - 2, cy, cx, py + T - 2, px + 2, cy]).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.circle(cx, cy, 3).fill({ color: 0xffffff, alpha: al });
+      break;
+    case 'tower': {
+      const on = b.mult > 0;
+      if (!ghost && b.build < 1) g.arc(cx, cy, 11.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.build).stroke({ color: 0xffffff, width: 2, alpha: 0.9 });
+      if (on && !ghost) g.circle(cx, cy, 13).fill({ color: c, alpha: b.mult > 1 ? 0.45 : 0.22 });
+      g.circle(cx, cy, 9).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 3, alpha: al });
+      g.circle(cx, cy, 3.5).fill({ color: on ? (b.mult > 1 ? COL.items[4] : 0xffffff) : 0x555c66, alpha: al });
+      break;
+    }
+    case 'outpost': {
+      const on = b.mult > 0;
+      if (!ghost && b.build < 1) {
+        g.rect(px + 4, py + h - 6, w - 8, 3).fill({ color: 0x000000, alpha: 0.6 });
+        g.rect(px + 4, py + h - 6, (w - 8) * b.build, 3).fill(0xffffff);
+      }
+      if (on && !ghost) g.roundRect(px - 2, py - 2, w + 4, h + 4, 8).fill({ color: c, alpha: b.mult > 1 ? 0.4 : 0.18 });
+      g.roundRect(px + 3, py + 3, w - 6, h - 6, 6).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.moveTo(cx - 5, py + h - 9).lineTo(cx - 5, py + 9).stroke({ color: 0xd9dee5, width: 2, alpha: al });
+      g.poly([cx - 5, py + 9, cx + 9, py + 13, cx - 5, py + 18]).fill({
+        color: on ? (b.mult > 1 ? COL.items[4] : c) : 0x555c66,
+        alpha: al,
+      });
+      break;
+    }
+    case 'hq':
+      g.roundRect(px + 2, py + 2, w - 4, h - 4, 8).fill({ color: 0x262d35 }).stroke({ color: c, width: 4 });
+      g.star(cx, cy, 5, 18, 8).fill(c);
+      break;
+  }
+}
+
+function drawBuildings() {
+  buildG.clear();
+  for (const b of S.blds) drawBuilding(buildG, b);
+}
+
+function drawItems() {
+  itemG.clear();
+  for (const b of S.blds) {
+    if (!b.item || (b.kind !== 'belt' && b.kind !== 'tunnel')) continue;
+    const t = b.prog / 1000 - 0.5;
+    const x = (b.x + 0.5 + DX[b.dir] * t) * T,
+      y = (b.y + 0.5 + DY[b.dir] * t) * T;
+    itemG.circle(x, y, b.item === 4 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
+  }
+}
+
+// ---------- Platzierung (Vorschau auf Basis des Snapshots) ----------
+function bAtTile(x: number, y: number) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  const i = occ[y * W + x];
+  return i ? S.blds[i - 1] : null;
+}
+function locked(kind: string) {
+  const need = CONFIG.unlock[kind];
+  return !!need && !!S && !S.players[0].tech[need];
+}
+function canPlace(kind: Kind, x: number, y: number) {
+  if (locked(kind)) return false;
+  const [w, h] = SIZE[kind];
+  for (let yy = y; yy < y + h; yy++)
+    for (let xx = x; xx < x + w; xx++) {
+      if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
+      const ex = bAtTile(xx, yy);
+      if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === 0 && w === 1)) return false;
+      if (S.owner[yy * W + xx] !== 1) return false;
+    }
+  if (kind === 'miner' && !deposit[y * W + x]) return false;
+  return true;
+}
+function anchor(kind: Kind, tx: number, ty: number): [number, number] {
+  const [w, h] = SIZE[kind];
+  return [tx - Math.floor((w - 1) / 2), ty - Math.floor((h - 1) / 2)];
+}
+function beltPath(a: [number, number], b: [number, number]): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1];
+  if (!dx && !dy) return [[a[0], a[1], dir]];
+  const pts: [number, number][] = [];
+  const horizFirst = Math.abs(dx) >= Math.abs(dy);
+  let x = a[0],
+    y = a[1];
+  pts.push([x, y]);
+  const stepX = () => {
+    while (x !== b[0]) {
+      x += Math.sign(dx);
+      pts.push([x, y]);
+    }
+  };
+  const stepY = () => {
+    while (y !== b[1]) {
+      y += Math.sign(dy);
+      pts.push([x, y]);
+    }
+  };
+  if (horizFirst) {
+    stepX();
+    stepY();
+  } else {
+    stepY();
+    stepX();
+  }
+  for (let i = 0; i < pts.length; i++) {
+    const [px, py] = pts[i];
+    const [qx, qy] = i < pts.length - 1 ? pts[i + 1] : [px + (px - pts[i - 1][0]), py + (py - pts[i - 1][1])];
+    const d = DX.findIndex((v, k) => v === qx - px && DY[k] === qy - py);
+    out.push([px, py, d]);
+  }
+  return out;
+}
+
+function radiusOf(kind: Kind) {
+  if (kind === 'tower') return CONFIG.tower.radius;
+  if (kind === 'outpost') return CONFIG.outpost.radius;
+  if (kind === 'hq') return CONFIG.hq.radius;
+  return 0;
+}
+
+function drawOverlay() {
+  overlay.clear();
+  if (!S || !hover) return;
+  const [tx, ty] = hover;
+  if (tool && tool.id === 'remove') {
+    overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xff6b6b, width: 2 });
+  } else if (tool && tool.id === 'belt' && dragging && dragStart) {
+    const path = beltPath(dragStart, hover);
+    for (let k = 0; k < path.length; k++) {
+      const [x, y, d] = path[k];
+      const ex = bAtTile(x, y);
+      if (k > 0 && ex && ex.kind === 'belt') continue;
+      drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: 0 }, true, canPlace('belt', x, y));
+    }
+  } else if (tool) {
+    const kind = tool.id as Kind;
+    const [ax, ay] = anchor(kind, tx, ty);
+    const [w, h] = SIZE[kind];
+    const ok = canPlace(kind, ax, ay);
+    const r = radiusOf(kind);
+    if (r) {
+      overlay.circle((ax + w / 2) * T, (ay + h / 2) * T, (r + 0.5) * T).fill({ color: COL.p0, alpha: 0.08 }).stroke({ color: COL.p0, width: 1.5, alpha: 0.6 });
+    }
+    drawBuilding(overlay, { kind, x: ax, y: ay, w, h, dir, p: 0, mult: 0 }, true, ok);
+  } else {
+    const b = bAtTile(tx, ty);
+    if (b) {
+      const r = radiusOf(b.kind);
+      overlay.rect(b.x * T, b.y * T, b.w * T, b.h * T).stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
+      if (r) overlay.circle((b.x + b.w / 2) * T, (b.y + b.h / 2) * T, (r + 0.5) * T).stroke({ color: pc(b.p), width: 1.5, alpha: 0.7 });
+    } else overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xffffff, width: 1, alpha: 0.4 });
+  }
+}
+
+// ---------- Eingabe ----------
+const canvas = app.canvas;
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function tileAt(e: PointerEvent | WheelEvent): [number, number] {
+  const r = canvas.getBoundingClientRect();
+  const p = world.toLocal({ x: e.clientX - r.left, y: e.clientY - r.top });
+  return [Math.floor(p.x / T), Math.floor(p.y / T)];
+}
+let panning: { x: number; y: number; wx: number; wy: number } | null = null;
+let spaceDown = false;
+
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  const t = tileAt(e);
+  if (e.button === 1 || (e.button === 0 && spaceDown) || (e.button === 0 && !tool && !bAtTile(...t))) {
+    panning = { x: e.clientX, y: e.clientY, wx: world.x, wy: world.y };
+    return;
+  }
+  if (!S || S.winner >= 0) return;
+  if (e.button === 2 || (tool && tool.id === 'remove')) {
+    removing = true;
+    send({ t: 'cmd', cmd: { t: 'remove', p: 0, x: t[0], y: t[1] } });
+    return;
+  }
+  if (!tool) return;
+  if (tool.id === 'belt') {
+    dragging = true;
+    dragStart = t;
+    return;
+  }
+  const kind = tool.id as Kind;
+  const [ax, ay] = anchor(kind, t[0], t[1]);
+  send({ t: 'cmd', cmd: { t: 'place', p: 0, kind, x: ax, y: ay, dir } });
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (panning) {
+    world.position.set(panning.wx + e.clientX - panning.x, panning.wy + e.clientY - panning.y);
+    return;
+  }
+  const t = tileAt(e);
+  const changed = !hover || hover[0] !== t[0] || hover[1] !== t[1];
+  hover = t;
+  if (removing && changed) send({ t: 'cmd', cmd: { t: 'remove', p: 0, x: t[0], y: t[1] } });
+  if (changed) updateInfo();
+});
+canvas.addEventListener('pointerleave', () => {
+  hover = null;
+  updateInfo();
+});
+const endDrag = () => {
+  if (dragging && dragStart && hover) {
+    const path = beltPath(dragStart, hover);
+    for (let k = 0; k < path.length; k++) {
+      const [x, y, d] = path[k];
+      // Vorhandene Bänder bleiben beim Ziehen unverändert (Einmündung, Kreuzung); nur am Startpunkt
+      // wird ein Band weitergeführt und dabei gedreht
+      const ex = bAtTile(x, y);
+      if (k > 0 && ex && ex.kind === 'belt') continue;
+      send({ t: 'cmd', cmd: { t: 'place', p: 0, kind: 'belt', x, y, dir: d } });
+    }
+    if (path.length > 1) dir = path[path.length - 1][2];
+  }
+  dragging = false;
+  dragStart = null;
+  removing = false;
+  panning = null;
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const mx = e.clientX - r.left,
+      my = e.clientY - r.top;
+    const before = world.toLocal({ x: mx, y: my });
+    const s = Math.min(3, Math.max(0.3, world.scale.x * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    world.scale.set(s);
+    world.position.set(mx - before.x * s, my - before.y * s);
+  },
+  { passive: false },
+);
+
+const keys = new Set<string>();
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') {
+    spaceDown = true;
+    e.preventDefault();
+  }
+  keys.add(k);
+  const t = TOOLS.find((t) => t.key.toLowerCase() === k);
+  if (t) selectTool(tool === t ? null : t);
+  if (k === 'r') {
+    dir = (dir + (e.shiftKey ? 3 : 1)) & 3;
+    drawOverlay();
+  }
+  if (k === 'escape' || k === 'q') selectTool(null);
+  if (k === 'p') send({ t: 'pause' });
+  if (k === 'f') fit();
+});
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keys.delete(k);
+  if (k === ' ') spaceDown = false;
+});
+app.ticker.add((tk) => {
+  const v = 0.6 * tk.deltaMS;
+  if (keys.has('w') || keys.has('arrowup')) world.y += v;
+  if (keys.has('s') || keys.has('arrowdown')) world.y -= v;
+  if (keys.has('a') || keys.has('arrowleft')) world.x += v;
+  if (keys.has('d') || keys.has('arrowright')) world.x -= v;
+});
+
+// ---------- UI ----------
+const $ = (id: string) => document.getElementById(id)!;
+const toolbar = $('tools');
+toolbar.innerHTML = TOOLS.map(
+  (t) =>
+    `<button class="tool" data-id="${t.id}" title="${t.desc}"><span class="hk">${t.key}</span><i class="ic ic-${t.id}"></i><span>${
+      t.id === 'remove' ? 'Abreißen' : KIND_NAME[t.id as Kind]
+    }</span><small class="rate" data-rate="${t.id}"></small></button>`,
+).join('');
+toolbar.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button');
+  if (!btn) return;
+  const t = TOOLS.find((t) => t.id === btn.dataset.id)!;
+  selectTool(tool === t ? null : t);
+});
+function selectTool(t: Tool | null) {
+  tool = t;
+  for (const b of toolbar.querySelectorAll('button')) b.classList.toggle('on', !!t && b.dataset.id === t.id);
+  canvas.style.cursor = t ? 'crosshair' : 'grab';
+  updateInfo();
+  drawOverlay();
+}
+
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
+  b.addEventListener('click', () => send({ t: 'speed', v: +b.dataset.speed! }));
+$('pause').addEventListener('click', () => send({ t: 'pause' }));
+$('restart').addEventListener('click', () => {
+  $('end').hidden = true;
+  send({ t: 'restart', seed: CONFIG.seed });
+});
+$('again').addEventListener('click', () => {
+  $('end').hidden = true;
+  send({ t: 'restart', seed: CONFIG.seed });
+});
+$('helpbtn').addEventListener('click', () => ($('help').hidden = false));
+$('helpclose').addEventListener('click', () => ($('help').hidden = true));
+$('fit').addEventListener('click', fit);
+
+const techBox = $('tech');
+techBox.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button');
+  if (!btn?.dataset.tech || !S) return;
+  const def = CONFIG.tech[btn.dataset.tech];
+  const me = S.players[0];
+  const cost = def.costs[me.tech[btn.dataset.tech]];
+  if (!cost) return toast(`${def.name} ist fertig erforscht`);
+  if (me.store[3] < cost[0] || me.store[4] < cost[1])
+    return toast(`Zu wenig im Haupthaus-Lager. Leite Barren${cost[1] ? ' und Kerne' : ''} per Band ins Haupthaus.`);
+  send({ t: 'cmd', cmd: { t: 'research', p: 0, tech: btn.dataset.tech } });
+});
+
+function fmt(t: number) {
+  const s = Math.max(0, Math.floor(t / CONFIG.ticksPerSecond));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function updateHud() {
+  const total = CONFIG.matchMinutes * 60 * CONFIG.ticksPerSecond;
+  $('time').textContent = fmt(total - S.tick);
+  const [a, b] = S.terr;
+  const all = W * H;
+  ($('terr0') as HTMLElement).style.width = `${(a / all) * 100}%`;
+  ($('terr1') as HTMLElement).style.width = `${(b / all) * 100}%`;
+  $('terrtxt').textContent = `Du ${Math.round((a / all) * 100)}% · KI ${Math.round((b / all) * 100)}%`;
+  const crit = CONFIG.territory.critical,
+    max = CONFIG.territory.max;
+  for (const p of [0, 1]) {
+    const v = S.hq[p];
+    const pct = Math.max(0, Math.min(100, ((v + crit) / (max + crit)) * 100));
+    ($(`hq${p}`) as HTMLElement).style.width = `${pct}%`;
+  }
+  $('pause').textContent = S.paused ? 'Weiter' : 'Pause';
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
+    btn.classList.toggle('on', !S.paused && +btn.dataset.speed! === S.speed);
+
+  const me = S.players[0];
+  $('store').innerHTML = `<span><i class="dot" style="background:#e4e8ee"></i>${me.store[3]} Barren</span><span><i class="dot" style="background:#ff4fd8"></i>${me.store[4]} Kern</span>`;
+  const techHtml = Object.entries(CONFIG.tech)
+    .map(([id, def]) => {
+      const lvl = me.tech[id];
+      const cost = def.costs[lvl];
+      const can = cost && me.store[3] >= cost[0] && me.store[4] >= cost[1];
+      let costTxt = cost ? `Kosten: ${cost[0]} Barren${cost[1] ? ` + ${cost[1]} Kern` : ''}` : 'Fertig erforscht';
+      if (cost && !can) {
+        const miss = [cost[0] - me.store[3], cost[1] - me.store[4]];
+        costTxt += ` · es fehlen ${[miss[0] > 0 ? `${miss[0]} Barren` : '', miss[1] > 0 ? `${miss[1]} Kern` : ''].filter(Boolean).join(' + ')}`;
+      } else if (cost) costTxt += ' · jetzt erforschen';
+      const pips = def.costs.map((_, i) => `<i class="pip${i < lvl ? ' on' : ''}"></i>`).join('');
+      return `<button data-tech="${id}" class="${can ? 'ready' : cost ? 'short' : 'done'}"><b>${def.name}</b><span class="pips">${pips}</span><small>${costTxt}</small></button>`;
+    })
+    .join('');
+  // nur bei Änderung neu aufbauen, sonst geht ein Klick zwischen Drücken und Loslassen verloren
+  if (techHtml !== lastTech) techBox.innerHTML = lastTech = techHtml;
+  for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
+    b.classList.toggle('locked', locked(b.dataset.id!));
+    const r = b.querySelector<HTMLElement>('.rate')!;
+    const txt = shortRate(b.dataset.id!);
+    if (r.textContent !== txt) r.textContent = txt;
+    const full = `${TOOLS.find((t) => t.id === b.dataset.id)!.desc} ${rates(b.dataset.id!)}`;
+    if (b.title !== full) b.title = full;
+  }
+  const rt = ['miner', 'smelter', 'factory', 'tower', 'outpost', 'belt']
+    .map((k) => `<b>${KIND_NAME[k as Kind]}</b><span>${rates(k)}</span>`)
+    .join('');
+  if (rt !== lastRates) $('rates').innerHTML = lastRates = rt;
+  const ai = S.players[1];
+  $('aitech').textContent = `KI: Stufe ${ai.tech.tier2 ? 2 : 1}, Band ${ai.tech.belt}, Bohrer ${ai.tech.miner}, Druck ${ai.tech.pressure}`;
+
+  for (const ev of S.events) toast(ev);
+  if (S.winner >= 0 && $('end').hidden) {
+    $('end').hidden = false;
+    $('endtitle').textContent = S.winner === 0 ? 'Gewonnen' : S.winner === 1 ? 'Verloren' : 'Unentschieden';
+    $('endtxt').textContent = `${S.endReason}. Gebiet: Du ${a}, KI ${b} Kacheln.`;
+  }
+}
+
+function toast(txt: string) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = txt;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+function updateInfo() {
+  const info = $('info');
+  if (!S || !hover) {
+    info.textContent = tool ? `${tool.desc} ${rates(tool.id)}` : 'Werkzeug wählen (1-8) oder über die Karte fahren. Ziehen verschiebt, Mausrad zoomt.';
+    return;
+  }
+  const [x, y] = hover;
+  if (x < 0 || y < 0 || x >= W || y >= H) {
+    info.textContent = '';
+    return;
+  }
+  const i = y * W + x;
+  const v = S.v[i];
+  const own = ['neutral', 'deins', 'KI'][S.owner[i]];
+  const dep = deposit[i] ? ` · ${ITEM_NAME[deposit[i]]}-Vorkommen` : '';
+  let txt = `(${x},${y}) ${own} · Besitz ${v > 0 ? '+' : ''}${Math.round(v / 10)}% · Druck du ${Math.round(S.pp[i] / 10)} / KI ${Math.round(S.pa[i] / 10)}${dep}`;
+  const b = bAtTile(x, y);
+  if (b) {
+    const inv = b.inv
+      .map((n: number, k: number) => (n ? `${n} ${ITEM_NAME[k]}` : ''))
+      .filter(Boolean)
+      .join(', ');
+    let st = '';
+    if (b.kind === 'tower' || b.kind === 'outpost') {
+      st = b.mult > 1 ? ' · aktiv (Kern)' : b.mult ? ' · aktiv' : ' · ohne Brennstoff';
+      if (b.build < 1) st += ` · Aufbau ${Math.floor(b.build * 100)}%`;
+    }
+    if (b.kind === 'smelter' || b.kind === 'factory') st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
+    const rt = rates(b.kind);
+    txt += ` — ${KIND_NAME[b.kind as Kind]} (${b.p === 0 ? 'du' : 'KI'})${st}${rt ? ` · ${rt}` : ''}${inv ? ` · Lager: ${inv}` : ''}`;
+    if (b.item) txt += ` · trägt ${ITEM_NAME[b.item]}`;
+  } else if (tool) txt += ` — ${KIND_NAME[tool.id as Kind] ?? ''} ${rates(tool.id)}`;
+  info.textContent = txt;
+}
+
+// ---------- Worker-Nachrichten ----------
+worker = new SimWorker();
+worker.onmessage = (e: MessageEvent) => {
+  const m = e.data;
+  if (m.t === 'init') {
+    W = m.w;
+    H = m.h;
+    deposit = m.deposit;
+    occ = new Int32Array(W * H);
+    lastOwnerKey = '';
+    setupWorld();
+  } else if (m.t === 'state') {
+    S = m;
+    occ.fill(0);
+    S.blds.forEach((b: any, k: number) => {
+      for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) occ[yy * W + xx] = k + 1;
+    });
+    drawOwnership();
+    drawBuildings();
+    drawItems();
+    drawOverlay();
+    updateHud();
+    updateInfo();
+  }
+};
+
+window.addEventListener('resize', () => setTimeout(fit, 50));
+selectTool(null);
+(window as any).__dbg = { world, T, deposit: () => deposit, canvas };

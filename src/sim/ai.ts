@@ -1,0 +1,352 @@
+import { CONFIG, DX, DY, ITEM, Kind, SIZE } from '../config';
+import type { B, Cmd, Sim } from './sim';
+import { rng } from './rng';
+
+// Die KI liest den Zustand und gibt nur Befehle zurueck: dieselbe API wie der Spieler.
+
+interface Pos {
+  x: number;
+  y: number;
+  kind: Kind;
+}
+interface Node extends Pos {
+  belts: number[]; // Kachelindizes der Zuleitung
+}
+interface Chain {
+  src: Pos;
+  nodes: Node[];
+  purpose: 'front' | 'hq';
+  kern?: boolean;
+}
+
+export class AI {
+  p: number;
+  rand: () => number;
+  chains: Chain[] = [];
+  clusters: Pos[] = [];
+  kernBuilt = 0;
+  res = new Set<number>();
+  sim!: Sim;
+
+  constructor(p: number, seed: number) {
+    this.p = p;
+    this.rand = rng(seed);
+  }
+
+  think(sim: Sim): Cmd[] {
+    this.sim = sim;
+    this.res.clear();
+    const cmds: Cmd[] = [];
+    const minutes = sim.tick / (60 * CONFIG.ticksPerSecond);
+
+    this.validate();
+
+    // Forschung
+    const ps = sim.players[this.p];
+    for (const tech of ps.tech.tier2 ? ['pressure', 'belt', 'miner'] : ['tier2']) {
+      const cost = CONFIG.tech[tech].costs[ps.tech[tech]];
+      if (cost && ps.store[ITEM.barren] >= cost[0] && ps.store[ITEM.kern] >= cost[1]) {
+        cmds.push({ t: 'research', p: this.p, tech });
+        break;
+      }
+    }
+
+    // Forschung fertig (ausser Kern-Tech): Haupthaus-Zuleitung wird zur Front-Kette
+    // Barren-Leitung bleibt, solange Forschung Barren braucht; Kern-Leitung, solange Kern gebraucht wird
+    // Die Barren-Leitung zum Haupthaus wird zur Front, sobald keine reine Barren-Forschung mehr offen ist
+    const barrenOnly = Object.keys(CONFIG.tech).some((t) => {
+      const cost = CONFIG.tech[t].costs[ps.tech[t]];
+      return cost && cost[1] === 0;
+    });
+    for (const c of this.chains)
+      if (c.purpose === 'hq' && !barrenOnly) {
+        for (const n of c.nodes)
+          for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % sim.w, y: Math.floor(t / sim.w) });
+        c.nodes = [];
+        c.purpose = 'front';
+        return cmds;
+      }
+
+    const want = CONFIG.ai.clusterMinutes.filter((m) => minutes >= m).length;
+    if (this.clusters.length < want && this.buildCluster(cmds)) return cmds;
+    if (minutes >= CONFIG.ai.kernMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildKern(cmds)) return cmds;
+
+    const open = this.chains
+      .filter((c) => (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < CONFIG.ai.maxChainNodes))
+      .sort((a, b) => a.nodes.length - b.nodes.length);
+    for (const c of open) if (this.extend(c, cmds)) return cmds;
+    // Nichts anderes moeglich: vorhandene Ketten weiter verlaengern
+    if (minutes >= 8)
+    for (const c of this.chains)
+      if (c.purpose === 'front' && c.nodes.length < CONFIG.ai.maxChainNodes * 2 && this.extend(c, cmds)) return cmds;
+    return cmds;
+  }
+
+  // ---------- Hilfen ----------
+  get me() {
+    return this.p + 1;
+  }
+  bAt(pos: Pos): B | undefined {
+    const b = this.sim.at(pos.x, pos.y);
+    return b && b.kind === pos.kind && b.p === this.p && b.x === pos.x && b.y === pos.y ? b : undefined;
+  }
+  free(x: number, y: number) {
+    const s = this.sim;
+    if (!s.inb(x, y)) return false;
+    const i = s.idx(x, y);
+    return !s.bAt[i] && s.owner[i] === this.me && !this.res.has(i);
+  }
+  fits(kind: Kind, x: number, y: number, avoidDeposit = true) {
+    const [w, h] = SIZE[kind];
+    for (let yy = y; yy < y + h; yy++)
+      for (let xx = x; xx < x + w; xx++) {
+        if (!this.free(xx, yy)) return false;
+        if (avoidDeposit && this.sim.deposit[this.sim.idx(xx, yy)]) return false;
+      }
+    return true;
+  }
+  reserve(kind: Kind, x: number, y: number) {
+    const [w, h] = SIZE[kind];
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.res.add(this.sim.idx(xx, yy));
+  }
+  place(cmds: Cmd[], kind: Kind, x: number, y: number, dir = 0) {
+    cmds.push({ t: 'place', p: this.p, kind, x, y, dir });
+    this.reserve(kind, x, y);
+  }
+  hq(p: number) {
+    return this.sim.buildings.get(this.sim.hqId[p]);
+  }
+
+  validate() {
+    const s = this.sim;
+    this.clusters = this.clusters.filter((c) => this.bAt(c));
+    this.chains = this.chains.filter((c) => this.bAt(c.src));
+    for (const c of this.chains) {
+      for (let i = 0; i < c.nodes.length; i++) {
+        const n = c.nodes[i];
+        const ok =
+          (n.kind === 'hq' ? !!this.hq(this.p) : !!this.bAt(n)) &&
+          n.belts.every((t) => {
+            const b = s.buildings.get(s.bAt[t]);
+            return b && b.p === this.p && (b.kind === 'belt' || b.kind === 'tunnel');
+          });
+        if (!ok) {
+          c.nodes.length = i;
+          break;
+        }
+      }
+    }
+  }
+
+  // ---------- Produktionsnest: Bohrer + Schmelze ----------
+  buildCluster(cmds: Cmd[]): boolean {
+    const s = this.sim;
+    const hq = this.hq(this.p)!;
+    const ores: [number, number, number][] = [];
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++)
+        if (s.deposit[s.idx(x, y)] === ITEM.ore && this.free(x, y))
+          ores.push([Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1), x, y]);
+    ores.sort((a, b) => a[0] - b[0]);
+    for (const [, x, y] of ores.slice(0, 20)) {
+      const spot = this.adjacentSpot('smelter', x, y);
+      if (!spot) continue;
+      this.place(cmds, 'miner', x, y);
+      this.place(cmds, 'smelter', spot[0], spot[1]);
+      this.addMiners(cmds, spot[0], spot[1], 'smelter', ITEM.ore, 2);
+      const pos = { x: spot[0], y: spot[1], kind: 'smelter' as Kind };
+      this.clusters.push(pos);
+      this.chains.push({ src: pos, nodes: [], purpose: this.clusters.length === 1 ? 'hq' : 'front' });
+      return true;
+    }
+    return false;
+  }
+
+  adjacentSpot(kind: Kind, x: number, y: number, allowDeposit = false): [number, number] | null {
+    const [w, h] = SIZE[kind];
+    const opts: [number, number][] = [];
+    for (let k = 0; k < h; k++) opts.push([x + 1, y - k], [x - w, y - k]);
+    for (let k = 0; k < w; k++) opts.push([x - k, y + 1], [x - k, y - h]);
+    for (const [ox, oy] of opts) if (this.fits(kind, ox, oy)) return [ox, oy];
+    if (allowDeposit) for (const [ox, oy] of opts) if (this.fits(kind, ox, oy, false)) return [ox, oy];
+    return null;
+  }
+
+  addMiners(cmds: Cmd[], x: number, y: number, kind: Kind, dep: number, max: number) {
+    const s = this.sim;
+    const [w, h] = SIZE[kind];
+    let n = 0;
+    for (let yy = y - 1; yy <= y + h && n < max; yy++)
+      for (let xx = x - 1; xx <= x + w && n < max; xx++) {
+        const edge = (yy === y - 1 || yy === y + h) !== (xx === x - 1 || xx === x + w);
+        if (!edge || !this.free(xx, yy) || s.deposit[s.idx(xx, yy)] !== dep) continue;
+        this.place(cmds, 'miner', xx, yy);
+        n++;
+      }
+  }
+
+  // ---------- Kern: Kristall-Bohrer + Fabrik, Barren von einer Schmelze ----------
+  buildKern(cmds: Cmd[]): boolean {
+    const s = this.sim;
+    if (!this.clusters.length) return false;
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++) {
+        if (s.deposit[s.idx(x, y)] !== ITEM.crystal || !this.free(x, y)) continue;
+        const spot = this.adjacentSpot('factory', x, y, true);
+        if (!spot) continue;
+        // Barren-Zuleitung von der naechsten Schmelze
+        const fac = { x: spot[0], y: spot[1], kind: 'factory' as Kind };
+        this.reserve('miner', x, y);
+        this.reserve('factory', spot[0], spot[1]);
+        let route: number[] | null = null;
+        // Barren von der nächstgelegenen Schmelze oder einem Druckgebäude der Front (reicht Überschuss weiter)
+        const sources: Pos[] = [...this.clusters];
+        for (const c of this.chains) if (!c.kern) for (const n of c.nodes) if (n.kind !== 'hq') sources.push(n);
+        sources.sort((a, b) => Math.abs(a.x - x) + Math.abs(a.y - y) - Math.abs(b.x - x) - Math.abs(b.y - y));
+        for (const c of sources.slice(0, 6)) {
+          const src = this.bAt(c);
+          if (!src) continue;
+          route = this.route(src, fac);
+          if (route) break;
+        }
+        if (!route) {
+          this.res.clear();
+          continue;
+        }
+        this.place(cmds, 'miner', x, y);
+        this.place(cmds, 'factory', spot[0], spot[1]);
+        this.addMiners(cmds, spot[0], spot[1], 'factory', ITEM.crystal, 1);
+        this.emitRoute(cmds, route, fac);
+        this.chains.push({ src: fac, nodes: [], purpose: 'front', kern: true });
+        this.kernBuilt++;
+        return true;
+      }
+    return false;
+  }
+
+  // ---------- Kette um ein Druckgebaeude verlaengern ----------
+  extend(c: Chain, cmds: Cmd[]): boolean {
+    const s = this.sim;
+    const tailPos = c.nodes.length ? c.nodes[c.nodes.length - 1] : c.src;
+    const tail = tailPos.kind === 'hq' ? this.hq(this.p) : this.bAt(tailPos);
+    if (!tail) return false;
+    if (c.purpose === 'hq') {
+      const hq = this.hq(this.p)!;
+      const r = this.route(tail, { x: hq.x, y: hq.y, kind: 'hq' });
+      if (!r) return false;
+      this.emitRoute(cmds, r, { x: hq.x, y: hq.y, kind: 'hq' });
+      c.nodes.push({ x: hq.x, y: hq.y, kind: 'hq', belts: r });
+      return true;
+    }
+    const enemy = this.hq(1 - this.p);
+    const ex = enemy ? enemy.x + 1 : s.w / 2,
+      ey = enemy ? enemy.y + 1 : s.h / 2;
+    const tcx = tail.x + tail.w / 2,
+      tcy = tail.y + tail.h / 2;
+    const cands: [number, number, number, Kind][] = [];
+    const enemyP = this.p === 1 ? s.pp : s.pa;
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++) {
+        const d = Math.hypot(x - tcx, y - tcy);
+        if (d < 4 || d > 10) continue;
+        const i = s.idx(x, y);
+        const kind: Kind = !s.players[this.p].tech.tier2
+          ? 'outpost'
+          : enemyP[i] > CONFIG.ai.towerThreshold || (c.nodes.length % 2 === 1 && this.rand() < 0.5) ? 'tower' : 'outpost';
+        if (!this.fits(kind, x, y)) continue;
+        let border = 0;
+        for (let yy = y - 3; yy <= y + 3; yy++)
+          for (let xx = x - 3; xx <= x + 3; xx++) if (s.inb(xx, yy) && s.owner[s.idx(xx, yy)] !== this.me) border++;
+        let crystal = 0;
+        for (let yy = y - 5; yy <= y + 5; yy++)
+          for (let xx = x - 5; xx <= x + 5; xx++)
+            if (s.inb(xx, yy) && s.deposit[s.idx(xx, yy)] === ITEM.crystal && s.owner[s.idx(xx, yy)] !== this.me)
+              crystal++;
+        const score = -Math.hypot(x - ex, y - ey) * 1.5 + border * 1.2 + crystal * 0.8 + this.rand() * 4;
+        cands.push([score, x, y, kind]);
+      }
+    cands.sort((a, b) => b[0] - a[0]);
+    for (const [, x, y, kind] of cands.slice(0, 15)) {
+      const pos = { x, y, kind };
+      this.reserve(kind, x, y);
+      const r = this.route(tail, pos);
+      if (!r) {
+        for (const t of this.footprint(kind, x, y)) this.res.delete(t);
+        continue;
+      }
+      this.place(cmds, kind, x, y);
+      this.emitRoute(cmds, r, pos);
+      c.nodes.push({ ...pos, belts: r });
+      return true;
+    }
+    return false;
+  }
+
+  footprint(kind: Kind, x: number, y: number) {
+    const [w, h] = SIZE[kind];
+    const out: number[] = [];
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) out.push(this.sim.idx(xx, yy));
+    return out;
+  }
+
+  // Breitensuche ueber freie eigene Kacheln von einem Gebaeude zum Zielrechteck
+  route(from: { x: number; y: number; w?: number; h?: number; kind: Kind }, to: Pos): number[] | null {
+    const s = this.sim;
+    const [fw, fh] = SIZE[from.kind];
+    const [tw, th] = SIZE[to.kind];
+    const adj = (x: number, y: number, w: number, h: number, px: number, py: number) =>
+      (px >= x && px < x + w && (py === y - 1 || py === y + h)) || (py >= y && py < y + h && (px === x - 1 || px === x + w));
+    const prev = new Int32Array(s.w * s.h).fill(-2);
+    const queue: number[] = [];
+    for (let y = from.y - 1; y <= from.y + fh; y++)
+      for (let x = from.x - 1; x <= from.x + fw; x++)
+        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] !== ITEM.crystal) {
+          prev[s.idx(x, y)] = -1;
+          queue.push(s.idx(x, y));
+        }
+    let head = 0;
+    while (head < queue.length) {
+      const i = queue[head++];
+      const x = i % s.w,
+        y = (i - x) / s.w;
+      if (adj(to.x, to.y, tw, th, x, y)) {
+        const path: number[] = [];
+        for (let c = i; c !== -1; c = prev[c]) path.push(c);
+        path.reverse();
+        return path.length <= 45 ? path : null;
+      }
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d],
+          ny = y + DY[d];
+        if (!this.free(nx, ny)) continue;
+        const ni = s.idx(nx, ny);
+        if (prev[ni] !== -2 || s.deposit[ni] === ITEM.crystal) continue;
+        prev[ni] = i;
+        queue.push(ni);
+      }
+    }
+    return null;
+  }
+
+  emitRoute(cmds: Cmd[], path: number[], to: Pos) {
+    const s = this.sim;
+    const [tw, th] = SIZE[to.kind];
+    for (let k = 0; k < path.length; k++) {
+      const x = path[k] % s.w,
+        y = (path[k] - x) / s.w;
+      let dir = 0;
+      if (k < path.length - 1) {
+        const nx = path[k + 1] % s.w,
+          ny = (path[k + 1] - nx) / s.w;
+        dir = DX.findIndex((dx, d) => dx === nx - x && DY[d] === ny - y);
+      } else {
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DX[d],
+            ny = y + DY[d];
+          if (nx >= to.x && nx < to.x + tw && ny >= to.y && ny < to.y + th) dir = d;
+        }
+      }
+      this.place(cmds, 'belt', x, y, dir);
+    }
+  }
+}

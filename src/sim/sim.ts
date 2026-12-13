@@ -1,0 +1,569 @@
+import { CONFIG, DX, DY, ITEM, Kind, SIZE } from '../config';
+import { AI } from './ai';
+import { rng } from './rng';
+export { rng };
+
+export type Cmd =
+  | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number }
+  | { t: 'remove'; p: number; x: number; y: number }
+  | { t: 'research'; p: number; tech: string };
+
+export interface B {
+  id: number;
+  kind: Kind;
+  p: number; // 0 = Spieler, 1 = KI
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dir: number;
+  item: number; // Band: transportiertes Item
+  prog: number; // Band: Fortschritt 0..1000
+  ft: boolean; // Tunnel: Item kam durch den Tunnel
+  mv: number; // Tick der letzten Bewegung
+  inv: number[];
+  outq: number[];
+  timer: number;
+  fuel: number;
+  mult: number;
+  build: number; // Aufbau-Fortschritt in Ticks (Druckgebäude)
+  rr: number;
+  dep: number;
+  perim: number[] | null;
+}
+
+export interface PlayerState {
+  tech: Record<string, number>;
+  store: number[];
+}
+
+function isqrt(n: number) {
+  if (n <= 0) return 0;
+  let x = Math.floor(Math.sqrt(n));
+  while (x * x > n) x--;
+  while ((x + 1) * (x + 1) <= n) x++;
+  return x;
+}
+
+const BELTLIKE = (k: Kind) => k === 'belt' || k === 'tunnel';
+
+export class Sim {
+  w = CONFIG.map.w;
+  h = CONFIG.map.h;
+  tick = 0;
+  rand: () => number;
+  deposit: Uint8Array;
+  v: Int16Array;
+  owner: Uint8Array; // 0 neutral, 1 Spieler, 2 KI
+  bAt: Int32Array;
+  pp: Int32Array; // Druck Spieler (x10)
+  pa: Int32Array; // Druck KI (x10)
+  buildings = new Map<number, B>();
+  nextId = 1;
+  version = 0;
+  queue: Cmd[] = [];
+  players: PlayerState[] = [];
+  hqId = [0, 0];
+  winner = -1; // 0 Spieler, 1 KI, 2 Unentschieden
+  endReason = '';
+  ai: AI;
+  events: string[] = [];
+
+  constructor(seed = CONFIG.seed) {
+    const n = this.w * this.h;
+    this.rand = rng(seed);
+    this.deposit = new Uint8Array(n);
+    this.v = new Int16Array(n);
+    this.owner = new Uint8Array(n);
+    this.bAt = new Int32Array(n);
+    this.pp = new Int32Array(n);
+    this.pa = new Int32Array(n);
+    for (let p = 0; p < 2; p++) this.players.push({ tech: { tier2: 0, belt: 0, miner: 0, pressure: 0 }, store: [0, 0, 0, 0, 0] });
+    this.genMap();
+    this.ai = new AI(1, seed ^ 0x5bd1e995);
+  }
+
+  idx(x: number, y: number) {
+    return y * this.w + x;
+  }
+  inb(x: number, y: number) {
+    return x >= 0 && y >= 0 && x < this.w && y < this.h;
+  }
+  at(x: number, y: number): B | undefined {
+    if (!this.inb(x, y)) return undefined;
+    const id = this.bAt[this.idx(x, y)];
+    return id ? this.buildings.get(id) : undefined;
+  }
+
+  // ---------- Karte ----------
+  genMap() {
+    const { w, h } = this;
+    const blob = (cx: number, cy: number, r: number, type: number) => {
+      for (let y = Math.floor(cy - r); y <= cy + r; y++)
+        for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+          if (!this.inb(x, y) || x >= w / 2) continue;
+          const d = Math.hypot(x - cx, y - cy);
+          if (d <= r && (d < r - 1 || this.rand() < 0.6)) this.deposit[this.idx(x, y)] = type;
+        }
+    };
+    const C = CONFIG.territory.cell;
+    const hqY = Math.floor(h / 2 / C) * C; // Haupthaus liegt genau in einer Zone
+    const midY = hqY + 1;
+    blob(10, midY - 4, 1.8, ITEM.ore);
+    blob(10, midY + 4, 1.8, ITEM.ore);
+    blob(17, midY - 10, 2.3, ITEM.ore);
+    blob(17, midY + 10, 2.3, ITEM.ore);
+    blob(26, midY, 2.7, ITEM.ore);
+    blob(w / 2 - 0.5, 7, 3.4, ITEM.crystal);
+    blob(w / 2 - 0.5, h - 8, 3.4, ITEM.crystal);
+    blob(29, midY - 13, 1.9, ITEM.ore);
+    blob(29, midY + 13, 1.9, ITEM.ore);
+    // spiegeln
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w / 2; x++) this.deposit[this.idx(w - 1 - x, y)] = this.deposit[this.idx(x, y)];
+
+    // Haupthäuser
+    const pos = [
+      [2 * C, hqY],
+      [w - 2 * C - CONFIG.hq.w, hqY],
+    ];
+    for (let p = 0; p < 2; p++) {
+      const [x, y] = pos[p];
+      for (let yy = y; yy < y + 3; yy++) for (let xx = x; xx < x + 3; xx++) this.deposit[this.idx(xx, yy)] = 0;
+      const cx = x + 1,
+        cy = y + 1;
+      const R = CONFIG.territory.startRadius;
+      for (let yy = 0; yy < h; yy++)
+        for (let xx = 0; xx < w; xx++) {
+          // Mittelpunkt der Zone entscheidet
+          const zx = Math.floor(xx / C) * C + (C - 1) / 2,
+            zy = Math.floor(yy / C) * C + (C - 1) / 2;
+          if (Math.hypot(zx - cx, zy - cy) <= R + 0.3) {
+            const i = this.idx(xx, yy);
+            this.v[i] = p === 0 ? CONFIG.territory.max : -CONFIG.territory.max;
+            this.owner[i] = p + 1;
+          }
+        }
+      this.hqId[p] = this.addBuilding('hq', p, x, y, 0).id;
+    }
+  }
+
+  // ---------- Gebäude ----------
+  addBuilding(kind: Kind, p: number, x: number, y: number, dir: number): B {
+    const [w, h] = SIZE[kind];
+    const b: B = {
+      id: this.nextId++,
+      kind,
+      p,
+      x,
+      y,
+      w,
+      h,
+      dir,
+      item: 0,
+      prog: 0,
+      ft: false,
+      mv: -1,
+      inv: [0, 0, 0, 0, 0],
+      outq: [],
+      timer: 0,
+      fuel: 0,
+      mult: 0,
+      build: 0,
+      rr: 0,
+      dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
+      perim: null,
+    };
+    this.buildings.set(b.id, b);
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.bAt[this.idx(xx, yy)] = b.id;
+    this.invalidatePerims(x - 1, y - 1, w + 2, h + 2);
+    this.version++;
+    return b;
+  }
+
+  removeBuilding(b: B) {
+    this.buildings.delete(b.id);
+    for (let yy = b.y; yy < b.y + b.h; yy++)
+      for (let xx = b.x; xx < b.x + b.w; xx++) this.bAt[this.idx(xx, yy)] = 0;
+    this.version++;
+  }
+
+  invalidatePerims(_x: number, _y: number, _w: number, _h: number) {
+    // Perimeter enthalten nur Koordinaten, keine IDs: muessen nicht neu berechnet werden.
+  }
+
+  perimeter(b: B): number[] {
+    if (b.perim) return b.perim;
+    const out: number[] = [];
+    const push = (x: number, y: number) => {
+      if (this.inb(x, y)) out.push(this.idx(x, y));
+    };
+    for (let x = b.x; x < b.x + b.w; x++) push(x, b.y - 1);
+    for (let y = b.y; y < b.y + b.h; y++) push(b.x + b.w, y);
+    for (let x = b.x + b.w - 1; x >= b.x; x--) push(x, b.y + b.h);
+    for (let y = b.y + b.h - 1; y >= b.y; y--) push(b.x - 1, y);
+    b.perim = out;
+    return out;
+  }
+
+  canPlace(p: number, kind: Kind, x: number, y: number): boolean {
+    if (kind === 'hq') return false;
+    const need = CONFIG.unlock[kind];
+    if (need && !this.players[p].tech[need]) return false;
+    const [w, h] = SIZE[kind];
+    for (let yy = y; yy < y + h; yy++)
+      for (let xx = x; xx < x + w; xx++) {
+        if (!this.inb(xx, yy)) return false;
+        const i = this.idx(xx, yy);
+        if (this.bAt[i]) return false;
+        if (this.owner[i] !== p + 1) return false;
+      }
+    if (kind === 'miner' && !this.deposit[this.idx(x, y)]) return false;
+    return true;
+  }
+
+  // ---------- Befehle (gemeinsame API fuer Spieler und KI) ----------
+  apply(c: Cmd) {
+    if (c.t === 'place') {
+      const ex = this.at(c.x, c.y);
+      if (ex && ex.p === c.p && ex.kind === c.kind && BELTLIKE(c.kind)) {
+        ex.dir = c.dir;
+        this.version++;
+        return;
+      }
+      if (!this.canPlace(c.p, c.kind, c.x, c.y)) return;
+      this.addBuilding(c.kind, c.p, c.x, c.y, c.dir & 3);
+    } else if (c.t === 'remove') {
+      const b = this.at(c.x, c.y);
+      if (b && b.p === c.p && b.kind !== 'hq') this.removeBuilding(b);
+    } else if (c.t === 'research') {
+      const def = CONFIG.tech[c.tech];
+      const ps = this.players[c.p];
+      if (!def) return;
+      const lvl = ps.tech[c.tech] ?? 0;
+      const cost = def.costs[lvl];
+      if (!cost) return;
+      if (ps.store[ITEM.barren] < cost[0] || ps.store[ITEM.kern] < cost[1]) return;
+      ps.store[ITEM.barren] -= cost[0];
+      ps.store[ITEM.kern] -= cost[1];
+      ps.tech[c.tech] = lvl + 1;
+      if (c.p === 0) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
+      else this.events.push(`KI erforscht ${def.name} ${lvl + 1}`);
+    }
+  }
+
+  // ---------- Simulation ----------
+  step() {
+    if (this.winner >= 0) return;
+    if (this.tick % CONFIG.ai.thinkInterval === 0) for (const c of this.ai.think(this)) this.queue.push(c);
+    const q = this.queue;
+    this.queue = [];
+    for (const c of q) this.apply(c);
+
+    for (const b of this.buildings.values()) this.updateBuilding(b);
+    for (const b of this.buildings.values()) if (BELTLIKE(b.kind)) this.updateBelt(b);
+    if (this.tick % CONFIG.territory.updateEvery === 0) this.updateTerritory();
+
+    this.tick++;
+    if (this.winner < 0 && this.tick >= CONFIG.matchMinutes * 60 * CONFIG.ticksPerSecond) {
+      const [a, b] = this.territoryCount();
+      this.winner = a > b ? 0 : b > a ? 1 : 2;
+      this.endReason = 'Zeit abgelaufen: Gebietsanteil entscheidet';
+    }
+  }
+
+  canEverAccept(kind: Kind, item: number) {
+    if (kind === 'smelter') return !!CONFIG.smelter.input[item];
+    if (kind === 'factory') return !!CONFIG.factory.input[item];
+    if (kind === 'tower' || kind === 'outpost' || kind === 'hq') return item === ITEM.barren || item === ITEM.kern;
+    return false;
+  }
+
+  accept(b: B, item: number): boolean {
+    switch (b.kind) {
+      case 'smelter':
+      case 'factory': {
+        const def = CONFIG[b.kind];
+        if (def.input[item] && b.inv[item] < 4) {
+          b.inv[item]++;
+          return true;
+        }
+        return false;
+      }
+      case 'tower':
+      case 'outpost': {
+        if (item !== ITEM.barren && item !== ITEM.kern) return false;
+        const cap = CONFIG[b.kind].cap;
+        if (b.inv[3] + b.inv[4] < cap) {
+          b.inv[item]++;
+          return true;
+        }
+        if (b.outq.length < 2) {
+          b.outq.push(item); // Überschuss wird weitergereicht
+          return true;
+        }
+        return false;
+      }
+      case 'hq':
+        if (item === ITEM.barren || item === ITEM.kern) {
+          this.players[b.p].store[item]++;
+          return true;
+        }
+        return false;
+      case 'splitter':
+        if (b.outq.length < 2) {
+          b.outq.push(item);
+          return true;
+        }
+        return false;
+    }
+    return false;
+  }
+
+  updateBuilding(b: B) {
+    const ps = this.players[b.p];
+    switch (b.kind) {
+      case 'miner': {
+        const interval = Math.max(
+          5,
+          Math.trunc((CONFIG.miner.interval * 100) / (100 + CONFIG.miner.intervalTechBonus * ps.tech.miner)),
+        );
+        if (b.outq.length < 3) {
+          b.timer++;
+          if (b.timer >= interval) {
+            b.timer = 0;
+            b.outq.push(b.dep);
+          }
+        }
+        break;
+      }
+      case 'smelter':
+      case 'factory': {
+        const def = CONFIG[b.kind];
+        if (b.timer > 0) {
+          b.timer++;
+          if (b.timer >= def.time) {
+            b.timer = 0;
+            b.outq.push(def.output);
+          }
+        } else if (b.outq.length < 3) {
+          let ok = true;
+          for (const k in def.input) if (b.inv[+k] < def.input[k]) ok = false;
+          if (ok) {
+            for (const k in def.input) b.inv[+k] -= def.input[k];
+            b.timer = 1;
+          }
+        }
+        break;
+      }
+      case 'tower':
+      case 'outpost': {
+        if (b.fuel > 0) b.fuel--;
+        if (b.fuel === 0) {
+          const burn = CONFIG[b.kind].burnTicks;
+          if (b.inv[4] > 0) {
+            b.inv[4]--;
+            b.fuel = burn;
+            b.mult = CONFIG.fuelMult[4];
+          } else if (b.inv[3] > 0) {
+            b.inv[3]--;
+            b.fuel = burn;
+            b.mult = CONFIG.fuelMult[3];
+          } else b.mult = 0;
+        }
+        if (b.mult > 0 && b.build < CONFIG[b.kind].buildTicks) b.build++;
+        break;
+      }
+    }
+    if (b.outq.length) this.tryOutput(b);
+  }
+
+  tryOutput(b: B) {
+    const item = b.outq[0];
+    const per = this.perimeter(b);
+    const n = per.length;
+    const producer = b.kind === 'miner' || b.kind === 'smelter' || b.kind === 'factory';
+    // Produzenten liefern direkt an angrenzende Schmelzen/Fabriken, wenn vorhanden; sonst auf Bänder
+    if (producer) {
+      let hasDirect = false;
+      for (let k = 0; k < n; k++) {
+        const t = this.buildings.get(this.bAt[per[(b.rr + k) % n]]);
+        if (t && t.p === b.p && t !== b && (t.kind === 'smelter' || t.kind === 'factory') && this.canEverAccept(t.kind, item)) {
+          hasDirect = true;
+          if (this.accept(t, item)) {
+            b.outq.shift();
+            b.rr = (b.rr + k + 1) % n;
+            return;
+          }
+        }
+      }
+      if (hasDirect) return;
+    }
+    for (let k = 0; k < n; k++) {
+      const ti = per[(b.rr + k) % n];
+      const t = this.buildings.get(this.bAt[ti]);
+      if (!t || t.p !== b.p || !BELTLIKE(t.kind) || t.item) continue;
+      const nx = t.x + DX[t.dir],
+        ny = t.y + DY[t.dir];
+      if (nx >= b.x && nx < b.x + b.w && ny >= b.y && ny < b.y + b.h) continue; // zeigt hinein
+      t.item = item;
+      t.prog = 0;
+      t.ft = false;
+      t.mv = this.tick;
+      b.outq.shift();
+      b.rr = (b.rr + k + 1) % n;
+      return;
+    }
+  }
+
+  updateBelt(b: B) {
+    if (!b.item || b.mv === this.tick) return;
+    const speed = CONFIG.belt.speed + CONFIG.belt.speedPerTech * this.players[b.p].tech.belt;
+    if (b.prog < 1000) b.prog = Math.min(1000, b.prog + speed);
+    if (b.prog < 1000) return;
+    const dx = DX[b.dir],
+      dy = DY[b.dir];
+    if (b.kind === 'tunnel' && !b.ft) {
+      for (let k = 1; k <= CONFIG.tunnel.range; k++) {
+        const t = this.at(b.x + dx * k, b.y + dy * k);
+        if (t && t.kind === 'tunnel' && t.p === b.p && t.dir === b.dir) {
+          if (!t.item && k > 1) {
+            t.item = b.item;
+            t.prog = 0;
+            t.ft = true;
+            t.mv = this.tick;
+            b.item = 0;
+            return;
+          }
+          if (k > 1) return;
+          break; // direkt angrenzender Tunnel: wie Band behandeln
+        }
+      }
+    }
+    const t = this.at(b.x + dx, b.y + dy);
+    if (!t || t.p !== b.p) return;
+    if (BELTLIKE(t.kind)) {
+      if (t.item || t.dir === ((b.dir + 2) & 3)) return;
+      t.item = b.item;
+      t.prog = 0;
+      t.ft = false;
+      t.mv = this.tick;
+      b.item = 0;
+    } else if (this.accept(t, b.item)) {
+      b.item = 0;
+    }
+  }
+
+  pressureOf(b: B): [number, number] {
+    if (b.kind === 'hq') return [CONFIG.hq.strength * 10, CONFIG.hq.radius];
+    if ((b.kind === 'tower' || b.kind === 'outpost') && b.mult > 0) {
+      const def = CONFIG[b.kind];
+      const bonus = 100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure;
+      const ramp = Math.min(b.build, def.buildTicks);
+      const S = Math.trunc((def.strength * 10 * b.mult * bonus * ramp) / (100 * def.buildTicks));
+      return [S, def.radius];
+    }
+    return [0, 0];
+  }
+
+  updateTerritory() {
+    const { w, h, pp, pa, v, owner } = this;
+    const C = CONFIG.territory.cell;
+    const cw = Math.ceil(w / C),
+      ch = Math.ceil(h / C);
+    const zp = new Int32Array(cw * ch),
+      za = new Int32Array(cw * ch);
+    for (const b of this.buildings.values()) {
+      const [S, R] = this.pressureOf(b);
+      if (!S) continue;
+      const arr = b.p === 0 ? zp : za;
+      const cx2 = 2 * b.x + b.w,
+        cy2 = 2 * b.y + b.h;
+      const R10 = (R + 1) * 10;
+      for (let zy = 0; zy < ch; zy++)
+        for (let zx = 0; zx < cw; zx++) {
+          // Abstand zum Zonenmittelpunkt in halben Kacheln
+          const ddx = zx * C * 2 + C - cx2,
+            ddy = zy * C * 2 + C - cy2;
+          const d10 = isqrt(25 * (ddx * ddx + ddy * ddy));
+          if (d10 >= R10) continue;
+          arr[zy * cw + zx] += Math.trunc((S * (R10 - d10)) / R10);
+        }
+    }
+    const max = CONFIG.territory.max,
+      crit = CONFIG.territory.critical,
+      gain = CONFIG.territory.gain;
+    let changed = false;
+    for (let zy = 0; zy < ch; zy++)
+      for (let zx = 0; zx < cw; zx++) {
+        const z = zy * cw + zx;
+        const i0 = this.idx(zx * C, zy * C);
+        const net = zp[z] - za[z];
+        let nv = v[i0];
+        if (net !== 0) {
+          nv += Math.trunc((net * gain) / 10);
+          if (nv > max) nv = max;
+          if (nv < -max) nv = -max;
+        }
+        let o = owner[i0];
+        if (nv >= crit && o !== 1) {
+          o = 1;
+          changed = true;
+        } else if (nv <= -crit && o !== 2) {
+          o = 2;
+          changed = true;
+        }
+        for (let y = zy * C; y < Math.min(h, zy * C + C); y++)
+          for (let x = zx * C; x < Math.min(w, zx * C + C); x++) {
+            const i = y * w + x;
+            v[i] = nv;
+            owner[i] = o;
+            pp[i] = zp[z];
+            pa[i] = za[z];
+          }
+      }
+    if (!changed) return;
+    // Gebäude auf verlorenem Gebiet gehen verloren
+    const lost: B[] = [];
+    for (const b of this.buildings.values()) {
+      let ok = true;
+      for (let yy = b.y; yy < b.y + b.h && ok; yy++)
+        for (let xx = b.x; xx < b.x + b.w; xx++)
+          if (owner[this.idx(xx, yy)] !== b.p + 1) {
+            ok = false;
+            break;
+          }
+      if (!ok) lost.push(b);
+    }
+    for (const b of lost) {
+      this.removeBuilding(b);
+      if (b.kind === 'hq') {
+        this.winner = 1 - b.p;
+        this.endReason = b.p === 0 ? 'Dein Haupthaus wurde übernommen' : 'Das Haupthaus der KI ist übernommen';
+      }
+    }
+  }
+
+  territoryCount(): [number, number] {
+    let a = 0,
+      b = 0;
+    for (let i = 0; i < this.owner.length; i++) {
+      if (this.owner[i] === 1) a++;
+      else if (this.owner[i] === 2) b++;
+    }
+    return [a, b];
+  }
+
+  // Wie sicher das Haupthaus ist: kleinster eigener Besitzanteil seiner Kacheln (positiv = gehalten)
+  hqValue(p: number) {
+    const hq = this.buildings.get(this.hqId[p]);
+    if (!hq) return -CONFIG.territory.max;
+    let m = CONFIG.territory.max;
+    for (let yy = hq.y; yy < hq.y + 3; yy++)
+      for (let xx = hq.x; xx < hq.x + 3; xx++) {
+        const val = this.v[this.idx(xx, yy)] * (p === 0 ? 1 : -1);
+        if (val < m) m = val;
+      }
+    return m;
+  }
+}

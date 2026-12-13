@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atomation-Battler Prototyp</title>
+<meta name="claude:search" content="Spielbarer Browser-Prototyp eines Automationsspiels: Man baut Bohrer, Schmelzen und Foerderbaender und liefert Barren an Druckgebäude, die Gebiet gegen einen KI-Gegner erobern. Dunkle Rasterkarte mit blauem und rotem Territorium, Werkzeugleiste unten und Tech-Panel rechts. Aehnlich einem Fabrikbau- und Territoriumsspiel.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#12161a;--panel:#1c2228;--line:#2c343d;--ink:#e8edf2;--dim:#9aa6b2;--p0:#3aa0ff;--p1:#ff5b45;--hi:#ffffff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:1fr 230px;grid-template-areas:"top top" "game side" "bottom side"}
+button{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;min-height:34px}
+button:hover:not(:disabled){border-color:#4a5562;background:#2c343d}
+button:focus-visible{outline:2px solid var(--p0);outline-offset:1px}
+button.on{background:var(--p0);border-color:var(--p0);color:#06121f}
+button:disabled{opacity:.45;cursor:default}
+header{grid-area:top;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font:700 19px/1 "Chakra Petch",sans-serif;margin:0;letter-spacing:.02em}
+h1 small{font:500 12px Inter,sans-serif;color:var(--dim);margin-left:6px}
+.clock{font:700 22px/1 "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums}
+.meter{display:grid;gap:3px;width:220px}
+.meter label{font-size:12px;color:var(--dim)}
+.bar{height:10px;background:#0d1013;border-radius:5px;overflow:hidden;display:flex;position:relative}
+.bar i{display:block;height:100%}
+.hqs{display:grid;grid-template-columns:auto 110px;gap:3px 8px;align-items:center;font-size:12px;color:var(--dim)}
+.hqs .bar{height:8px}
+.hqs .crit{position:absolute;left:0;top:0;bottom:0;border-left:1px dashed #fff8}
+.grow{flex:1}
+.speed{display:flex;gap:4px}
+#game{grid-area:game;position:relative;overflow:hidden;cursor:grab}
+#game canvas{display:block}
+aside{grid-area:side;background:var(--panel);border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+aside h2{font:700 15px "Chakra Petch",sans-serif;margin:0}
+aside p{margin:0;color:var(--dim);font-size:12.5px}
+#store{display:flex;gap:12px;font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+#tech{display:grid;gap:6px}
+#tech button{display:grid;grid-template-columns:1fr auto;text-align:left;gap:2px 6px;padding:8px 10px}
+#tech small{grid-column:1/-1;color:var(--dim)}
+#tech .ready{border-color:var(--p0);background:#163049}
+#tech .ready small{color:#9fd0ff}
+#tech .short b{color:var(--dim)}
+#tech .done{opacity:.6}
+.pips{display:flex;gap:3px;align-items:center}
+.pip{width:9px;height:9px;border-radius:2px;background:#0d1013;border:1px solid #4a5562}
+.pip.on{background:var(--p0);border-color:var(--p0)}
+#aitech{font-size:12px;color:var(--p1)}
+.legend{display:grid;gap:4px;font-size:12px;color:var(--dim)}
+footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line);padding:8px 10px;display:grid;gap:6px}
+#tools{display:flex;gap:6px;flex-wrap:wrap}
+.tool{display:flex;align-items:center;gap:7px;padding:5px 10px 5px 6px}
+.hk{font:700 11px "Chakra Petch",sans-serif;background:#0d1013;border-radius:4px;padding:2px 5px;color:var(--dim)}
+.tool.on .hk{background:#06121f;color:#9fd0ff}
+.ic{width:16px;height:16px;display:inline-block;border-radius:3px;background:#3a434d}
+.ic-belt{background:repeating-linear-gradient(90deg,#3a434d 0 4px,#6b7785 4px 6px)}
+.ic-tunnel{border-radius:8px 8px 2px 2px;background:#0d1013;border:2px solid var(--p0)}
+.ic-miner{background:linear-gradient(45deg,transparent 45%,#d9dee5 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#d9dee5 45% 55%,transparent 55%),#39424c}
+.ic-smelter{background:radial-gradient(circle at 40% 60%,#ff9a3c 0 4px,#4a3a33 5px)}
+.ic-factory{background:radial-gradient(circle,#ff4fd8 0 3px,#3e3550 4px)}
+.ic-splitter{transform:rotate(45deg) scale(.8);background:#39424c;border:2px solid #cfd6de}
+.ic-tower{border-radius:50%;border:3px solid var(--p0);background:#2c333b}
+.ic-outpost{background:linear-gradient(90deg,transparent 30%,#d9dee5 30% 40%,transparent 40%),linear-gradient(var(--p0),var(--p0)) 6px 2px/8px 6px no-repeat,#2c333b}
+.ic-remove{background:linear-gradient(45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%)}
+button.locked{opacity:.45}button.locked::after{content:'Stufe 2';font-size:10px;color:var(--dim);margin-left:2px}
+.rate{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.tool.on .rate{color:#06121f}
+.rates{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;color:var(--dim)}
+.rates b{color:var(--ink);font-weight:600}
+#info{font-size:12.5px;color:var(--dim);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toasts{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:grid;gap:6px;pointer-events:none}
+.toast{background:#000a;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-size:13px}
+.modal{position:absolute;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:5}
+.modal[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 26px;max-width:640px;max-height:90vh;overflow:auto}
+.card h2{font:700 30px/1.05 "Chakra Petch",sans-serif;margin:0 0 10px}
+.card h3{font:700 15px "Chakra Petch",sans-serif;margin:14px 0 4px}
+.card p,.card li{color:#c9d2db;font-size:14px}
+.card ul{padding-left:18px;margin:4px 0}
+.card kbd{font:700 11px "Chakra Petch",sans-serif;background:#0d1013;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;font-weight:600;font-size:13px}
+.flow span{background:#0d1013;border:1px solid var(--line);border-radius:5px;padding:3px 8px}
+.p0{color:var(--p0)}.p1{color:var(--p1)}
+@media(max-width:820px){body{grid-template-columns:1fr;grid-template-areas:"top" "game" "bottom"}aside{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Atomation-Battler <small>Prototyp 0.1</small></h1>
+  <div class="clock" id="time" title="Restzeit der Partie">30:00</div>
+  <div class="meter"><label id="terrtxt">Gebiet</label><div class="bar"><i id="terr0" style="background:var(--p0)"></i><i class="grow"></i><i id="terr1" style="background:var(--p1)"></i></div></div>
+  <div class="hqs" title="Wie sicher das Haupthaus ist. Leer = vom Gegner übernommen.">
+    <span class="p0">Dein Haupthaus</span><div class="bar"><i id="hq0" style="background:var(--p0)"></i></div>
+    <span class="p1">KI-Haupthaus</span><div class="bar"><i id="hq1" style="background:var(--p1)"></i></div>
+  </div>
+  <div class="grow"></div>
+  <div class="speed">
+    <button id="pause">Pause</button>
+    <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
+  </div>
+  <button id="fit" title="Karte einpassen (F)">Einpassen</button>
+  <button id="restart">Neu</button>
+  <button id="helpbtn">Hilfe</button>
+</header>
+
+<div id="game">
+  <div id="toasts"></div>
+  <div class="modal" id="help">
+    <div class="card">
+      <h2>Druck statt Armeen</h2>
+      <p>Du bist <b class="p0">Blau</b>, die KI ist <b class="p1">Rot</b>. Es gibt keine Einheiten: Gebiet gewinnst du nur über Druckgebäude, die du per Förderband mit Brennstoff versorgst. Wer das Haupthaus des anderen übernimmt, gewinnt. Nach 30 Minuten entscheidet der Gebietsanteil.</p>
+      <div class="flow"><span>Erz</span>→<span>Bohrer</span>→<span>Schmelze</span>→<span>Barren</span>→ Band →<span>Ausleger / Turm</span>→ Druck</div>
+      <div class="flow"><span>Kristall (Kartenmitte)</span>+<span>Barren</span>→<span>Fabrik</span>→<span>Kern</span>= 3-facher Druck</div>
+      <h3>So funktioniert Gebiet</h3>
+      <ul>
+        <li>Jede Kachel hat einen Besitzanteil. Druck verschiebt ihn langsam. Erst ab 60 % wechselt die Kachel den Besitzer.</li>
+        <li>Bauen darfst du nur auf eigenem Gebiet. Gebäude kosten nichts, gehen aber verloren, wenn ihr Boden kippt.</li>
+        <li><b>Ausleger</b>: schwacher Druck, großer Radius, ab Start. <b>Turm</b>: starker Druck, kleiner Radius, ab Stufe 2. Konzentration oder breite Front?</li>
+        <li>Druckgebäude bauen sich erst auf: Solange Brennstoff brennt, steigt ihr Druck über 30 s (Turm) bzw. 45 s (Ausleger) von null auf voll. Der Ring bzw. Balken zeigt den Fortschritt.</li>
+        <li>Höhere Forschungsstufen kosten Kerne. Dafür brauchst du Kristall aus der Kartenmitte.</li>
+        <li>Volle Druckgebäude reichen überschüssige Barren an wegführende Bänder weiter. So lassen sich Ketten bauen.</li>
+        <li>Jeder Barren ist eine Entscheidung: an die Front für mehr Gebiet oder ins Haupthaus für Weiterentwicklung. Dort schaltest du Stufe 2 frei (Fabrik und Turm) und forschst Bandtempo, Bohrertempo und Druckstärke.</li>
+      </ul>
+      <h3>Steuerung</h3>
+      <ul>
+        <li><kbd>1</kbd>–<kbd>8</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
+        <li>Bänder: mit der Maus ziehen. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
+        <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
+      </ul>
+      <p style="margin-top:12px">Tipp zum Start: Bohrer direkt neben eine Schmelze auf das Erz bei deinem Haupthaus setzen, dann ein Band von der Schmelze zu einem Ausleger am Rand.</p>
+      <p style="margin-top:14px"><button id="helpclose" class="on">Los geht's</button></p>
+    </div>
+  </div>
+  <div class="modal" id="end" hidden>
+    <div class="card" style="text-align:center">
+      <h2 id="endtitle">Ende</h2>
+      <p id="endtxt"></p>
+      <p style="margin-top:14px"><button id="again" class="on">Neue Partie</button></p>
+    </div>
+  </div>
+</div>
+
+<aside>
+  <h2>Haupthaus-Lager</h2>
+  <div id="store"></div>
+  <p>Forschung kostet Barren und Kerne aus diesem Lager. Leite dafür ein Band von einer Schmelze ins Haupthaus.</p>
+  <div id="tech"></div>
+  <div id="aitech"></div>
+  <h2>Produktionsraten</h2>
+  <div class="rates" id="rates"></div>
+  <h2>Karte</h2>
+  <div class="legend">
+    <span><i class="dot" style="background:#8a6f55"></i>Erz: Basis-Rohstoff an beiden Basen</span>
+    <span><i class="dot" style="background:#6fe7ff"></i>Kristall: umkämpft in der Mitte</span>
+    <span><i class="dot" style="background:#e4e8ee"></i>Barren · <i class="dot" style="background:#ff4fd8"></i>Kern</span>
+    <span>Kräftige Farbe = sicher, blasse Farbe = unter Druck</span>
+  </div>
+</aside>
+
+<footer>
+  <div id="tools"></div>
+  <div id="info"></div>
+</footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
