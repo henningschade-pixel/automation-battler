@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, size, techFor } from './config';
 import SimWorker from './worker?worker';
-import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpRestart, mpResume, mpSaved } from './net/mp';
+import { BUILD, MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpRestart, mpResume, mpSaved } from './net/mp';
 
 const T = 24; // Pixel pro Kachel
 const COL = {
@@ -1274,3 +1274,18 @@ function setupOnline() {
     mpJoin(code);
   } else if (mpSaved()) openOnline();
 }
+
+// Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
+const VERSION = '0.13';
+$('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
+async function checkVersion() {
+  try {
+    const r = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = await r.json();
+    if (v.build && BUILD !== 'dev' && v.build !== BUILD) $('newver').hidden = false;
+  } catch {}
+}
+$('reload').addEventListener('click', () => location.reload());
+checkVersion();
+setInterval(checkVersion, 60000);
