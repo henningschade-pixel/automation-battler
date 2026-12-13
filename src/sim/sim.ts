@@ -8,6 +8,11 @@ export type Cmd =
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; tech: string };
 
+// Ausgangsseite eines Druckgebäudes: die Seite in Richtung dir (0 rechts, 1 unten, 2 links, 3 oben)
+export function outSide(b: { x: number; y: number; w: number; h: number; dir: number }, x: number, y: number) {
+  return b.dir === 0 ? x === b.x + b.w : b.dir === 1 ? y === b.y + b.h : b.dir === 2 ? x === b.x - 1 : y === b.y - 1;
+}
+
 export interface B {
   id: number;
   kind: Kind;
@@ -78,7 +83,10 @@ export class Sim {
   }
   events: string[] = [];
 
-  constructor(seed = CONFIG.seed, profiles: (string | null)[] = [null, 'normal']) {
+  timeLimit: number; // Minuten, 0 = ohne Zeitlimit
+
+  constructor(seed = CONFIG.seed, profiles: (string | null)[] = [null, 'normal'], timeLimit = CONFIG.matchMinutes) {
+    this.timeLimit = timeLimit;
     const n = this.w * this.h;
     this.rand = rng(seed);
     this.deposit = new Uint8Array(n);
@@ -325,7 +333,7 @@ export class Sim {
     if (this.tick % CONFIG.territory.updateEvery === 0) this.updateTerritory();
 
     this.tick++;
-    if (this.winner < 0 && this.tick >= CONFIG.matchMinutes * 60 * CONFIG.ticksPerSecond) {
+    if (this.winner < 0 && this.timeLimit > 0 && this.tick >= this.timeLimit * 60 * CONFIG.ticksPerSecond) {
       const [a, b] = this.territoryCount();
       this.winner = a > b ? 0 : b > a ? 1 : 2;
       this.endReason = 'Zeit abgelaufen: Gebietsanteil entscheidet';
@@ -474,6 +482,7 @@ export class Sim {
       const ti = per[(b.rr + k) % n];
       const t = this.buildings.get(this.bAt[ti]);
       if (!t || t.p !== b.p || !BELTLIKE(t.kind) || t.item) continue;
+      if (PRESSURE[b.kind] && !outSide(b, ti % this.w, Math.floor(ti / this.w))) continue; // Druckgebäude: nur über die Ausgangsseite
       const nx = t.x + DX[t.dir],
         ny = t.y + DY[t.dir];
       if (nx >= b.x && nx < b.x + b.w && ny >= b.y && ny < b.y + b.h) continue; // zeigt hinein

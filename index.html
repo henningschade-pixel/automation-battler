@@ -103,8 +103,8 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 </head>
 <body>
 <header>
-  <h1>Automation-Battler <small>Prototyp 0.10</small></h1>
-  <div class="clock" id="time" title="Restzeit der Partie">30:00</div>
+  <h1>Automation-Battler <small>Prototyp 0.11</small></h1>
+  <div class="clock" id="time" title="Spielzeit">0:00</div>
   <div class="meter"><label id="terrtxt">Gebiet</label><div class="bar"><i id="terr0" style="background:var(--p0)"></i><i class="grow"></i><i id="terr1" style="background:var(--p1)"></i></div></div>
   <div class="hqs" title="Wie sicher das Haupthaus ist. Leer = vom Gegner übernommen.">
     <span class="p0" id="hq0l">Dein Haupthaus</span><div class="bar"><i id="hq0" style="background:var(--p0)"></i></div>
@@ -119,6 +119,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
     <select id="mode" aria-label="Spielmodus"><option value="pve">Du gegen KI</option><option value="eve">KI gegen KI (zuschauen)</option><option value="pvp">Online gegen Mensch</option></select>
     <select id="ai0" aria-label="Verhalten Blau" class="p0" hidden></select>
     <select id="ai1" aria-label="Verhalten Rot" class="p1"></select>
+    <select id="limit" aria-label="Zeitlimit" title="Ohne Zeitlimit gewinnt, wer das gegnerische Haupthaus übernimmt. Mit Zeitlimit entscheidet danach der Gebietsanteil."></select>
   </div>
   <button id="netchip" hidden title="Mehrspieler-Raum"></button>
   <button id="usebtn" title="Verbrauch und Auslastung an allen Gebäuden einblenden (V)">Verbrauch</button>
@@ -132,7 +133,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
   <div class="modal" id="help">
     <div class="card">
       <h2>Druck statt Armeen</h2>
-      <p>Du bist <b class="p0">Blau</b>, die KI ist <b class="p1">Rot</b>. Es gibt keine Einheiten: Gebiet gewinnst du nur über Druckgebäude, die du per Förderband mit Brennstoff versorgst. Wer das Haupthaus des anderen übernimmt, gewinnt. Nach 30 Minuten entscheidet der Gebietsanteil.</p>
+      <p>Du bist <b class="p0">Blau</b>, die KI ist <b class="p1">Rot</b>. Es gibt keine Einheiten: Gebiet gewinnst du nur über Druckgebäude, die du per Förderband mit Brennstoff versorgst. Wer das Haupthaus des anderen übernimmt, gewinnt. Optional lässt sich oben ein Zeitlimit wählen, danach entscheidet der Gebietsanteil.</p>
       <h3>Die Kette</h3>
       <div class="flow"><b>Stufe 1</b><span>Erz</span>→ Schmelze →<span>Barren</span>· <span>Kohle</span>→ Kokerei →<span>Koks</span>· <span>Kristall</span>→ Mühle →<span>Kristallstaub</span></div>
       <div class="flow"><b>Stufe 2</b><span>2 Barren + Koks</span>→ Hochofen →<span>Stahl</span>· <span>3 Staub + Koks</span>→ Glashütte →<span>Linse</span></div>
@@ -161,6 +162,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
         <li>Bänder: mit der Maus ziehen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
         <li>Zuschauen: oben „KI gegen KI“ wählen und für Blau und Rot je ein Verhalten (Normal, Aggressiv, Ökonom, Vorsichtig). Tempo bis 16×, Pause und Kamera funktionieren wie im Spiel.</li>
         <li>Verbrauch: Der Balken oben an jedem Gebäude zeigt die Auslastung (grün voll, gelb teilweise, rot steht). <kbd>V</kbd> blendet an allen Gebäuden den Verbrauch pro Minute ein. Beim Überfahren und im Panel „Ist-Verbrauch“ stehen die genauen Werte.</li>
+        <li>Druckgebäude reichen Überschuss nur über ihren Ausgang weiter (gelber Pfeil am Rand). Vor dem Setzen dreht <kbd>R</kbd> den Ausgang. So lassen sich Ausleger und Türme hintereinander per Band verketten.</li>
         <li>Zusammenhänge: Fahr ohne Werkzeug über ein Gebäude oder Band. Seine Zulieferer leuchten cyan, seine Abnehmer gelb, alles andere wird abgedunkelt. Bänder sind in der Farbe der Ware getönt, die zuletzt darüber lief.</li>
         <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
       </ul>

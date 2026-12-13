@@ -71,9 +71,11 @@ function stepOnce() {
     }
   }
 }
-function newGame(seed: number, prof: (string | null)[]) {
+let limit = CONFIG.matchMinutes; // Zeitlimit der laufenden Partie
+function newGame(seed: number, prof: (string | null)[], lim = limit) {
   profiles = prof;
-  sim = new Sim(seed, profiles);
+  limit = lim;
+  sim = new Sim(seed, profiles, limit);
   paused = false;
   owed = 0;
   pending = [];
@@ -128,6 +130,7 @@ function snapshot() {
     events,
     paused,
     speed,
+    limit,
     watch: !!profiles[0],
     profiles,
     mode,
@@ -162,16 +165,16 @@ self.onmessage = (e: MessageEvent) => {
     paused = !paused;
   } else if (m.t === 'restart') {
     if (mode !== 'solo') return;
-    newGame(m.seed ?? CONFIG.seed, m.profiles ?? profiles);
+    newGame(m.seed ?? CONFIG.seed, m.profiles ?? profiles, m.limit ?? limit);
   } else if (m.t === 'mode') {
     mode = m.mode;
     me = mode === 'guest' ? 1 : 0;
     gen++;
     if (mode === 'solo') {
-      newGame(CONFIG.seed, [null, 'normal']);
+      newGame(CONFIG.seed, [null, 'normal'], m.limit ?? limit);
       return;
     }
-    newGame(m.seed, [null, null]);
+    newGame(m.seed, [null, null], m.limit ?? 0);
     speed = m.speed ?? 1;
     paused = !!m.paused;
     peerOn = m.online ?? true;

@@ -38,7 +38,7 @@ const recipeDesc = (k: string) => {
 };
 const pressDesc = (k: string) => {
   const p = PRESSURE[k];
-  return `${p.w}x${p.h}. Druck ${p.strength}, Radius ${p.radius}. Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}.`;
+  return `${p.w}x${p.h}. Druck ${p.strength}, Radius ${p.radius}. Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Überschuss geht über den Ausgang (gelber Pfeil, R dreht).`;
 };
 const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
@@ -313,12 +313,18 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
     cy = py + h / 2;
   switch (b.kind as Kind) {
     case 'belt': {
-      g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: 0x2c333b, alpha: al });
+      // schmales Band in Laufrichtung, links und rechts bleibt Platz
+      const bw = Math.round(T * BELT_W);
+      const horiz = b.dir === 0 || b.dir === 2;
+      const [rx, ry, rw, rh] = horiz ? [px, cy - bw / 2, T, bw] : [cx - bw / 2, py, bw, T];
+      g.rect(rx, ry, rw, rh).fill({ color: 0x2c333b, alpha: al });
       // Farbe der Ware, die zuletzt auf diesem Band lief: so sieht man, welche Leitung was führt
       const ware = ghost ? 0 : beltWare.get(b.id);
-      if (ware) g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: COL.items[ware], alpha: 0.3 });
-      g.rect(px + 2, py + 2, T - 4, T - 4).stroke({ color: c, width: 1, alpha: 0.5 * al });
-      arrow(g, cx, cy, b.dir, 6, c, 0.85 * al);
+      if (ware) g.rect(rx, ry, rw, rh).fill({ color: COL.items[ware], alpha: 0.3 });
+      if (horiz) g.moveTo(px, ry).lineTo(px + T, ry).moveTo(px, ry + bw).lineTo(px + T, ry + bw);
+      else g.moveTo(rx, py).lineTo(rx, py + T).moveTo(rx + bw, py).lineTo(rx + bw, py + T);
+      g.stroke({ color: c, width: 1, alpha: 0.6 * al });
+      arrow(g, cx, cy, b.dir, 4.5, c, 0.85 * al);
       break;
     }
     case 'tunnel':
@@ -378,6 +384,15 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       g.star(cx, cy, 5, 18, 8).fill(c);
       break;
   }
+  // Warenausgang der Druckgebäude: Überschuss geht nur über diese Seite weiter (R dreht ihn)
+  if (PRESSURE[b.kind]) {
+    const ox = cx + (DX[b.dir] * w) / 2,
+      oy = cy + (DY[b.dir] * h) / 2;
+    const pw = 12;
+    const horiz = b.dir === 0 || b.dir === 2;
+    g.rect(horiz ? ox - 3 : ox - pw / 2, horiz ? oy - pw / 2 : oy - 3, horiz ? 6 : pw, horiz ? pw : 6).fill({ color: 0x14181c, alpha: al });
+    arrow(g, ox, oy, b.dir, 5.5, ghost ? c : 0xffd34d, al);
+  }
   // Auslastungsbalken an der Oberkante: grün = ausgelastet, gelb = teilweise, rot = steht
   if (!ghost && b.busy !== undefined && b.kind !== 'hq') {
     const bw = w - 6;
@@ -385,6 +400,7 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
     if (b.busy > 0) g.rect(px + 3, py + 1, (bw * Math.min(100, b.busy)) / 100, 3).fill(busyColor(b.busy));
   }
 }
+const BELT_W = 0.55; // Bandbreite relativ zur Kachel
 const busyColor = (v: number) => (v >= 80 ? 0x5fd36a : v >= 30 ? 0xffc94d : 0xff6b6b);
 
 // Ist-Werte eines Gebäudes aus der Messung der Simulation
@@ -831,6 +847,20 @@ ai1Sel.innerHTML = profOpts;
 const params = new URLSearchParams(location.hash.slice(1));
 if (params.get('mode') === 'eve') modeSel.value = 'eve';
 for (const [sel, key] of [[ai0Sel, 'blau'], [ai1Sel, 'rot']] as const) if (CONFIG.aiProfiles[params.get(key) ?? '']) sel.value = params.get(key)!;
+const limitSel = $('limit') as HTMLSelectElement;
+limitSel.innerHTML = CONFIG.timeLimitOptions.map((m) => `<option value="${m}">${m ? `Zeitlimit ${m} min` : 'Ohne Zeitlimit'}</option>`).join('');
+limitSel.value = String(CONFIG.matchMinutes);
+try {
+  const sv = localStorage.getItem('ab-limit');
+  if (sv && CONFIG.timeLimitOptions.includes(+sv)) limitSel.value = sv;
+} catch {}
+limitSel.addEventListener('change', () => {
+  try {
+    localStorage.setItem('ab-limit', limitSel.value);
+  } catch {}
+  if (MP) toast(MP.host ? 'Das Zeitlimit gilt ab der nächsten Partie im Raum.' : 'Das Zeitlimit legt der Gastgeber fest.');
+  else restart();
+});
 function restart() {
   $('end').hidden = true;
   if (MP) {
@@ -854,7 +884,7 @@ function restart() {
     $('help').hidden = true;
   }
   history.replaceState(null, '', eve ? `#mode=eve&blau=${ai0Sel.value}&rot=${ai1Sel.value}` : location.pathname + location.search);
-  send({ t: 'restart', seed: CONFIG.seed, profiles: [eve ? ai0Sel.value : null, ai1Sel.value] });
+  send({ t: 'restart', seed: CONFIG.seed, profiles: [eve ? ai0Sel.value : null, ai1Sel.value], limit: +limitSel.value });
 }
 for (const el of [modeSel, ai0Sel, ai1Sel]) el.addEventListener('change', () => {
   if (MP && el === modeSel && modeSel.value !== 'pvp') {
@@ -894,8 +924,11 @@ function fmt(t: number) {
 }
 
 function updateHud() {
-  const total = CONFIG.matchMinutes * 60 * CONFIG.ticksPerSecond;
-  $('time').textContent = fmt(total - S.tick);
+  // mit Zeitlimit: Restzeit; ohne: gespielte Zeit
+  const total = (S.limit ?? 0) * 60 * CONFIG.ticksPerSecond;
+  $('time').textContent = total ? fmt(total - S.tick) : fmt(S.tick);
+  const tt = total ? `Restzeit (Zeitlimit ${S.limit} min, danach entscheidet das Gebiet)` : 'Gespielte Zeit. Ohne Zeitlimit gewinnt, wer das gegnerische Haupthaus übernimmt.';
+  if ($('time').title !== tt) $('time').title = tt;
   const [a, b] = S.terr;
   const all = W * H;
   ($('terr0') as HTMLElement).style.width = `${(a / all) * 100}%`;
@@ -1098,7 +1131,7 @@ selectTool(null);
 setupOnline();
 (window as any).__dbg = { world, T, deposit: () => deposit, canvas, send, S: () => S, net: () => netStats };
 
-if (modeSel.value === 'eve') restart();
+if (!MP && (modeSel.value === 'eve' || +limitSel.value !== CONFIG.matchMinutes)) restart();
 
 // ---------- Mehrspieler-Oberfläche ----------
 function openOnline() {
@@ -1164,6 +1197,7 @@ function setupOnline() {
     status: mpStatus,
     toast,
     chip: updateNetChip,
+    limit: () => +limitSel.value,
   });
   $('netchip').onclick = () => {
     if (!MP) return;

@@ -55,7 +55,8 @@ export const MINING: Record<number, { time: number; tech: string }> = {
 export const CONFIG = {
   seed: 20261213,
   ticksPerSecond: 20,
-  matchMinutes: 30, // danach entscheidet der Gebietsanteil (Fallback)
+  matchMinutes: 0, // Zeitlimit in Minuten, danach entscheidet der Gebietsanteil; 0 = aus (Sieg nur über das Haupthaus)
+  timeLimitOptions: [0, 15, 30, 45, 60], // Auswahl im Menü
 
   map: {
     w: 132, // Vielfaches von territory.cell

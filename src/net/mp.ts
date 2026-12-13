@@ -22,6 +22,7 @@ export interface MPState {
   room: Room;
   started: boolean;
   seed: number;
+  limit: number; // Zeitlimit in Minuten, 0 = aus (legt der Gastgeber fest)
   log: Frame[]; // nur beim Gastgeber vollständig
   upTo: number;
   online: boolean;
@@ -35,6 +36,7 @@ export interface MPHooks {
   toWorker(m: any): void; // Nachricht an den Simulations-Worker
   status(title: string | null, html?: string, buttons?: { label: string; act: () => void; primary?: boolean }[]): void; // Wartebildschirm (null = schließen)
   toast(t: string): void;
+  limit?(): number; // gewähltes Zeitlimit des Gastgebers
   chip(): void; // Anzeige "online/offline" aktualisieren
 }
 
@@ -53,13 +55,13 @@ export function mpInit(hooks: MPHooks) {
 
 function save() {
   if (!MP || !MP.started) return;
-  const t = JSON.stringify({ code: MP.code, host: MP.host, seed: MP.seed, log: MP.host ? MP.log : [], upTo: MP.host ? MP.upTo : 0, ts: Date.now(), v: BUILD });
+  const t = JSON.stringify({ code: MP.code, host: MP.host, seed: MP.seed, limit: MP.limit, log: MP.host ? MP.log : [], upTo: MP.host ? MP.upTo : 0, ts: Date.now(), v: BUILD });
   try { localStorage.setItem(KEY, t); } catch {}
 }
 export function mpForget() {
   try { localStorage.removeItem(KEY); } catch {}
 }
-export function mpSaved(): { code: string; host: boolean; seed: number; log: Frame[]; upTo: number; v: string } | null {
+export function mpSaved(): { code: string; host: boolean; seed: number; limit?: number; log: Frame[]; upTo: number; v: string } | null {
   try {
     const sv = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (sv && sv.code && Array.isArray(sv.log) && sv.v === BUILD && Date.now() - sv.ts < 6 * 3600e3) return sv;
@@ -89,7 +91,7 @@ async function open(code: string, host: boolean): Promise<boolean> {
     );
     return false;
   }
-  MP = { code, host, me: host ? 0 : 1, room, started: false, seed: 0, log: [], upTo: 0, online: false, subs: [], bad: 0 };
+  MP = { code, host, me: host ? 0 : 1, room, started: false, seed: 0, limit: 0, log: [], upTo: 0, online: false, subs: [], bad: 0 };
   const on = (t: string, f: (d: any) => void) => MP!.subs.push(room.on(t, (d) => f(d || {})));
   if (host) {
     on('hello', (d) => {
@@ -121,9 +123,10 @@ async function open(code: string, host: boolean): Promise<boolean> {
       clearInterval(MP!.hello);
       MP!.started = true;
       MP!.seed = d.seed;
+      MP!.limit = d.limit ?? 0;
       MP!.upTo = d.upTo;
       H.status(null);
-      toWorkerMode({ mode: 'guest', me: 1, seed: d.seed, log: d.log, upTo: d.upTo, speed: d.speed, paused: d.paused });
+      toWorkerMode({ mode: 'guest', me: 1, seed: d.seed, limit: d.limit ?? 0, log: d.log, upTo: d.upTo, speed: d.speed, paused: d.paused });
       save();
       H.chip();
     });
@@ -158,14 +161,15 @@ async function open(code: string, host: boolean): Promise<boolean> {
   return true;
 }
 
-function begin(seed: number, log: Frame[] = [], upTo = 0) {
+function begin(seed: number, log: Frame[] = [], upTo = 0, limit = H.limit?.() ?? 0) {
   const m = MP!;
   m.started = true;
   m.seed = seed;
+  m.limit = limit;
   m.log = log;
   m.upTo = upTo;
   H.status(null);
-  toWorkerMode({ mode: 'host', me: 0, seed, log, upTo, online: m.room.online() });
+  toWorkerMode({ mode: 'host', me: 0, seed, limit, log, upTo, online: m.room.online() });
   save();
   H.chip();
 }
@@ -174,7 +178,7 @@ let lastSpeed = 1,
   lastPaused = false;
 function sendStart() {
   const m = MP!;
-  emit('start', { v: BUILD, seed: m.seed, log: m.log, upTo: m.upTo, speed: lastSpeed, paused: lastPaused });
+  emit('start', { v: BUILD, seed: m.seed, limit: m.limit, log: m.log, upTo: m.upTo, speed: lastSpeed, paused: lastPaused });
 }
 function sendFrom(from: number) {
   const m = MP!;
@@ -291,7 +295,7 @@ export async function mpResume() {
   if (!sv.host) return mpJoin(sv.code);
   H.status('Raum ' + sv.code.toUpperCase(), '<p class="note">Partie wird fortgesetzt …</p>', [{ label: 'Abbrechen', act: () => mpLeave(true) }]);
   if (!(await open(sv.code, true))) return;
-  begin(sv.seed, sv.log, sv.upTo);
+  begin(sv.seed, sv.log, sv.upTo, sv.limit ?? 0);
   H.status(
     'Raum ' + sv.code.toUpperCase(),
     `<p>Die Partie ist wiederhergestellt und wartet auf den Mitspieler.</p><div class="mpcode">${sv.code.toUpperCase()}</div><p class="note">Er verbindet sich von selbst wieder bzw. wählt „Partie fortsetzen“ oder gibt den Code erneut ein.</p>`,

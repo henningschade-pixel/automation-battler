@@ -1,5 +1,5 @@
-import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, size } from '../config';
-import type { B, Cmd, Sim } from './sim';
+import { AIConfig, aiConfig, CONFIG, PRESSURE, DX, DY, ITEM, Kind, size } from '../config';
+import { outSide, type B, type Cmd, type Sim } from './sim';
 import { rng } from './rng';
 
 // Die KI liest den Zustand und gibt nur Befehle zurueck: dieselbe API wie der Spieler.
@@ -297,7 +297,11 @@ export class AI {
         for (const t of this.footprint(kind, x, y)) this.res.delete(t);
         continue;
       }
-      this.place(cmds, kind, x, y);
+      // Ausgang zeigt zum Gegner, damit die Kette nach vorn weiterläuft
+      const [kw, kh] = size(kind);
+      const dx = ex - (x + kw / 2),
+        dy = ey - (y + kh / 2);
+      this.place(cmds, kind, x, y, Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3);
       this.emitRoute(cmds, r, pos);
       c.nodes.push({ ...pos, belts: r });
       return true;
@@ -313,7 +317,7 @@ export class AI {
   }
 
   // Breitensuche ueber freie eigene Kacheln von einem Gebaeude zum Zielrechteck
-  route(from: { x: number; y: number; w?: number; h?: number; kind: Kind }, to: Pos): number[] | null {
+  route(from: { x: number; y: number; w?: number; h?: number; dir?: number; kind: Kind }, to: Pos): number[] | null {
     const s = this.sim;
     const [fw, fh] = size(from.kind);
     const [tw, th] = size(to.kind);
@@ -323,7 +327,12 @@ export class AI {
     const queue: number[] = [];
     for (let y = from.y - 1; y <= from.y + fh; y++)
       for (let x = from.x - 1; x <= from.x + fw; x++)
-        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] <= ITEM.ore) {
+        if (
+          adj(from.x, from.y, fw, fh, x, y) &&
+          (!PRESSURE[from.kind] || from.dir === undefined || outSide({ ...from, w: fw, h: fh, dir: from.dir }, x, y)) &&
+          this.free(x, y) &&
+          s.deposit[s.idx(x, y)] <= ITEM.ore
+        ) {
           prev[s.idx(x, y)] = -1;
           queue.push(s.idx(x, y));
         }
