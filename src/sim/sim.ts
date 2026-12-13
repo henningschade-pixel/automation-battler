@@ -66,6 +66,11 @@ export function falloff(reach: number): Int32Array {
   return t;
 }
 
+/** Überproportionaler Druck: P * sqrt(P / 100), ganzzahlig */
+function boost(P: number) {
+  return P > 0 ? Math.trunc((P * isqrt(P * 100)) / 100) : 0;
+}
+
 function isqrt(n: number) {
   if (n <= 0) return 0;
   let x = Math.floor(Math.sqrt(n));
@@ -597,8 +602,10 @@ export class Sim {
     for (const b of this.buildings.values()) {
       const [S, R] = this.pressureOf(b);
       if (!S) {
-        if (PRESSURE[b.kind]) b.eff = -1;
-        continue;
+        // brennt nicht: Wirkung trotzdem mit Nennstärke messen (was es bewirken würde), sonst setzt Brennstoffmangel die Bewertung zurück
+        const def = PRESSURE[b.kind];
+        if (def) act.push([b, def.strength * 10, def.reach]);
+        continue; // trägt nichts zum Gebiet bei
       }
       act.push([b, S, R]);
       const arr = b.p === 0 ? zp : za;
@@ -620,7 +627,7 @@ export class Sim {
           const zx = z % cw,
             zy = (z - zx) / cw;
           const vv = sg * v[this.idx(zx * C, zy * C)];
-          const u = vv < max ? 1000 : Math.min(1000, Math.trunc((en[z] * 1000) / own[z]));
+          const u = vv < max ? 1000 : own[z] > 0 ? Math.min(1000, Math.trunc((en[z] * 1000) / own[z])) : en[z] > 0 ? 1000 : 0;
           use += Math.trunc((add * u) / 1000);
         });
         b.eff = tot ? Math.trunc((use * 100) / tot) : 0;
@@ -634,7 +641,12 @@ export class Sim {
       for (let zx = 0; zx < cw; zx++) {
         const z = zy * cw + zx;
         const i0 = this.idx(zx * C, zy * C);
-        const net = zp[z] - za[z];
+        // Druck wirkt überproportional (P^1,5, bei Druck 10 unverändert): Konzentration und Druckforschung setzen sich gegen
+        // gleich viel, aber verteilten Gegendruck durch, statt in einem Patt zu enden
+        // Verteidigung im eigenen Gebiet zählt nur zu defense % (Angriff hat Vorteil, Fronten bleiben in Bewegung)
+        const o0 = owner[this.idx(zx * C, zy * C)];
+        const D = CONFIG.territory.defense;
+        const net = boost(o0 === 1 ? Math.trunc((zp[z] * D) / 100) : zp[z]) - boost(o0 === 2 ? Math.trunc((za[z] * D) / 100) : za[z]);
         let nv = v[i0];
         if (net !== 0) {
           nv += Math.trunc((net * gain) / 10);

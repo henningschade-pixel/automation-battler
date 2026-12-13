@@ -62,8 +62,13 @@ export class AI {
       const cost = CONFIG.tech[t].costs[ps.tech[t]];
       return cost && Object.keys(cost).every((k) => +k === ITEM.barren);
     });
+    // Stahl-Leitung zum Haupthaus bleibt, solange eine Forschung nur Stahl braucht
+    const steelOnly = Object.keys(CONFIG.tech).some((t) => {
+      const cost = CONFIG.tech[t].costs[ps.tech[t]];
+      return cost && Object.keys(cost).every((k) => +k === ITEM.steel);
+    });
     for (const c of this.chains)
-      if (c.purpose === 'hq' && !barrenOnly) {
+      if (c.purpose === 'hq' && (c.kern ? !steelOnly : !barrenOnly)) {
         for (const n of c.nodes)
           for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % sim.w, y: Math.floor(t / sim.w) });
         c.nodes = [];
@@ -74,7 +79,10 @@ export class AI {
     // Druckgebäude im Kernland verpuffen: abbauen, damit die Zuleitung frei wird und die Kette an der Front neu verlängert
     if (this.dropWaste(cmds)) return cmds;
 
-    const want = this.cfg.clusterMinutes.filter((m) => minutes >= m).length;
+    // nach dem Plan weiter wachsen: alle 3 Minuten ein Nest mehr (Obergrenze 20)
+    const cm = this.cfg.clusterMinutes;
+    const last = cm[cm.length - 1];
+    const want = Math.min(20, cm.filter((m) => minutes >= m).length + (minutes > last ? Math.floor((minutes - last) / 3) : 0));
     if (this.clusters.length < want && this.buildCluster(cmds)) return cmds;
     if (minutes >= this.cfg.steelMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildSteel(cmds)) return cmds;
 
@@ -93,30 +101,29 @@ export class AI {
   dropWaste(cmds: Cmd[]): boolean {
     const s = this.sim;
     const W = CONFIG.waste;
+    const dt = this.cfg.thinkInterval;
+    let drop: [Chain, number] | null = null;
     for (const c of this.chains) {
       if (c.purpose !== 'front') continue;
       for (let i = 0; i < c.nodes.length; i++) {
-        const n = c.nodes[i];
-        const b = this.bAt(n);
-        if (!b || !PRESSURE[b.kind]) continue;
-        if (b.eff < 0 || b.eff >= W.below || b.build < PRESSURE[b.kind].buildTicks) {
-          this.wasteSince.delete(b.id);
-          continue;
-        }
-        const since = this.wasteSince.get(b.id);
-        if (since === undefined) {
-          this.wasteSince.set(b.id, s.tick);
-          continue;
-        }
-        if (s.tick - since < W.ticks) continue;
-        this.wasteSince.delete(b.id);
-        cmds.push({ t: 'remove', p: this.p, x: b.x, y: b.y });
-        for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % s.w, y: Math.floor(t / s.w) });
-        c.nodes.splice(i, 1);
-        return true;
+        const b = this.bAt(c.nodes[i]);
+        if (!b || !PRESSURE[b.kind] || b.eff < 0) continue;
+        // Leckender Zähler: Zeit unter der Schwelle zählt voll, Zeit darüber baut ihn halb so schnell ab,
+        // damit Schwanken um die Schwelle die Uhr nicht zurücksetzt
+        const cnt = Math.max(0, (this.wasteSince.get(b.id) ?? 0) + (b.eff < W.below ? dt : -dt / 2));
+        this.wasteSince.set(b.id, cnt);
+        if (!drop && cnt >= W.ticks) drop = [c, i];
       }
     }
-    return false;
+    if (!drop) return false;
+    const [c, i] = drop;
+    const n = c.nodes[i];
+    const b = this.bAt(n)!;
+    this.wasteSince.delete(b.id);
+    cmds.push({ t: 'remove', p: this.p, x: b.x, y: b.y });
+    for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % s.w, y: Math.floor(t / s.w) });
+    c.nodes.splice(i, 1);
+    return true;
   }
 
   // ---------- Hilfen ----------
@@ -179,11 +186,13 @@ export class AI {
   buildCluster(cmds: Cmd[]): boolean {
     const s = this.sim;
     const hq = this.hq(this.p)!;
+    // die ersten Nester nahe dem Haupthaus, spätere möglichst nah am Gegner: kurze Wege zur Front
+    const foe = this.hq(1 - this.p);
     const ores: [number, number, number][] = [];
     for (let y = 0; y < s.h; y++)
       for (let x = 0; x < s.w; x++)
         if (s.deposit[s.idx(x, y)] === ITEM.ore && this.free(x, y))
-          ores.push([Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1), x, y]);
+          ores.push([this.clusters.length >= 3 && foe ? Math.abs(x - foe.x - 1) + Math.abs(y - foe.y - 1) : Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1), x, y]);
     ores.sort((a, b) => a[0] - b[0]);
     for (const [, x, y] of ores.slice(0, 20)) {
       const spot = this.adjacentSpot('smelter', x, y);
@@ -257,7 +266,9 @@ export class AI {
         const dist = (a: Pos) => Math.abs(a.x - x) + Math.abs(a.y - y);
         const nodes: Pos[] = [];
         for (const c of this.chains) if (!c.kern) for (const n of c.nodes) if (n.kind !== 'hq') nodes.push(n);
-        const sources = [...[...this.clusters].sort((a, b) => dist(a) - dist(b)), ...nodes.sort((a, b) => dist(a) - dist(b)).slice(0, 4)];
+        // Druckgebäude sind Endpunkte und geben nichts weiter: Barren nur direkt von einer Schmelze
+        void nodes;
+        const sources = [...this.clusters].sort((a, b) => dist(a) - dist(b));
         for (const c of sources) {
           const src = this.bAt(c);
           if (!src) continue;
@@ -273,7 +284,9 @@ export class AI {
         this.place(cmds, 'furnace', fu[0], fu[1]);
         this.addMiners(cmds, ck[0], ck[1], 'coker', ITEM.coal, 2);
         this.emitRoute(cmds, route, fur);
-        this.chains.push({ src: fur, nodes: [], purpose: 'front', kern: true });
+        // erster Hochofen liefert Stahl ins Haupthaus (Druckforschung), weitere an die Front
+        const toHq = !this.chains.some((c) => c.kern && c.purpose === 'hq') && this.kernBuilt === 0;
+        this.chains.push({ src: fur, nodes: [], purpose: toHq ? 'hq' : 'front', kern: true });
         this.kernBuilt++;
         return true;
       }
@@ -283,7 +296,20 @@ export class AI {
   // ---------- Kette um ein Druckgebaeude verlaengern ----------
   extend(c: Chain, cmds: Cmd[]): boolean {
     const s = this.sim;
-    const tailPos = c.nodes.length ? c.nodes[c.nodes.length - 1] : c.src;
+    // Neue Druckgebäude wachsen vom frontnächsten Knoten der Kette aus, nicht vom zuletzt gebauten (der kann nach einem Abbau im Kernland liegen)
+    let tailPos: Pos = c.nodes.length ? c.nodes[c.nodes.length - 1] : c.src;
+    const foe = this.hq(1 - this.p);
+    if (foe && c.purpose === 'front') {
+      let best = Infinity;
+      for (const n of c.nodes) {
+        if (n.kind === 'hq' || !this.bAt(n)) continue;
+        const d = Math.abs(n.x - foe.x) + Math.abs(n.y - foe.y);
+        if (d < best) {
+          best = d;
+          tailPos = n;
+        }
+      }
+    }
     const tail = tailPos.kind === 'hq' ? this.hq(this.p) : this.bAt(tailPos);
     // Druckgebäude sind Endpunkte: jedes bekommt eine eigene Zuleitung vom Produzenten der Kette
     const feed = this.bAt(c.src);

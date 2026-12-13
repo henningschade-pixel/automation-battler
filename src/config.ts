@@ -70,6 +70,7 @@ export const CONFIG = {
     cell: 3, // Gebiet wird in Zonen von cell x cell Kacheln verrechnet (1 = jede Kachel einzeln)
     startRadius: 11, // Startgebiet um das Haupthaus (Kacheln)
     updateEvery: 5, // Druck wird alle N Ticks verrechnet
+    defense: 75, // % des eigenen Drucks, der in eigenem Gebiet zählt (unter 100: Angriff im Vorteil, kein Dauer-Patt)
     gain: 1, // Besitzanteil pro Druckpunkt und Verrechnung (kleiner = träger)
   },
 
@@ -89,12 +90,12 @@ export const CONFIG = {
     tier3: { name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
     belt: { name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
     miner: { name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
-    pressure: { name: 'Druckstärke', costs: [{ [ITEM.barren]: 10, [ITEM.steel]: 5 }, { [ITEM.steel]: 45, [ITEM.lens]: 12 }, { [ITEM.steel]: 60, [ITEM.focus]: 8 }] },
+    pressure: { name: 'Druckstärke', costs: [{ [ITEM.steel]: 15 }, { [ITEM.steel]: 50 }, { [ITEM.steel]: 60, [ITEM.lens]: 15 }, { [ITEM.steel]: 60, [ITEM.focus]: 8 }] },
   } as Record<string, { name: string; costs: Record<number, number>[]; needs?: string }>,
 
   // Verpuffender Druck: Ein Druckgebäude, dessen Wirkung (Anteil des Drucks, der Gebiet bewegt oder Gegnerdruck aufhebt)
   // unter below % liegt, wirkt nur noch im eigenen Kernland. Es wird markiert; die KI baut es nach ticks ab und versorgt neue Front.
-  waste: { below: 5, ticks: s(60) },
+  waste: { below: 8, ticks: s(45) },
 
   statWindow: 600, // Messfenster für Verbrauch und Auslastung in Ticks (30 s)
 

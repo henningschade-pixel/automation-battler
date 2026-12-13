@@ -1,7 +1,7 @@
 import { Sim } from '../src/sim/sim';
 const [a, b] = [process.argv[2] || 'normal', process.argv[3] || 'normal'];
 const s = new Sim(Number(process.argv[4] || 1234567), [a, b]);
-for (let i = 0; i < 36000 && s.winner < 0; i++) {
+for (let i = 0; i < Number(process.env.T || 36000) && s.winner < 0; i++) {
   s.step();
   if (i % 6000 === 0) {
     const [ta, tb] = s.territoryCount();
