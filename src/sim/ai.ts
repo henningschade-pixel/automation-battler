@@ -1,4 +1,4 @@
-import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, size } from '../config';
+import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, PRESSURE, size } from '../config';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
 
@@ -71,6 +71,9 @@ export class AI {
         return cmds;
       }
 
+    // Druckgebäude im Kernland verpuffen: abbauen, damit die Zuleitung frei wird und die Kette an der Front neu verlängert
+    if (this.dropWaste(cmds)) return cmds;
+
     const want = this.cfg.clusterMinutes.filter((m) => minutes >= m).length;
     if (this.clusters.length < want && this.buildCluster(cmds)) return cmds;
     if (minutes >= this.cfg.steelMinute && ps.tech.tier2 && this.kernBuilt < 2 && this.buildSteel(cmds)) return cmds;
@@ -84,6 +87,36 @@ export class AI {
     for (const c of this.chains)
       if (c.purpose === 'front' && c.nodes.length < this.cfg.maxChainNodes * 2 && this.extend(c, cmds)) return cmds;
     return cmds;
+  }
+
+  wasteSince = new Map<number, number>();
+  dropWaste(cmds: Cmd[]): boolean {
+    const s = this.sim;
+    const W = CONFIG.waste;
+    for (const c of this.chains) {
+      if (c.purpose !== 'front') continue;
+      for (let i = 0; i < c.nodes.length; i++) {
+        const n = c.nodes[i];
+        const b = this.bAt(n);
+        if (!b || !PRESSURE[b.kind]) continue;
+        if (b.eff < 0 || b.eff >= W.below || b.build < PRESSURE[b.kind].buildTicks) {
+          this.wasteSince.delete(b.id);
+          continue;
+        }
+        const since = this.wasteSince.get(b.id);
+        if (since === undefined) {
+          this.wasteSince.set(b.id, s.tick);
+          continue;
+        }
+        if (s.tick - since < W.ticks) continue;
+        this.wasteSince.delete(b.id);
+        cmds.push({ t: 'remove', p: this.p, x: b.x, y: b.y });
+        for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % s.w, y: Math.floor(t / s.w) });
+        c.nodes.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
   }
 
   // ---------- Hilfen ----------

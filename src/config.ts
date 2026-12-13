@@ -36,13 +36,14 @@ export const RECIPES = {
 } as Record<string, { name: string; short: string; w: number; h: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
 
 // ---------- Druckgebäude ----------
-// strength = Druck in der Mitte (mal Druckfaktor des Brennstoffs), fällt linear bis radius+1 auf 0
+// strength = Druck in der Mitte (mal Druckfaktor des Brennstoffs). Er fällt mit der Entfernung d exponentiell ab: strength * exp(-d / reach).
+// reach = Kacheln, nach denen der Druck auf 37 % gesunken ist (nach 2*reach 14 %, nach 3*reach 5 %). Kein harter Rand mehr.
 // burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange Brennstoff brennt)
 export const PRESSURE = {
-  outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, radius: 11, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
-  tower: { name: 'Turm', w: 1, h: 1, strength: 30, radius: 5, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
-  beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, radius: 13, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
-} as Record<string, { name: string; w: number; h: number; strength: number; radius: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string }>;
+  outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
+  tower: { name: 'Turm', w: 1, h: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
+  beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, reach: 9, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
+} as Record<string, { name: string; w: number; h: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string }>;
 
 // Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
 export const MINING: Record<number, { time: number; tech: string }> = {
@@ -72,7 +73,7 @@ export const CONFIG = {
     gain: 1, // Besitzanteil pro Druckpunkt und Verrechnung (kleiner = träger)
   },
 
-  hq: { w: 3, h: 3, strength: 10, radius: 10 },
+  hq: { w: 3, h: 3, strength: 10, reach: 6 },
 
   belt: {
     speed: 60, // Fortschritt pro Tick, 1000 = eine Kachel
@@ -85,11 +86,15 @@ export const CONFIG = {
   // Tech-Pfade am Haupthaus: Kosten je Stufe als { Stoff: Menge }
   tech: {
     tier2: { name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
-    tier3: { name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 30, [ITEM.steel]: 20 }], needs: 'tier2' },
-    belt: { name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 20, [ITEM.steel]: 10 }, { [ITEM.steel]: 20, [ITEM.lens]: 8 }] },
-    miner: { name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 25, [ITEM.steel]: 10 }, { [ITEM.steel]: 25, [ITEM.lens]: 8 }] },
-    pressure: { name: 'Druckstärke', costs: [{ [ITEM.barren]: 10, [ITEM.steel]: 5 }, { [ITEM.steel]: 20, [ITEM.lens]: 5 }, { [ITEM.steel]: 20, [ITEM.focus]: 3 }] },
+    tier3: { name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
+    belt: { name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
+    miner: { name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
+    pressure: { name: 'Druckstärke', costs: [{ [ITEM.barren]: 10, [ITEM.steel]: 5 }, { [ITEM.steel]: 45, [ITEM.lens]: 12 }, { [ITEM.steel]: 60, [ITEM.focus]: 8 }] },
   } as Record<string, { name: string; costs: Record<number, number>[]; needs?: string }>,
+
+  // Verpuffender Druck: Ein Druckgebäude, dessen Wirkung (Anteil des Drucks, der Gebiet bewegt oder Gegnerdruck aufhebt)
+  // unter below % liegt, wirkt nur noch im eigenen Kernland. Es wird markiert; die KI baut es nach ticks ab und versorgt neue Front.
+  waste: { below: 5, ticks: s(60) },
 
   statWindow: 600, // Messfenster für Verbrauch und Auslastung in Ticks (30 s)
 

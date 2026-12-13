@@ -27,6 +27,7 @@ export interface B {
   fuel: number;
   mult: number;
   build: number; // Aufbau-Fortschritt in Ticks (Druckgebäude)
+  eff: number; // Wirkung in % (Druckgebäude): Anteil des Drucks, der nicht im eigenen Kernland verpufft; -1 = brennt nicht
   rr: number;
   dep: number;
   perim: number[] | null;
@@ -42,6 +43,27 @@ export interface B {
 export interface PlayerState {
   tech: Record<string, number>;
   store: number[];
+}
+
+/** Abfalltabelle exp(-d/reach) in Q16 je Zehntelkachel. Nur IEEE-Multiplikation (deterministisch auf allen Rechnern):
+ *  der Faktor je Zehntelkachel wird einmal auf 24 Bit gerundet, danach nur noch potenziert. */
+const FALLOFF = new Map<number, Int32Array>();
+export function falloff(reach: number): Int32Array {
+  let t = FALLOFF.get(reach);
+  if (t) return t;
+  const q = Math.round(Math.exp(-1 / (10 * reach)) * 16777216) / 16777216;
+  const vals: number[] = [];
+  let f = 1;
+  // bis der Wert unter 1/65536 faellt; mehr als die Kartendiagonale wird nie gebraucht
+  while (vals.length < 4000) {
+    const v = Math.round(f * 65536);
+    if (v <= 0) break;
+    vals.push(v);
+    f *= q;
+  }
+  t = Int32Array.from(vals);
+  FALLOFF.set(reach, t);
+  return t;
 }
 
 function isqrt(n: number) {
@@ -192,6 +214,7 @@ export class Sim {
       fuel: 0,
       mult: 0,
       build: 0,
+      eff: -1,
       rr: 0,
       dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
       perim: null,
@@ -264,6 +287,16 @@ export class Sim {
         this.version++;
         return;
       }
+      // Verteiler direkt auf ein eigenes Band setzen: das Band wird an dieser Stelle ersetzt, die Ware darauf bleibt erhalten.
+      // Zu- und Ablauf bleiben, weil Bänder, die hineinzeigen, liefern und wegführende Bänder beliefert werden.
+      if (ex && c.kind === 'splitter' && ex.kind === 'belt' && ex.p === c.p && ex.x === c.x && ex.y === c.y) {
+        if (this.owner[this.idx(c.x, c.y)] !== c.p + 1) return;
+        const item = ex.item;
+        this.removeBuilding(ex);
+        const sp = this.addBuilding('splitter', c.p, c.x, c.y, c.dir & 3);
+        if (item) sp.outq.push(item);
+        return;
+      }
       if (!this.canPlace(c.p, c.kind, c.x, c.y)) return;
       this.addBuilding(c.kind, c.p, c.x, c.y, c.dir & 3);
     } else if (c.t === 'remove') {
@@ -304,7 +337,7 @@ export class Sim {
       add(this.owner[i]);
     }
     for (const b of this.buildings.values()) {
-      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.build);
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.build); add(b.eff);
       for (const n of b.inv) add(n);
       add(b.outq.length);
     }
@@ -525,13 +558,13 @@ export class Sim {
   }
 
   pressureOf(b: B): [number, number] {
-    if (b.kind === 'hq') return [CONFIG.hq.strength * 10, CONFIG.hq.radius];
+    if (b.kind === 'hq') return [CONFIG.hq.strength * 10, CONFIG.hq.reach];
     const def = PRESSURE[b.kind];
     if (def && b.mult > 0) {
       const bonus = 100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure;
       const ramp = Math.min(b.build, def.buildTicks);
       const S = Math.trunc((def.strength * 10 * b.mult * bonus * ramp) / (100 * def.buildTicks));
-      return [S, def.radius];
+      return [S, def.reach];
     }
     return [0, 0];
   }
@@ -543,22 +576,55 @@ export class Sim {
       ch = Math.ceil(h / C);
     const zp = new Int32Array(cw * ch),
       za = new Int32Array(cw * ch);
-    for (const b of this.buildings.values()) {
-      const [S, R] = this.pressureOf(b);
-      if (!S) continue;
-      const arr = b.p === 0 ? zp : za;
+    // Druck eines Gebäudes auf alle Zonen verteilen: S * exp(-d / reach) (Tabelle in Q16)
+    const spread = (b: B, S: number, R: number, fn: (z: number, add: number) => void) => {
       const cx2 = 2 * b.x + b.w,
         cy2 = 2 * b.y + b.h;
-      const R10 = (R + 1) * 10;
+      const tab = falloff(R);
+      const n = tab.length;
       for (let zy = 0; zy < ch; zy++)
         for (let zx = 0; zx < cw; zx++) {
-          // Abstand zum Zonenmittelpunkt in halben Kacheln
+          // Abstand zum Zonenmittelpunkt in halben Kacheln, dann in Zehntelkacheln
           const ddx = zx * C * 2 + C - cx2,
             ddy = zy * C * 2 + C - cy2;
           const d10 = isqrt(25 * (ddx * ddx + ddy * ddy));
-          if (d10 >= R10) continue;
-          arr[zy * cw + zx] += Math.trunc((S * (R10 - d10)) / R10);
+          if (d10 >= n) continue;
+          const add = Math.trunc((S * tab[d10]) / 65536);
+          if (add) fn(zy * cw + zx, add);
         }
+    };
+    const act: [B, number, number][] = [];
+    for (const b of this.buildings.values()) {
+      const [S, R] = this.pressureOf(b);
+      if (!S) {
+        if (PRESSURE[b.kind]) b.eff = -1;
+        continue;
+      }
+      act.push([b, S, R]);
+      const arr = b.p === 0 ? zp : za;
+      spread(b, S, R, (z, add) => (arr[z] += add));
+    }
+    // Wirkung je Druckgebäude: Anteil seines Drucks, der etwas bewegt. Auf einer Zone, die schon voll eigen ist,
+    // zählt nur der Teil, der gegnerischen Druck aufhebt; der Rest verpufft (altes Gebäude im Kernland).
+    {
+      const max = CONFIG.territory.max;
+      for (const [b, S, R] of act) {
+        if (!PRESSURE[b.kind]) continue;
+        const own = b.p === 0 ? zp : za,
+          en = b.p === 0 ? za : zp;
+        const sg = b.p === 0 ? 1 : -1;
+        let tot = 0,
+          use = 0;
+        spread(b, S, R, (z, add) => {
+          tot += add;
+          const zx = z % cw,
+            zy = (z - zx) / cw;
+          const vv = sg * v[this.idx(zx * C, zy * C)];
+          const u = vv < max ? 1000 : Math.min(1000, Math.trunc((en[z] * 1000) / own[z]));
+          use += Math.trunc((add * u) / 1000);
+        });
+        b.eff = tot ? Math.trunc((use * 100) / tot) : 0;
+      }
     }
     const max = CONFIG.territory.max,
       crit = CONFIG.territory.critical,

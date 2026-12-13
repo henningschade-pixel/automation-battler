@@ -38,12 +38,12 @@ const recipeDesc = (k: string) => {
 };
 const pressDesc = (k: string) => {
   const p = PRESSURE[k];
-  return `${p.w}x${p.h}. Druck ${p.strength}, Radius ${p.radius}. Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
+  return `${p.w}x${p.h}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
 };
 const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
   { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
-  { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder.' },
+  { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.' },
   { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Vorkommen setzen (Erz, Kristall, Kohle, ab Stufe 3 Uranit). Gibt direkt an angrenzende Verarbeitung oder auf Bänder ab.' },
   { id: 'smelter', key: '5', group: 'Verarbeitung', desc: recipeDesc('smelter') },
   { id: 'coker', key: '6', group: 'Verarbeitung', desc: recipeDesc('coker') },
@@ -72,7 +72,7 @@ function rates(kind: string): string {
   }
   if (p) {
     const fuels = p.fuels.map((f) => `${ITEM_NAME[f]} ${Math.round(p.strength * ITEMS[f].fuel * pb)}`).join(', ');
-    return `verbraucht ${perMin(p.burnTicks)}/min · Druck je Brennstoff: ${fuels} · Radius ${p.radius} · Aufbau ${Math.round(p.buildTicks / CONFIG.ticksPerSecond)} s`;
+    return `verbraucht ${perMin(p.burnTicks)}/min · Druck je Brennstoff: ${fuels} · Reichweite ${p.reach} (exp. Abfall) · Aufbau ${Math.round(p.buildTicks / CONFIG.ticksPerSecond)} s`;
   }
   switch (kind) {
     case 'miner': {
@@ -89,7 +89,7 @@ function rates(kind: string): string {
     case 'splitter':
       return 'verteilt abwechselnd';
     case 'hq':
-      return `Druck ${CONFIG.hq.strength} · Radius ${CONFIG.hq.radius} · nimmt alle veredelten Stoffe für Forschung`;
+      return `Druck ${CONFIG.hq.strength} · Reichweite ${CONFIG.hq.reach} · nimmt alle veredelten Stoffe für Forschung`;
   }
   return '';
 }
@@ -370,6 +370,7 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       if (on && !ghost) g.circle(cx, cy, 13).fill({ color: c, alpha: b.mult > 1 ? 0.45 : 0.22 });
       g.circle(cx, cy, 9).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 3, alpha: al });
       g.circle(cx, cy, 3.5).fill({ color: on ? fc : 0x555c66, alpha: al });
+      if (!ghost) wasteMark(g, px, py, w, h, b);
       break;
     }
     case 'outpost':
@@ -390,6 +391,7 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
         g.moveTo(cx - 5, py + h - 9).lineTo(cx - 5, py + 9).stroke({ color: 0xd9dee5, width: 2, alpha: al });
         g.poly([cx - 5, py + 9, cx + 9, py + 13, cx - 5, py + 18]).fill({ color: on ? fc : 0x555c66, alpha: al });
       }
+      if (!ghost) wasteMark(g, px, py, w, h, b);
       break;
     }
     default: {
@@ -543,7 +545,7 @@ function canPlace(kind: Kind, x: number, y: number) {
     for (let xx = x; xx < x + w; xx++) {
       if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
       const ex = bAtTile(xx, yy);
-      if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && w === 1)) return false;
+      if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && w === 1) && !(kind === 'splitter' && ex.kind === 'belt' && ex.p === ME())) return false;
       if (S.owner[yy * W + xx] !== ME() + 1) return false;
     }
   if (kind === 'miner') {
@@ -592,9 +594,18 @@ function beltPath(wp: [number, number][]): [number, number, number][] {
 }
 const route = (): [number, number][] => [dragStart!, ...anchors, hover!];
 
+/** Druckgebäude, deren Druck im eigenen Kernland verpufft: gestrichelter Rahmen und durchgestrichenes Symbol */
+const isWaste = (b: any) => PRESSURE[b.kind] && b.eff !== undefined && b.eff >= 0 && b.eff < CONFIG.waste.below;
+function wasteMark(g: Graphics, px: number, py: number, w: number, h: number, b: any) {
+  if (!isWaste(b)) return;
+  g.rect(px + 1, py + 1, w - 2, h - 2).fill({ color: 0x000000, alpha: 0.35 });
+  g.moveTo(px + 3, py + h - 3).lineTo(px + w - 3, py + 3).stroke({ color: 0xffb020, width: 2.5, alpha: 0.95 });
+  g.circle(px + w - 5, py + 5, 4).fill(0xffb020);
+}
+
 function radiusOf(kind: Kind) {
-  if (PRESSURE[kind]) return PRESSURE[kind].radius;
-  if (kind === 'hq') return CONFIG.hq.radius;
+  if (PRESSURE[kind]) return PRESSURE[kind].reach;
+  if (kind === 'hq') return CONFIG.hq.reach;
   return 0;
 }
 
@@ -621,7 +632,9 @@ function drawOverlay() {
     const ok = canPlace(kind, ax, ay);
     const r = radiusOf(kind);
     if (r) {
-      overlay.circle((ax + w / 2) * T, (ay + h / 2) * T, (r + 0.5) * T).fill({ color: COL.p0, alpha: 0.08 }).stroke({ color: COL.p0, width: 1.5, alpha: 0.6 });
+      // Druck fällt exponentiell: Ringe bei 37 % (reach), 14 % (2x) und 5 % (3x)
+      for (let k = 3; k >= 1; k--)
+        overlay.circle((ax + w / 2) * T, (ay + h / 2) * T, k * r * T).fill({ color: COL.p0, alpha: 0.05 }).stroke({ color: COL.p0, width: 1.5, alpha: 0.7 / k });
     }
     drawBuilding(overlay, { kind, x: ax, y: ay, w, h, dir, p: ME(), mult: 0 }, true, ok);
   } else {
@@ -630,7 +643,7 @@ function drawOverlay() {
       const r = radiusOf(b.kind);
       drawChain(b);
       overlay.rect(b.x * T, b.y * T, b.w * T, b.h * T).stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
-      if (r) overlay.circle((b.x + b.w / 2) * T, (b.y + b.h / 2) * T, (r + 0.5) * T).stroke({ color: pc(b.p), width: 1.5, alpha: 0.7 });
+      if (r) for (let k = 1; k <= 3; k++) overlay.circle((b.x + b.w / 2) * T, (b.y + b.h / 2) * T, k * r * T).stroke({ color: pc(b.p), width: 1.5, alpha: 0.7 / k });
     } else overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xffffff, width: 1, alpha: 0.4 });
   }
 }
@@ -1081,6 +1094,8 @@ function updateHud() {
           : [u ? `− ${u}/min` : k === 'miner' ? '' : 'kein Verbrauch', m ? `+ ${m}/min` : '', `Ø ${Math.round(a.busy / a.n)}% ausgelastet`].filter(Boolean).join(' · ');
       lv += `<b>${a.n}× ${KIND_NAME[k as Kind]}</b><span>${txt}</span>`;
     }
+    const waste = S.blds.filter((b: any) => b.p === p && isWaste(b)).length;
+    if (waste) lv += `<b style="color:#ffb020">${waste}× verpufft</b><span>Druckgebäude im Kernland (Wirkung unter ${CONFIG.waste.below} %): abbauen, Zuleitung an die Front oder ins Haupthaus</span>`;
   }
   if (!lv) lv = '<span style="grid-column:1/-1">noch keine Gebäude</span>';
   if (lv !== lastLive) $('live').innerHTML = lastLive = lv;
@@ -1137,6 +1152,7 @@ function updateInfo() {
       const f = ITEMS.find((x) => x.fuel === b.mult && b.mult > 0);
       st = f ? ` · brennt ${f.name} (×${b.mult})` : ' · ohne Brennstoff';
       if (b.build < 1) st += ` · Aufbau ${Math.floor(b.build * 100)}%`;
+      if (b.eff >= 0) st += isWaste(b) ? ` · Wirkung ${b.eff}%: verpufft im eigenen Kernland. Abbauen und die Zuleitung an die Front oder ins Haupthaus legen` : ` · Wirkung ${b.eff}%`;
     }
     if (RECIPES[b.kind]) st = b.timer > 0 ? ' · arbeitet' : ' · wartet';
     const live = liveTxt(b);
@@ -1276,7 +1292,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.13';
+const VERSION = '0.14';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
