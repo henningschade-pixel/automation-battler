@@ -38,7 +38,7 @@ const recipeDesc = (k: string) => {
 };
 const pressDesc = (k: string) => {
   const p = PRESSURE[k];
-  return `${p.w}x${p.h}. Druck ${p.strength}, Radius ${p.radius}. Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Überschuss geht über den Ausgang (gelber Pfeil, R dreht).`;
+  return `${p.w}x${p.h}. Druck ${p.strength}, Radius ${p.radius}. Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
 };
 const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
@@ -281,8 +281,9 @@ function drawOwnership() {
 }
 
 function arrow(g: Graphics, cx: number, cy: number, d: number, size: number, color: number, alpha = 1) {
-  const fx = DX[d],
-    fy = DY[d];
+  arrowV(g, cx, cy, DX[d], DY[d], size, color, alpha);
+}
+function arrowV(g: Graphics, cx: number, cy: number, fx: number, fy: number, size: number, color: number, alpha = 1) {
   const sx = -fy,
     sy = fx;
   g.poly([
@@ -313,16 +314,37 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
     cy = py + h / 2;
   switch (b.kind as Kind) {
     case 'belt': {
-      // schmales Band in Laufrichtung, links und rechts bleibt Platz
+      // schmales Band in Laufrichtung, links und rechts bleibt Platz; an Ecken gebogen
       const bw = Math.round(T * BELT_W);
-      const horiz = b.dir === 0 || b.dir === 2;
-      const [rx, ry, rw, rh] = horiz ? [px, cy - bw / 2, T, bw] : [cx - bw / 2, py, bw, T];
-      g.rect(rx, ry, rw, rh).fill({ color: 0x2c333b, alpha: al });
       // Farbe der Ware, die zuletzt auf diesem Band lief: so sieht man, welche Leitung was führt
       const ware = ghost ? 0 : beltWare.get(b.id);
+      const cg = curveGeom(b);
+      if (cg) {
+        const { ox, oy, r, a1, da } = cg;
+        const arcAt = (rr: number) => g.moveTo(ox + rr * Math.cos(a1), oy + rr * Math.sin(a1)).arc(ox, oy, rr, a1, a1 + da, da < 0);
+        arcAt(r).stroke({ color: 0x2c333b, width: bw, alpha: al });
+        if (ware) arcAt(r).stroke({ color: COL.items[ware], width: bw, alpha: 0.3 });
+        arcAt(r - bw / 2);
+        arcAt(r + bw / 2).stroke({ color: c, width: 1, alpha: 0.6 * al });
+        const am = a1 + da / 2,
+          sg = da > 0 ? 1 : -1;
+        arrowV(g, ox + r * Math.cos(am), oy + r * Math.sin(am), -Math.sin(am) * sg, Math.cos(am) * sg, 4.5, c, 0.85 * al);
+        break;
+      }
+      // Einmündung: das Band reicht bis an das Band, auf das es seine Waren legt
+      const ext = b.join ? (T - bw) / 2 : 0;
+      const horiz = b.dir === 0 || b.dir === 2;
+      let [rx, ry, rw, rh] = horiz ? [px, cy - bw / 2, T, bw] : [cx - bw / 2, py, bw, T];
+      if (ext) {
+        if (b.dir === 0) rw += ext;
+        else if (b.dir === 2) (rx -= ext), (rw += ext);
+        else if (b.dir === 1) rh += ext;
+        else (ry -= ext), (rh += ext);
+      }
+      g.rect(rx, ry, rw, rh).fill({ color: 0x2c333b, alpha: al });
       if (ware) g.rect(rx, ry, rw, rh).fill({ color: COL.items[ware], alpha: 0.3 });
-      if (horiz) g.moveTo(px, ry).lineTo(px + T, ry).moveTo(px, ry + bw).lineTo(px + T, ry + bw);
-      else g.moveTo(rx, py).lineTo(rx, py + T).moveTo(rx + bw, py).lineTo(rx + bw, py + T);
+      if (horiz) g.moveTo(rx, ry).lineTo(rx + rw, ry).moveTo(rx, ry + bw).lineTo(rx + rw, ry + bw);
+      else g.moveTo(rx, ry).lineTo(rx, ry + rh).moveTo(rx + bw, ry).lineTo(rx + bw, ry + rh);
       g.stroke({ color: c, width: 1, alpha: 0.6 * al });
       arrow(g, cx, cy, b.dir, 4.5, c, 0.85 * al);
       break;
@@ -384,15 +406,6 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       g.star(cx, cy, 5, 18, 8).fill(c);
       break;
   }
-  // Warenausgang der Druckgebäude: Überschuss geht nur über diese Seite weiter (R dreht ihn)
-  if (PRESSURE[b.kind]) {
-    const ox = cx + (DX[b.dir] * w) / 2,
-      oy = cy + (DY[b.dir] * h) / 2;
-    const pw = 12;
-    const horiz = b.dir === 0 || b.dir === 2;
-    g.rect(horiz ? ox - 3 : ox - pw / 2, horiz ? oy - pw / 2 : oy - 3, horiz ? 6 : pw, horiz ? pw : 6).fill({ color: 0x14181c, alpha: al });
-    arrow(g, ox, oy, b.dir, 5.5, ghost ? c : 0xffd34d, al);
-  }
   // Auslastungsbalken an der Oberkante: grün = ausgelastet, gelb = teilweise, rot = steht
   if (!ghost && b.busy !== undefined && b.kind !== 'hq') {
     const bw = w - 6;
@@ -401,6 +414,47 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
   }
 }
 const BELT_W = 0.55; // Bandbreite relativ zur Kachel
+// Kurvenstück: Ware kommt über die Seite inSide herein und verlässt das Band in Richtung dir
+function curveGeom(b: any) {
+  const d = b.dir,
+    s = b.inSide;
+  if (s === undefined || s === (d + 2) % 4 || s === d) return null;
+  const px = b.x * T,
+    py = b.y * T;
+  const ox = px + T / 2 + ((DX[d] + DX[s]) * T) / 2,
+    oy = py + T / 2 + ((DY[d] + DY[s]) * T) / 2;
+  const a1 = Math.atan2(-DY[d], -DX[d]),
+    a2 = Math.atan2(-DY[s], -DX[s]);
+  let da = a2 - a1;
+  while (da > Math.PI) da -= 2 * Math.PI;
+  while (da <= -Math.PI) da += 2 * Math.PI;
+  return { ox, oy, r: T / 2, a1, da };
+}
+// Woher bekommt jedes Band seine Ware? Daraus folgen Kurven und Einmündungen.
+function linkBelts() {
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? null : occ[y * W + x] ? S.blds[occ[y * W + x] - 1] : null);
+  const feeds = (n: any, b: any) => {
+    if (!n || n.p !== b.p) return false;
+    if (n.kind === 'belt' || n.kind === 'tunnel') return n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
+    return n.kind === 'miner' || n.kind === 'splitter' || !!RECIPES[n.kind];
+  };
+  for (const b of S.blds) {
+    if (b.kind !== 'belt') continue;
+    const back = (b.dir + 2) % 4;
+    if (feeds(at(b.x + DX[back], b.y + DY[back]), b)) {
+      b.inSide = back;
+      continue;
+    }
+    const sides = [(b.dir + 1) % 4, (b.dir + 3) % 4].filter((sd) => feeds(at(b.x + DX[sd], b.y + DY[sd]), b));
+    b.inSide = sides.length === 1 ? sides[0] : back;
+  }
+  for (const b of S.blds) {
+    if (b.kind !== 'belt') continue;
+    const t = at(b.x + DX[b.dir], b.y + DY[b.dir]);
+    // Einmündung: Ziel ist ein Band, das nicht von hier aus gerade oder als Kurve weiterläuft
+    b.join = !!t && t.kind === 'belt' && t.p === b.p && t.inSide !== (b.dir + 2) % 4;
+  }
+}
 const busyColor = (v: number) => (v >= 80 ? 0x5fd36a : v >= 30 ? 0xffc94d : 0xff6b6b);
 
 // Ist-Werte eines Gebäudes aus der Messung der Simulation
@@ -460,8 +514,14 @@ function drawItems() {
   for (const b of S.blds) {
     if (!b.item || (b.kind !== 'belt' && b.kind !== 'tunnel')) continue;
     const t = b.prog / 1000 - 0.5;
-    const x = (b.x + 0.5 + DX[b.dir] * t) * T,
+    let x = (b.x + 0.5 + DX[b.dir] * t) * T,
       y = (b.y + 0.5 + DY[b.dir] * t) * T;
+    const cg = b.kind === 'belt' ? curveGeom(b) : null;
+    if (cg) {
+      const a = cg.a1 + cg.da * (t + 0.5);
+      x = cg.ox + cg.r * Math.cos(a);
+      y = cg.oy + cg.r * Math.sin(a);
+    }
     itemG.circle(x, y, b.item === 4 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
   }
 }
@@ -550,7 +610,7 @@ function drawOverlay() {
       const [x, y, d] = path[k];
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: ME() }, true, canPlace('belt', x, y));
+      drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: ME(), inSide: k ? (path[k - 1][2] + 2) % 4 : undefined }, true, canPlace('belt', x, y));
     }
     for (const [ax, ay] of anchors)
       overlay.circle((ax + 0.5) * T, (ay + 0.5) * T, T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
@@ -1118,6 +1178,7 @@ worker.onmessage = (e: MessageEvent) => {
         if (b.item) beltWare.set(b.id, b.item);
       }
     if (beltWare.size > alive.size) for (const id of beltWare.keys()) if (!alive.has(id)) beltWare.delete(id);
+    linkBelts();
     drawBuildings();
     drawItems();
     drawOverlay();

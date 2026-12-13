@@ -8,11 +8,6 @@ export type Cmd =
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; tech: string };
 
-// Ausgangsseite eines Druckgebäudes: die Seite in Richtung dir (0 rechts, 1 unten, 2 links, 3 oben)
-export function outSide(b: { x: number; y: number; w: number; h: number; dir: number }, x: number, y: number) {
-  return b.dir === 0 ? x === b.x + b.w : b.dir === 1 ? y === b.y + b.h : b.dir === 2 ? x === b.x - 1 : y === b.y - 1;
-}
-
 export interface B {
   id: number;
   kind: Kind;
@@ -366,11 +361,7 @@ export class Sim {
         b.inv[item]++;
         return true;
       }
-      if (b.outq.length < 2) {
-        b.outq.push(item); // Überschuss wird weitergereicht
-        return true;
-      }
-      return false;
+      return false; // Druckgebäude sind Endpunkte: voll heißt, das Band staut sich
     }
     if (b.kind === 'hq') {
       // Haupthaus nimmt alle veredelten Stoffe für die Forschung an
@@ -482,7 +473,6 @@ export class Sim {
       const ti = per[(b.rr + k) % n];
       const t = this.buildings.get(this.bAt[ti]);
       if (!t || t.p !== b.p || !BELTLIKE(t.kind) || t.item) continue;
-      if (PRESSURE[b.kind] && !outSide(b, ti % this.w, Math.floor(ti / this.w))) continue; // Druckgebäude: nur über die Ausgangsseite
       const nx = t.x + DX[t.dir],
         ny = t.y + DY[t.dir];
       if (nx >= b.x && nx < b.x + b.w && ny >= b.y && ny < b.y + b.h) continue; // zeigt hinein
