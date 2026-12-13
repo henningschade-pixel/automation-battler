@@ -336,7 +336,7 @@ export class AI {
         const path: number[] = [];
         for (let c = i; c !== -1; c = prev[c]) path.push(c);
         path.reverse();
-        return path.length <= 45 ? path : null;
+        return path.length <= this.cfg.maxRoute ? path : null;
       }
       for (let d = 0; d < 4; d++) {
         const nx = x + DX[d],

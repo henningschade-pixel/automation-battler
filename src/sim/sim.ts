@@ -118,22 +118,25 @@ export class Sim {
     const C = CONFIG.territory.cell;
     const hqY = Math.floor(h / 2 / C) * C; // Haupthaus liegt genau in einer Zone
     const midY = hqY + 1;
-    // eigene Basis: Erz
-    blob(10, midY - 4, 1.8, ITEM.ore);
-    blob(10, midY + 4, 1.8, ITEM.ore);
-    blob(19, midY - 12, 2.3, ITEM.ore);
-    blob(19, midY + 12, 2.3, ITEM.ore);
-    blob(28, midY, 2.7, ITEM.ore);
-    // umkämpft: Kohle auf halbem Weg und in der Mitte, Kristall oben/unten, Uranit im Zentrum
-    blob(30, midY - 9, 2.0, ITEM.coal);
-    blob(30, midY + 9, 2.0, ITEM.coal);
-    blob(w / 2 - 0.5, midY - 9, 2.4, ITEM.coal);
-    blob(w / 2 - 0.5, midY + 9, 2.4, ITEM.coal);
-    blob(w / 2 - 0.5, 6, 3.4, ITEM.crystal);
-    blob(w / 2 - 0.5, h - 7, 3.4, ITEM.crystal);
-    blob(w / 2 - 0.5, midY, 2.6, ITEM.uranite);
-    blob(34, midY - 17, 1.9, ITEM.ore);
-    blob(34, midY + 17, 1.9, ITEM.ore);
+    // Lage der Vorkommen (linke Hälfte, wird gespiegelt). Zwischen Basis, Mitte und Front liegt viel Platz,
+    // damit Ketten und ihre Bänder als eigene Systeme erkennbar bleiben.
+    const cx = w / 2 - 0.5;
+    // eigene Basis: Erz nah am Haupthaus, weitere Erzfelder auf dem Weg nach vorn
+    blob(12, midY - 6, 2.0, ITEM.ore);
+    blob(12, midY + 6, 2.0, ITEM.ore);
+    blob(28, midY - 19, 2.6, ITEM.ore);
+    blob(28, midY + 19, 2.6, ITEM.ore);
+    blob(42, midY, 3.0, ITEM.ore);
+    blob(52, midY - 28, 2.2, ITEM.ore);
+    blob(52, midY + 28, 2.2, ITEM.ore);
+    // umkämpft: Kohle auf halbem Weg und nahe der Mitte, Kristall oben/unten, Uranit im Zentrum
+    blob(46, midY - 13, 2.3, ITEM.coal);
+    blob(46, midY + 13, 2.3, ITEM.coal);
+    blob(cx, midY - 15, 2.7, ITEM.coal);
+    blob(cx, midY + 15, 2.7, ITEM.coal);
+    blob(cx, 9, 3.8, ITEM.crystal);
+    blob(cx, h - 10, 3.8, ITEM.crystal);
+    blob(cx, midY, 3.0, ITEM.uranite);
     // spiegeln
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w / 2; x++) this.deposit[this.idx(w - 1 - x, y)] = this.deposit[this.idx(x, y)];

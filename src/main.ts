@@ -119,6 +119,7 @@ let removing = false;
 let lastOwnerKey = '';
 let lastRates = '';
 let lastLive = '';
+const beltWare = new Map<number, number>(); // Band-ID -> zuletzt transportierte Ware
 let lastTech = '';
 
 let worker: Worker;
@@ -311,11 +312,15 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
   const cx = px + w / 2,
     cy = py + h / 2;
   switch (b.kind as Kind) {
-    case 'belt':
+    case 'belt': {
       g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: 0x2c333b, alpha: al });
+      // Farbe der Ware, die zuletzt auf diesem Band lief: so sieht man, welche Leitung was führt
+      const ware = ghost ? 0 : beltWare.get(b.id);
+      if (ware) g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: COL.items[ware], alpha: 0.3 });
       g.rect(px + 2, py + 2, T - 4, T - 4).stroke({ color: c, width: 1, alpha: 0.5 * al });
       arrow(g, cx, cy, b.dir, 6, c, 0.85 * al);
       break;
+    }
     case 'tunnel':
       g.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x0d1013, alpha: al });
       g.arc(cx, cy + 4, 8, Math.PI, 0).stroke({ color: c, width: 3, alpha: al });
@@ -547,10 +552,90 @@ function drawOverlay() {
     const b = bAtTile(tx, ty);
     if (b) {
       const r = radiusOf(b.kind);
+      drawChain(b);
       overlay.rect(b.x * T, b.y * T, b.w * T, b.h * T).stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
       if (r) overlay.circle((b.x + b.w / 2) * T, (b.y + b.h / 2) * T, (r + 0.5) * T).stroke({ color: pc(b.p), width: 1.5, alpha: 0.7 });
     } else overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xffffff, width: 1, alpha: 0.4 });
   }
+}
+
+// ---------- Zusammenhang einer Kette ----------
+// Flussgraph aus dem Snapshot: Band -> Kachel davor; Gebäude -> angrenzende Bänder, die nicht hineinzeigen;
+// Bohrer und Verarbeitung -> angrenzende Verarbeitung, die ihre Ware braucht. Tunnel -> nächster Tunnel in Richtung.
+let flowTick = -1;
+let flowOut: number[][] = [],
+  flowIn: number[][] = [];
+function buildFlow() {
+  if (flowTick === S.tick) return;
+  flowTick = S.tick;
+  const n = S.blds.length;
+  flowOut = Array.from({ length: n }, () => []);
+  flowIn = Array.from({ length: n }, () => []);
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : occ[y * W + x] - 1);
+  const add = (a: number, b: number) => {
+    if (a < 0 || b < 0 || a === b || flowOut[a].includes(b)) return;
+    flowOut[a].push(b);
+    flowIn[b].push(a);
+  };
+  const outItem = (b: any) => (b.kind === 'miner' ? deposit[b.y * W + b.x] : RECIPES[b.kind]?.output[0] ?? 0);
+  S.blds.forEach((b: any, i: number) => {
+    if (b.kind === 'belt' || b.kind === 'tunnel') {
+      const j = at(b.x + DX[b.dir], b.y + DY[b.dir]);
+      if (j >= 0 && S.blds[j].p === b.p) add(i, j);
+      if (b.kind === 'tunnel')
+        for (let k = 1; k <= CONFIG.tunnel.range + 1; k++) {
+          const t = at(b.x + DX[b.dir] * k, b.y + DY[b.dir] * k);
+          if (t >= 0 && S.blds[t].kind === 'tunnel' && S.blds[t].dir === b.dir && S.blds[t].p === b.p) {
+            add(i, t);
+            break;
+          }
+        }
+      return;
+    }
+    if (b.kind === 'hq') return; // das Haupthaus gibt nichts ab
+    const item = outItem(b);
+    for (let x = b.x - 1; x <= b.x + b.w; x++)
+      for (let y = b.y - 1; y <= b.y + b.h; y++) {
+        if ((x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || ((x < b.x || x >= b.x + b.w) && (y < b.y || y >= b.y + b.h))) continue;
+        const j = at(x, y);
+        if (j < 0) continue;
+        const t = S.blds[j];
+        if (t.p !== b.p) continue;
+        if (t.kind === 'belt' || t.kind === 'tunnel') {
+          const nx = t.x + DX[t.dir],
+            ny = t.y + DY[t.dir];
+          if (!(nx >= b.x && nx < b.x + b.w && ny >= b.y && ny < b.y + b.h)) add(i, j);
+        } else if (item && RECIPES[t.kind] && RECIPES[t.kind].input[item]) add(i, j);
+      }
+  });
+}
+function reach(start: number, edges: number[][]) {
+  const seen = new Set<number>([start]);
+  const q = [start];
+  while (q.length) for (const j of edges[q.pop()!]) if (!seen.has(j)) (seen.add(j), q.push(j));
+  return seen;
+}
+function drawChain(b: any) {
+  if (tool) return;
+  buildFlow();
+  const i = S.blds.indexOf(b);
+  if (i < 0) return;
+  const down = reach(i, flowOut),
+    up = reach(i, flowIn);
+  if (down.size + up.size <= 2) return;
+  // alles andere abdunkeln, Zulieferer cyan, Abnehmer gelb
+  S.blds.forEach((o: any, k: number) => {
+    if (!down.has(k) && !up.has(k)) overlay.rect(o.x * T, o.y * T, o.w * T, o.h * T).fill({ color: 0x0b0e11, alpha: 0.6 });
+  });
+  for (const [set, col] of [
+    [up, 0x5fe1ff],
+    [down, 0xffd34d],
+  ] as const)
+    for (const k of set) {
+      if (k === i) continue;
+      const o = S.blds[k];
+      overlay.rect(o.x * T + 1, o.y * T + 1, o.w * T - 2, o.h * T - 2).stroke({ color: col, width: o.kind === 'belt' ? 1.5 : 2.5, alpha: 0.9 });
+    }
 }
 
 // ---------- Eingabe ----------
@@ -993,6 +1078,13 @@ worker.onmessage = (e: MessageEvent) => {
       for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) occ[yy * W + xx] = k + 1;
     });
     drawOwnership();
+    const alive = new Set<number>();
+    for (const b of S.blds)
+      if (b.kind === 'belt' || b.kind === 'tunnel') {
+        alive.add(b.id);
+        if (b.item) beltWare.set(b.id, b.item);
+      }
+    if (beltWare.size > alive.size) for (const id of beltWare.keys()) if (!alive.has(id)) beltWare.delete(id);
     drawBuildings();
     drawItems();
     drawOverlay();

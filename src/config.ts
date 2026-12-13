@@ -39,9 +39,9 @@ export const RECIPES = {
 // strength = Druck in der Mitte (mal Druckfaktor des Brennstoffs), fällt linear bis radius+1 auf 0
 // burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange Brennstoff brennt)
 export const PRESSURE = {
-  outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, radius: 9, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
-  tower: { name: 'Turm', w: 1, h: 1, strength: 30, radius: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
-  beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, radius: 10, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
+  outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, radius: 11, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
+  tower: { name: 'Turm', w: 1, h: 1, strength: 30, radius: 5, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
+  beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, radius: 13, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
 } as Record<string, { name: string; w: number; h: number; strength: number; radius: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string }>;
 
 // Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
@@ -58,20 +58,20 @@ export const CONFIG = {
   matchMinutes: 30, // danach entscheidet der Gebietsanteil (Fallback)
 
   map: {
-    w: 84, // Vielfaches von territory.cell
-    h: 48,
+    w: 132, // Vielfaches von territory.cell
+    h: 78,
   },
 
   territory: {
     max: 1000, // Besitzanteil einer Kachel läuft von -max (KI) bis +max (Spieler)
     critical: 600, // ab diesem Wert wechselt eine Zone den Besitzer
     cell: 3, // Gebiet wird in Zonen von cell x cell Kacheln verrechnet (1 = jede Kachel einzeln)
-    startRadius: 7, // Startgebiet um das Haupthaus (Kacheln)
+    startRadius: 11, // Startgebiet um das Haupthaus (Kacheln)
     updateEvery: 5, // Druck wird alle N Ticks verrechnet
     gain: 1, // Besitzanteil pro Druckpunkt und Verrechnung (kleiner = träger)
   },
 
-  hq: { w: 3, h: 3, strength: 10, radius: 8 },
+  hq: { w: 3, h: 3, strength: 10, radius: 10 },
 
   belt: {
     speed: 60, // Fortschritt pro Tick, 1000 = eine Kachel
@@ -96,7 +96,8 @@ export const CONFIG = {
     thinkInterval: 40, // KI entscheidet alle N Ticks
     clusterMinutes: [0, 1, 3, 5, 7, 9, 12, 15, 18, 22], // ab wann die KI ein weiteres Produktionsnest baut
     steelMinute: 5, // ab wann die KI Kohle und Stahl nutzt
-    maxChainNodes: 3,
+    maxChainNodes: 4,
+    maxRoute: 70, // längste Bandstrecke, die die KI plant
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
   },
 
@@ -109,7 +110,7 @@ export const CONFIG = {
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };
