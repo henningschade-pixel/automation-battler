@@ -352,7 +352,8 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
     }
     case 'tunnel':
       g.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x0d1013, alpha: al });
-      g.arc(cx, cy + 4, 8, Math.PI, 0).stroke({ color: c, width: 3, alpha: al });
+      // moveTo ist Pflicht: ohne Startpunkt beginnt Pixi den Bogen bei (0,0) und zieht eine Linie zur Kartenecke
+      g.moveTo(cx - 8, cy + 4).arc(cx, cy + 4, 8, Math.PI, 0).stroke({ color: c, width: 3, alpha: al });
       arrow(g, cx, cy + 2, b.dir, 4, 0xffffff, 0.8 * al);
       break;
     case 'miner':
@@ -1312,7 +1313,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.17';
+const VERSION = '0.17.1';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
