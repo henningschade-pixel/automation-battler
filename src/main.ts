@@ -55,6 +55,7 @@ const TOOLS: Tool[] = [
   { id: 'outpost', key: 'Z', group: 'Druck', desc: 'Wenig Druck auf großer Fläche. ' + pressDesc('outpost') },
   { id: 'tower', key: 'T', group: 'Druck', desc: 'Hoher Druck auf kleiner Fläche. ' + pressDesc('tower') },
   { id: 'beacon', key: 'L', group: 'Druck', desc: 'Sehr hoher Druck mit Fokuskern. ' + pressDesc('beacon') },
+  { id: 'siege', key: 'B', group: 'Druck', desc: 'Belagerer: zersetzt gegnerisches Gebiet bis auf 0 % Besitz und hebt dort den gegnerischen Verteidigungsdruck auf. Nimmt nichts ein und schützt nichts: einnehmen müssen Ausleger und Türme. Sparsam: 1 Stahl je 15 s. ' + pressDesc('siege') },
   { id: 'remove', key: 'X', group: '', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
 ];
 
@@ -370,6 +371,25 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       if (on && !ghost) g.circle(cx, cy, 13).fill({ color: c, alpha: b.mult > 1 ? 0.45 : 0.22 });
       g.circle(cx, cy, 9).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 3, alpha: al });
       g.circle(cx, cy, 3.5).fill({ color: on ? fc : 0x555c66, alpha: al });
+      if (!ghost) wasteMark(g, px, py, w, h, b);
+      break;
+    }
+    case 'siege': {
+      // Belagerer: dunkles Gehäuse mit nach außen gerichteten Zacken
+      const on = b.mult > 0;
+      const fc = fuelColor(b.mult);
+      if (!ghost && b.build < 1) {
+        g.rect(px + 4, py + h - 6, w - 8, 3).fill({ color: 0x000000, alpha: 0.6 });
+        g.rect(px + 4, py + h - 6, (w - 8) * b.build, 3).fill(0xffffff);
+      }
+      if (on && !ghost) g.circle(cx, cy, w / 2 + 3).fill({ color: 0xff5a2a, alpha: 0.22 });
+      const spikes: number[] = [];
+      for (let k = 0; k < 16; k++) {
+        const r = k % 2 ? w / 2 - 9 : w / 2 - 3;
+        spikes.push(cx + r * Math.cos((k * Math.PI) / 8), cy + r * Math.sin((k * Math.PI) / 8));
+      }
+      g.poly(spikes).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.circle(cx, cy, 5).fill({ color: on ? fc : 0x555c66, alpha: al }).stroke({ color: 0xff5a2a, width: 1.5, alpha: al });
       if (!ghost) wasteMark(g, px, py, w, h, b);
       break;
     }
@@ -1140,7 +1160,7 @@ function updateInfo() {
   const v = S.v[i];
   const own = watching() ? ['neutral', 'Blau', 'Rot'][S.owner[i]] : pvp() ? ['neutral', ...NAME()][S.owner[i]] : ['neutral', 'deins', 'KI'][S.owner[i]];
   const dep = deposit[i] ? ` · ${ITEM_NAME[deposit[i]]}-Vorkommen` : '';
-  let txt = `(${x},${y}) ${own} · Besitz ${v > 0 ? '+' : ''}${Math.round(v / 10)}% · Druck ${NAME()[0].toLowerCase()} ${Math.round(S.pp[i] / 10)} / ${NAME()[1]} ${Math.round(S.pa[i] / 10)}${dep}`;
+  let txt = `(${x},${y}) ${own} · Besitz ${v > 0 ? '+' : ''}${Math.round(v / 10)}% · Druck ${NAME()[0].toLowerCase()} ${Math.round(S.pp[i] / 10)} / ${NAME()[1]} ${Math.round(S.pa[i] / 10)}${S.ep && (S.ep[i] || S.ea[i]) ? ` · Belagerung ${NAME()[0].toLowerCase()} ${Math.round(S.ep[i] / 10)} / ${NAME()[1]} ${Math.round(S.ea[i] / 10)}` : ''}${dep}`;
   const b = bAtTile(x, y);
   if (b) {
     const inv = b.inv
@@ -1292,7 +1312,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.16';
+const VERSION = '0.17';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
