@@ -122,6 +122,8 @@ function snapshot() {
     owner: sim.owner.slice(),
     pp: sim.pp.slice(),
     pa: sim.pa.slice(),
+    ep: sim.ep.slice(),
+    ea: sim.ea.slice(),
     blds,
     players: sim.players.map((p) => ({ store: p.store.slice(), tech: { ...p.tech } })),
     terr: [ta, tb],

@@ -43,7 +43,11 @@ export const PRESSURE = {
   outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
   tower: { name: 'Turm', w: 1, h: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
   beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, reach: 9, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
-} as Record<string, { name: string; w: number; h: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string }>;
+  // Belagerer: zersetzt gegnerischen Besitzanteil bis auf null, nimmt aber nichts ein und schützt nichts.
+  // Wirkt nur auf Zonen des Gegners: zieht dort den Besitzanteil unabhängig vom Gegendruck Richtung null und hebt
+  // gegnerischen Verteidigungsdruck in Höhe seiner Stärke auf. Sparsam im Verbrauch, weil die Stahlversorgung knapp ist.
+  siege: { name: 'Belagerer', w: 2, h: 2, strength: 16, reach: 5, burnTicks: s(15), cap: 4, buildTicks: s(30), fuels: [ITEM.steel, ITEM.rod, ITEM.focus], tech: 'tier2', erode: true },
+} as Record<string, { name: string; w: number; h: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string; erode?: boolean }>;
 
 // Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
 export const MINING: Record<number, { time: number; tech: string }> = {
@@ -106,6 +110,7 @@ export const CONFIG = {
     maxChainNodes: 4,
     maxRoute: 70, // längste Bandstrecke, die die KI plant
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
+    siegeRatio: 1, // Stahl-Ketten: ein Belagerer je so viele andere Druckgebäude (0 = keine Belagerer)
   },
 
   // KI-Verhaltensprofile: überschreiben einzelne Werte aus ai (für KI-gegen-KI und Balancing-Beobachtung)
@@ -113,11 +118,12 @@ export const CONFIG = {
     normal: { name: 'Normal' },
     aggressiv: { name: 'Aggressiv', clusterMinutes: [0, 1, 2, 4, 6, 8, 10, 13, 16, 20], maxChainNodes: 5, towerThreshold: 25, steelMinute: 6 },
     oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, steelMinute: 3 },
-    vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2 },
+    vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2, siegeRatio: 2 },
+    ohneBelagerer: { name: 'Ohne Belagerer', siegeRatio: 0 },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number; siegeRatio: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };

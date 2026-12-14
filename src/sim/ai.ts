@@ -406,6 +406,11 @@ export class AI {
       c.nodes.push({ x: hq.x, y: hq.y, kind: 'hq', belts: r });
       return true;
     }
+    // Belagerer an Stahl-Ketten: direkt an die Front, Türme und Ausleger nehmen das zersetzte Gebiet danach ein
+    const sieges = c.nodes.filter((n) => n.kind === 'siege').length;
+    const others = c.nodes.filter((n) => n.kind !== 'siege' && n.kind !== 'hq').length;
+    if (!target && c.kern && s.players[this.p].tech.tier2 && this.cfg.siegeRatio > 0 && sieges * this.cfg.siegeRatio <= others && this.placeSiege(c, feed, cmds))
+      return true;
     const enemy = this.hq(1 - this.p);
     const ex = target ? target[0] : enemy ? enemy.x + 1 : s.w / 2,
       ey = target ? target[1] : enemy ? enemy.y + 1 : s.h / 2;
@@ -444,6 +449,48 @@ export class AI {
         continue;
       }
       this.place(cmds, kind, x, y);
+      this.emitRoute(cmds, r, pos);
+      c.nodes.push({ ...pos, belts: r });
+      return true;
+    }
+    return false;
+  }
+
+  /** Belagerer an die Grenze setzen, wo viel gegnerisches, noch nicht zersetztes Gebiet in Reichweite liegt.
+   *  Sucht im ganzen Nachschubradius der Kette, nicht nur beim letzten Knoten: Stahl kommt aus dem Hinterland. */
+  placeSiege(c: Chain, feed: B, cmds: Cmd[]): boolean {
+    const s = this.sim;
+    const foeOwner = 2 - this.p;
+    const ero = this.p === 0 ? s.ep : s.ea;
+    const maxLen = Math.round(this.cfg.maxRoute * 1.6);
+    const fx = feed.x + feed.w / 2,
+      fy = feed.y + feed.h / 2;
+    const cands: [number, number, number][] = [];
+    for (let y = 0; y < s.h - 1; y++)
+      for (let x = 0; x < s.w - 1; x++) {
+        const dist = Math.abs(x - fx) + Math.abs(y - fy);
+        if (dist > maxLen * 0.8 || dist < 6) continue;
+        if (!this.fits('siege', x, y)) continue;
+        let foeLand = 0;
+        for (let yy = y - 6; yy <= y + 7; yy += 2)
+          for (let xx = x - 6; xx <= x + 7; xx += 2) {
+            if (!s.inb(xx, yy)) continue;
+            const j = s.idx(xx, yy);
+            if (s.owner[j] === foeOwner) foeLand += ero[j] > 0 ? 0.3 : 1;
+          }
+        if (foeLand < 4) continue;
+        cands.push([foeLand - dist * 0.15 + this.rand() * 3, x, y]);
+      }
+    cands.sort((a, b) => b[0] - a[0]);
+    for (const [, x, y] of cands.slice(0, 10)) {
+      const pos = { x, y, kind: 'siege' as Kind };
+      this.reserve('siege', x, y);
+      const r = this.route(feed, pos, maxLen);
+      if (!r) {
+        for (const t of this.footprint('siege', x, y)) this.res.delete(t);
+        continue;
+      }
+      this.place(cmds, 'siege', x, y);
       this.emitRoute(cmds, r, pos);
       c.nodes.push({ ...pos, belts: r });
       return true;

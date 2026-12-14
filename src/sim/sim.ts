@@ -91,6 +91,8 @@ export class Sim {
   bAt: Int32Array;
   pp: Int32Array; // Druck Spieler (x10)
   pa: Int32Array; // Druck KI (x10)
+  ep: Int32Array; // Zersetzung durch Belagerer des Spielers (wirkt auf Gebiet der KI)
+  ea: Int32Array; // Zersetzung durch Belagerer der KI
   buildings = new Map<number, B>();
   nextId = 1;
   version = 0;
@@ -117,6 +119,8 @@ export class Sim {
     this.bAt = new Int32Array(n);
     this.pp = new Int32Array(n);
     this.pa = new Int32Array(n);
+    this.ep = new Int32Array(n);
+    this.ea = new Int32Array(n);
     for (let p = 0; p < 2; p++) this.players.push({ tech: Object.fromEntries(Object.keys(CONFIG.tech).map((t) => [t, 0])), store: new Array(N_ITEMS).fill(0) });
     this.genMap();
     this.ais = [0, 1].map((p) => (profiles[p] ? new AI(p, seed ^ (p ? 0x5bd1e995 : 0x2c1b3c6d), profiles[p]!) : null));
@@ -580,12 +584,14 @@ export class Sim {
   }
 
   updateTerritory() {
-    const { w, h, pp, pa, v, owner } = this;
+    const { w, h, pp, pa, ep, ea, v, owner } = this;
     const C = CONFIG.territory.cell;
     const cw = Math.ceil(w / C),
       ch = Math.ceil(h / C);
     const zp = new Int32Array(cw * ch),
-      za = new Int32Array(cw * ch);
+      za = new Int32Array(cw * ch),
+      xp = new Int32Array(cw * ch), // Zersetzung (Belagerer) je Seite
+      xa = new Int32Array(cw * ch);
     // Druck eines Gebäudes auf alle Zonen verteilen: S * exp(-d / reach) (Tabelle in Q16)
     const spread = (b: B, S: number, R: number, fn: (z: number, add: number) => void) => {
       const cx2 = 2 * b.x + b.w,
@@ -613,7 +619,7 @@ export class Sim {
         continue; // trägt nichts zum Gebiet bei
       }
       act.push([b, S, R]);
-      const arr = b.p === 0 ? zp : za;
+      const arr = PRESSURE[b.kind]?.erode ? (b.p === 0 ? xp : xa) : b.p === 0 ? zp : za;
       spread(b, S, R, (z, add) => (arr[z] += add));
     }
     // Wirkung je Druckgebäude: Anteil seines Drucks, der etwas bewegt. Auf einer Zone, die schon voll eigen ist,
@@ -627,11 +633,17 @@ export class Sim {
         const sg = b.p === 0 ? 1 : -1;
         let tot = 0,
           use = 0;
+        const erode = !!PRESSURE[b.kind].erode;
         spread(b, S, R, (z, add) => {
           tot += add;
           const zx = z % cw,
             zy = (z - zx) / cw;
           const vv = sg * v[this.idx(zx * C, zy * C)];
+          // Belagerer wirkt nur, wo der Besitzanteil noch auf der Seite des Gegners steht
+          if (erode) {
+            if (vv <= 0 && owner[this.idx(zx * C, zy * C)] === 2 - b.p) use += add; // auch das Halten auf 0 zählt
+            return;
+          }
           const u = vv < max ? 1000 : own[z] > 0 ? Math.min(1000, Math.trunc((en[z] * 1000) / own[z])) : en[z] > 0 ? 1000 : 0;
           use += Math.trunc((add * u) / 1000);
         });
@@ -651,13 +663,20 @@ export class Sim {
         // Verteidigung im eigenen Gebiet zählt nur zu defense % (Angriff hat Vorteil, Fronten bleiben in Bewegung)
         const o0 = owner[this.idx(zx * C, zy * C)];
         const D = CONFIG.territory.defense;
-        const net = boost(o0 === 1 ? Math.trunc((zp[z] * D) / 100) : zp[z]) - boost(o0 === 2 ? Math.trunc((za[z] * D) / 100) : za[z]);
+        // Belagerer heben in gegnerischen Zonen auch den Verteidigungsdruck auf (nicht in eigenen Zonen: sie schützen nichts)
+        const dp = o0 === 1 && xa[z] ? Math.max(0, zp[z] - xa[z]) : zp[z];
+        const da = o0 === 2 && xp[z] ? Math.max(0, za[z] - xp[z]) : za[z];
+        const net = boost(o0 === 1 ? Math.trunc((dp * D) / 100) : dp) - boost(o0 === 2 ? Math.trunc((da * D) / 100) : da);
         let nv = v[i0];
         if (net !== 0) {
           nv += Math.trunc((net * gain) / 10);
           if (nv > max) nv = max;
           if (nv < -max) nv = -max;
         }
+        // Belagerer: zieht den Besitzanteil gegnerischer Zonen Richtung null, unabhängig vom Gegendruck, aber nie darüber hinaus.
+        // Auf eigenen Zonen wirkt er nicht: er schützt nichts.
+        if (o0 === 2 && nv < 0 && xp[z]) nv = Math.min(0, nv + Math.trunc((boost(xp[z]) * gain) / 10));
+        if (o0 === 1 && nv > 0 && xa[z]) nv = Math.max(0, nv - Math.trunc((boost(xa[z]) * gain) / 10));
         let o = owner[i0];
         if (nv >= crit && o !== 1) {
           o = 1;
@@ -673,6 +692,8 @@ export class Sim {
             owner[i] = o;
             pp[i] = zp[z];
             pa[i] = za[z];
+            ep[i] = xp[z];
+            ea[i] = xa[z];
           }
       }
     if (!changed) return;
