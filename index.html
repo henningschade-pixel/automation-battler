@@ -79,16 +79,7 @@ footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line)
 .tn{display:grid;text-align:left}
 .hk{font:700 11px "Chakra Petch",sans-serif;background:#0d1013;border-radius:4px;padding:2px 5px;color:var(--dim)}
 .tool.on .hk{background:#06121f;color:#9fd0ff}
-.ic{width:16px;height:16px;display:inline-block;border-radius:3px;background:#3a434d}
-.ic-belt{background:repeating-linear-gradient(90deg,#3a434d 0 4px,#6b7785 4px 6px)}
-.ic-tunnel{border-radius:8px 8px 2px 2px;background:#0d1013;border:2px solid var(--p0)}
-.ic-miner{background:linear-gradient(45deg,transparent 45%,#d9dee5 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#d9dee5 45% 55%,transparent 55%),#39424c}
-.ic-smelter{background:radial-gradient(circle at 40% 60%,#ff9a3c 0 4px,#4a3a33 5px)}
-.ic-factory{background:radial-gradient(circle,#ff4fd8 0 3px,#3e3550 4px)}
-.ic-splitter{transform:rotate(45deg) scale(.8);background:#39424c;border:2px solid #cfd6de}
-.ic-tower{border-radius:50%;border:3px solid var(--p0);background:#2c333b}
-.ic-outpost{background:linear-gradient(90deg,transparent 30%,#d9dee5 30% 40%,transparent 40%),linear-gradient(var(--p0),var(--p0)) 6px 2px/8px 6px no-repeat,#2c333b}
-.ic-remove{background:linear-gradient(45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%)}
+.ic{width:24px;height:24px;display:inline-block}
 button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size:10px;color:var(--dim);margin-left:2px}
 .rate{font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tool.on .rate{color:#06121f}
@@ -97,6 +88,17 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .flow b{min-width:58px}
 #info{font-size:12.5px;color:var(--dim);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#card{position:absolute;left:12px;bottom:12px;width:340px;background:#151a1fee;border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:7px;font-size:12.5px;pointer-events:none;z-index:3;box-shadow:0 6px 24px #0008}
+#card[hidden]{display:none}
+#card .ch{display:flex;gap:10px;align-items:center}#card .ch img{width:40px;height:40px}
+#card .ch b{display:block;font:700 17px/1.1 "Chakra Petch",sans-serif}#card .ch small{color:var(--dim)}
+#card p{margin:0;color:#c9d2db}
+#card .flowrow{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#card .flowrow em{font-style:normal;color:var(--dim)}#card .flowrow small{color:var(--dim);width:100%}
+#card .chip{background:#0d1013;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12px;font-weight:600;white-space:nowrap}
+#card .kv2{display:flex;justify-content:space-between;gap:8px;color:var(--dim)}#card .kv2 b{color:var(--ink);font-weight:600;text-align:right}
+#card .busy{display:grid;grid-template-columns:1fr auto;gap:3px 8px;color:var(--dim)}#card .busy .bar{grid-column:1/-1;height:6px}#card .busy b{color:var(--ink)}
+#card .warn{color:#ffb020}
+aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cursor:pointer;font:700 15px "Chakra Petch",sans-serif}aside details[open] summary{margin-bottom:8px}
 #toasts{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:grid;gap:6px;pointer-events:none}
 .toast{background:#000a;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-size:13px}
 .modal{position:absolute;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:5}
@@ -155,6 +157,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 
 <div id="game">
   <div id="toasts"></div>
+  <div id="card" hidden></div>
   <div class="modal" id="help">
     <div class="card">
       <h2>Druck statt Armeen</h2>
@@ -221,18 +224,18 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
   <div id="techv0" class="tech view p0" hidden></div>
   <h3 id="techv1h" class="vh p1" hidden></h3>
   <div id="techv1" class="tech view p1" hidden></div>
-  <h2>Ist-Verbrauch <small style="font-weight:400;color:var(--dim)">(letzte 30 s, je Minute)</small></h2>
-  <div class="rates" id="live"></div>
-  <h2>Produktionsraten <small style="font-weight:400;color:var(--dim)">(Sollwerte)</small></h2>
-  <div class="rates" id="rates"></div>
-  <h2>Karte</h2>
+  <details><summary>Ist-Verbrauch <small style="font-weight:400;color:var(--dim)">(letzte 30 s, je Minute)</small></summary>
+  <div class="rates" id="live"></div></details>
+  <details><summary>Produktionsraten <small style="font-weight:400;color:var(--dim)">(Sollwerte)</small></summary>
+  <div class="rates" id="rates"></div></details>
+  <details><summary>Karte</summary>
   <div class="legend">
     <span><i class="dot" style="background:#8a6f55"></i>Erz: an der Basis und nach vorn</span>
     <span><i class="dot" style="background:#111;border:1px solid #666"></i>Kohle: im eigenen Hinterland, neben etwas Erz</span>
     <span><i class="dot" style="background:#6fe7ff"></i>Kristall: in den hinteren Ecken</span>
     <span><i class="dot" style="background:#8ee04e"></i>Uranit: auf der Mittellinie, umkämpft</span>
     <span>Kräftige Farbe = sicher, blasse Farbe = unter Druck</span>
-  </div>
+  </div></details>
 </aside>
 
 <footer>

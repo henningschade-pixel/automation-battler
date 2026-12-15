@@ -539,7 +539,13 @@ export class AI {
     const toT = new Set(this.footprint(to.kind, to.x, to.y));
     const toAdj = new Set(s.around([...toT]));
     const prev = new Int32Array(s.w * s.h).fill(-2);
-    const queue: number[] = [];
+    // Kürzester Weg nach Kosten (Dijkstra mit Eimern, deterministisch): ein Bandschritt kostet 1, ein Tunnel
+    // seine Länge plus TUNNEL_COST. Früher zählte ein Tunnel wie ein einziger Schritt; dadurch waren Tunnel
+    // Abkürzungen und die KI hat die Karte mit Hunderten davon gepflastert.
+    const TUNNEL_COST = 8;
+    const dist = new Int32Array(s.w * s.h).fill(0x3fffffff);
+    const buckets: number[][] = [];
+    const push = (i: number, c: number) => (buckets[c] ??= []).push(i);
     const fromB = s.at(from.x, from.y),
       toB = s.at(to.x, to.y);
     // Kein Band direkt neben fremden Erzeugern (Bohrer, Verarbeitung): die legen sonst ihre Ware darauf und verstopfen die Leitung
@@ -555,56 +561,72 @@ export class AI {
         y = (i - x) / s.w;
       if (this.free(x, y) && s.deposit[i] <= ITEM.ore && !nearProducer(x, y)) {
         prev[i] = -1;
-        queue.push(i);
+        dist[i] = 0;
+        push(i, 0);
       }
     }
-    let head = 0;
-    while (head < queue.length) {
-      const i = queue[head++];
-      const x = i % s.w,
-        y = (i - x) / s.w;
-      if (toAdj.has(i)) {
-        const path: number[] = [];
-        for (let c = i; c !== -1; c = prev[c]) path.push(c);
-        path.reverse();
-        return path.length <= maxLen ? path : null;
-      }
-      for (let d = 0; d < 6; d++) {
-        const [nx, ny] = step(x, y, d);
-        if (!this.free(nx, ny)) {
-          // Hindernis (z. B. fremdes Band): mit einem Tunnel darunter durch. Eingang hier, Ausgang k Kacheln weiter,
-          // danach geht es geradeaus weiter. So bleiben Haupthaus und Hinterland erreichbar, auch wenn Bänder sie umschließen.
-          if (prev[i] === -2 || (prev[i] >= 0 && !this.tunnelOk(prev[i], i))) continue;
-          if (s.inb(nx, ny) && fromT.has(s.idx(nx, ny))) continue; // zeigt in die Quelle
-          if (this.tunnelClash(x, y, d)) continue;
-          for (let k = 2; k <= CONFIG.tunnel.range; k++) {
-            const [jx, jy] = step(x, y, d, k);
-            if (!s.inb(jx, jy)) break;
-            const mid = s.at(...step(x, y, d, k - 1));
-            if (mid && mid.kind === 'tunnel' && mid.p === this.p && mid.dir === d) break; // fremder Tunnel gleicher Richtung fängt ab
-            const [ax, ay] = step(jx, jy, d);
-            const j = s.idx(jx, jy);
-            if (!this.free(jx, jy) || s.deposit[j] > ITEM.ore || prev[j] !== -2 || this.tunnelClash(jx, jy, d, k) || nearProducer(jx, jy)) continue;
-            const intoTarget = s.inb(ax, ay) && toT.has(s.idx(ax, ay));
-            if (!intoTarget && toAdj.has(j)) continue; // Ausgang liefe am Ziel vorbei: Ziel würde darauf abladen
-            if (intoTarget) {
-              // Ausgang mündet direkt ins Ziel
+    const done = new Uint8Array(s.w * s.h);
+    const limit = maxLen * 3 + 20;
+    for (let c = 0; c < buckets.length && c <= limit; c++) {
+      const bucket = buckets[c];
+      if (!bucket) continue;
+      for (let bi = 0; bi < bucket.length; bi++) {
+        const i = bucket[bi];
+        if (done[i] || dist[i] !== c) continue;
+        done[i] = 1;
+        const x = i % s.w,
+          y = (i - x) / s.w;
+        if (toAdj.has(i)) {
+          const path: number[] = [];
+          for (let q = i; q !== -1; q = prev[q]) path.push(q);
+          path.reverse();
+          return path.length <= maxLen ? path : null;
+        }
+        for (let d = 0; d < 6; d++) {
+          const [nx, ny] = step(x, y, d);
+          if (!this.free(nx, ny)) {
+            // Hindernis (z. B. fremdes Band): mit einem Tunnel darunter durch. Eingang hier, Ausgang k Kacheln weiter,
+            // danach geht es geradeaus weiter. So bleiben Haupthaus und Hinterland erreichbar, auch wenn Bänder sie umschließen.
+            if (prev[i] === -2 || (prev[i] >= 0 && !this.tunnelOk(prev[i], i))) continue;
+            if (s.inb(nx, ny) && fromT.has(s.idx(nx, ny))) continue; // zeigt in die Quelle
+            if (this.tunnelClash(x, y, d)) continue;
+            for (let k = 2; k <= CONFIG.tunnel.range; k++) {
+              const [jx, jy] = step(x, y, d, k);
+              if (!s.inb(jx, jy)) break;
+              const mid = s.at(...step(x, y, d, k - 1));
+              if (mid && mid.kind === 'tunnel' && mid.p === this.p && mid.dir === d) break; // fremder Tunnel gleicher Richtung fängt ab
+              const [ax, ay] = step(jx, jy, d);
+              const j = s.idx(jx, jy);
+              const cj = c + k + TUNNEL_COST;
+              if (!this.free(jx, jy) || s.deposit[j] > ITEM.ore || done[j] || dist[j] <= cj || this.tunnelClash(jx, jy, d, k) || nearProducer(jx, jy)) continue;
+              const intoTarget = s.inb(ax, ay) && toT.has(s.idx(ax, ay));
+              if (!intoTarget && toAdj.has(j)) continue; // Ausgang liefe am Ziel vorbei: Ziel würde darauf abladen
+              if (intoTarget) {
+                // Ausgang mündet direkt ins Ziel
+                prev[j] = i;
+                dist[j] = cj;
+                push(j, cj);
+                break;
+              }
+              const a = s.idx(ax, ay);
+              if (!this.free(ax, ay) || s.deposit[a] > ITEM.ore || done[a] || dist[a] <= cj + 1 || nearProducer(ax, ay)) continue;
+              // Der Ausgang wird nur über diesen Tunnel erreicht (als erledigt markiert), damit seine Richtung feststeht
               prev[j] = i;
-              queue.push(j);
+              dist[j] = cj;
+              done[j] = 1;
+              prev[a] = j;
+              dist[a] = cj + 1;
+              push(a, cj + 1);
               break;
             }
-            if (!this.free(ax, ay) || s.deposit[s.idx(ax, ay)] > ITEM.ore || prev[s.idx(ax, ay)] !== -2 || nearProducer(ax, ay)) continue;
-            prev[j] = i;
-            prev[s.idx(ax, ay)] = j;
-            queue.push(s.idx(ax, ay));
-            break;
+            continue;
           }
-          continue;
+          const ni = s.idx(nx, ny);
+          if (done[ni] || dist[ni] <= c + 1 || s.deposit[ni] > ITEM.ore || nearProducer(nx, ny)) continue;
+          prev[ni] = i;
+          dist[ni] = c + 1;
+          push(ni, c + 1);
         }
-        const ni = s.idx(nx, ny);
-        if (prev[ni] !== -2 || s.deposit[ni] > ITEM.ore || nearProducer(nx, ny)) continue;
-        prev[ni] = i;
-        queue.push(ni);
       }
     }
     return null;
