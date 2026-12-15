@@ -21,6 +21,7 @@ export const ITEMS = [
   { key: 'amber', name: 'Bernstein', color: 0xffd23f, fuel: 2, raw: false, mask: R | G }, // 7 (Rot + Grün)
   { key: 'amethyst', name: 'Amethyst', color: 0xc070ff, fuel: 2, raw: false, mask: R | Bl }, // 8 (Rot + Blau)
   { key: 'turquoise', name: 'Türkis', color: 0x2fe6d6, fuel: 2, raw: false, mask: G | Bl }, // 9 (Grün + Blau)
+  { key: 'prism', name: 'Prisma', color: 0xf4f0ff, fuel: 3, raw: false, mask: R | G | Bl }, // 10 (alle drei Farben, Stufe 3)
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => [it.key, i])) as Record<string, number>;
 export const ITEM_NAME = ITEMS.map((it) => it.name);
@@ -45,7 +46,7 @@ export function maskFactor(m: number, n: number) {
   }
   return best || 1000;
 }
-export const COLOR_NAME: Record<number, string> = { [R]: 'Rot', [G]: 'Grün', [Bl]: 'Blau', [R | G]: 'Gelb', [R | Bl]: 'Violett', [G | Bl]: 'Türkis' };
+export const COLOR_NAME: Record<number, string> = { [R]: 'Rot', [G]: 'Grün', [Bl]: 'Blau', [R | G]: 'Gelb', [R | Bl]: 'Violett', [G | Bl]: 'Türkis', [R | G | Bl]: 'Alle' };
 
 // ---------- Verarbeitung ----------
 // time: Taktzeit; input/output: Menge je Takt; tech: nötige Forschung zum Bauen
@@ -56,14 +57,15 @@ export const RECIPES = {
   mixRG: { name: 'Bernsteinwerk', short: 'Bernstein', n: 4, time: s(2), input: { [ITEM.ruby]: 1, [ITEM.emerald]: 1 }, output: [ITEM.amber, 1], tech: 'tier2' },
   mixRB: { name: 'Amethystwerk', short: 'Amethyst', n: 4, time: s(2), input: { [ITEM.ruby]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.amethyst, 1], tech: 'tier2' },
   mixGB: { name: 'Türkiswerk', short: 'Türkis', n: 4, time: s(2), input: { [ITEM.emerald]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.turquoise, 1], tech: 'tier2' },
+  mixRGB: { name: 'Prismenwerk', short: 'Prisma', n: 4, time: s(3), input: { [ITEM.ruby]: 1, [ITEM.emerald]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.prism, 1], tech: 'tier3' },
 } as Record<string, { name: string; short: string; n: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
 
 // ---------- Druckgebäude ----------
 // Druckgebäude sind gleich stark, egal welche Farbe sie verbrennen; die Farbe entscheidet, wie stark ihr Druck gegen den
-// Druck des Gegners in derselben Zone wirkt (Farbkreislauf). Mischwaren haben doppelten Grunddruck.
+// Druck des Gegners in derselben Zone wirkt (Farbkreislauf). Mischwaren haben doppelten Grunddruck, Prisma (alle drei Farben) dreifachen.
 // strength = Druck in der Mitte je Grunddruck. Er fällt mit der Entfernung d exponentiell ab: strength * exp(-d / reach).
 // burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange etwas brennt)
-const GEMS = [ITEM.amber, ITEM.amethyst, ITEM.turquoise, ITEM.ruby, ITEM.emerald, ITEM.sapphire];
+const GEMS = [ITEM.prism, ITEM.amber, ITEM.amethyst, ITEM.turquoise, ITEM.ruby, ITEM.emerald, ITEM.sapphire];
 export const PRESSURE = {
   outpost: { name: 'Ausleger', n: 3, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: GEMS, tech: '' },
   tower: { name: 'Turm', n: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: GEMS, tech: 'tier2' },
@@ -113,6 +115,7 @@ export const CONFIG = {
   // Kosten je Stufe als { Stoff: Menge }
   tech: {
     tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Mischwerke und Turm', costs: [{ 0: 20 }] },
+    tier3: { where: 'hq', short: 'St. 3', name: 'Stufe 3: Prismenwerk (alle Farben)', costs: [{ 0: 60 }], needs: 'tier2' },
     belt: { where: 'hq', short: 'Band', name: 'Bandtempo', costs: [{ 0: 15 }, { 0: 60 }, { 0: 150 }] },
     miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', costs: [{ 0: 20 }, { 0: 70 }, { 0: 170 }] },
   } as Record<string, { where: 'hq' | 'front'; short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
@@ -140,6 +143,7 @@ export const CONFIG = {
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
     counter: 1, // 1 = die KI wählt für neue Nester die Farbe, die den Druck des Gegners schlägt; 0 = zufällige Farbe
     mixMinute: 8, // ab wann die KI Mischwerke baut (nach Stufe 2)
+    prismMinute: 14, // ab wann die KI Stufe 3 erforscht und Prismenwerke baut
   },
 
   // KI-Verhaltensprofile: überschreiben einzelne Werte aus ai (für KI-gegen-KI und Balancing-Beobachtung)
@@ -149,11 +153,12 @@ export const CONFIG = {
     oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, mixMinute: 5 },
     vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2 },
     farbblind: { name: 'Farbblind', counter: 0 },
-    ohneMischung: { name: 'Ohne Mischwaren', mixMinute: 999 },
+    ohneMischung: { name: 'Ohne Mischwaren', mixMinute: 999, prismMinute: 999 },
+    ohnePrisma: { name: 'Ohne Prisma', prismMinute: 999 },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number; prismMinute: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };

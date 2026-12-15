@@ -121,6 +121,13 @@ export function glyph(g: Pen, kind: string, cx: number, cy: number, s: number, c
       g.circle(cx + 3.5 * u, cy, 6 * u).stroke(L(2.2));
       g.poly(ell(cx, cy, 2.2 * u, 4.6 * u, 0, 12)).fill(F);
       break;
+    case 'mixRGB':
+      // drei Steine zu einem Prisma
+      g.circle(cx, cy - 4 * u, 5 * u).stroke(L(2));
+      g.circle(cx - 4 * u, cy + 3 * u, 5 * u).stroke(L(2));
+      g.circle(cx + 4 * u, cy + 3 * u, 5 * u).stroke(L(2));
+      g.poly(P([0, -3, 3, 2.5, -3, 2.5])).fill(F);
+      break;
     case 'outpost':
       // Fahne
       g.rect(cx - 6 * u, cy - 9 * u, 2.2 * u, 19 * u).fill(F);

@@ -62,6 +62,7 @@ const TOOLS: Tool[] = [
   { id: 'mixRG', key: '8', group: 'Mischen', desc: recipeDesc('mixRG') },
   { id: 'mixRB', key: '9', group: 'Mischen', desc: recipeDesc('mixRB') },
   { id: 'mixGB', key: '0', group: 'Mischen', desc: recipeDesc('mixGB') },
+  { id: 'mixRGB', key: 'M', group: 'Mischen', desc: recipeDesc('mixRGB') },
   { id: 'outpost', key: 'Z', group: 'Druck', desc: 'Wenig Druck auf großer Fläche. ' + pressDesc('outpost') },
   { id: 'tower', key: 'T', group: 'Druck', desc: 'Hoher Druck auf kleiner Fläche. ' + pressDesc('tower') },
   { id: 'remove', key: 'X', group: '', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
@@ -609,7 +610,7 @@ function drawItems() {
     let x: number, y: number;
     if (b.kind === 'belt') [x, y] = beltAt(beltGeom(b), t);
     else (x = PX(b.x, b.y) + DV[b.dir][0] * (t - 0.5) * T), (y = PY(b.y) + DV[b.dir][1] * (t - 0.5) * T);
-    itemG.circle(x, y, ITEMS[b.item].mask && ITEMS[b.item].fuel > 1 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
+    itemG.circle(x, y, ITEMS[b.item].fuel > 2 ? 6 : ITEMS[b.item].mask && ITEMS[b.item].fuel > 1 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
   }
 }
 
@@ -1264,7 +1265,7 @@ function updateHud() {
   for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
     const lk = locked(b.dataset.id!);
     b.classList.toggle('locked', lk);
-    if (lk) b.dataset.lock = 'Stufe 2';
+    if (lk) b.dataset.lock = techFor(b.dataset.id!) === 'tier3' ? 'Stufe 3' : 'Stufe 2';
     const r = b.querySelector<HTMLElement>('.rate')!;
     const txt = shortRate(b.dataset.id!);
     if (r.textContent !== txt) r.textContent = txt;
@@ -1338,7 +1339,7 @@ function toast(txt: string) {
 /** Farbkreislauf als kleine Grafik: Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau */
 function cycleHtml() {
   const d = (k: number) => `<i class="dot" style="background:${hex(ITEMS[k].color)}"></i>`;
-  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Vorteil ×1,5 · Nachteil ×0,67 im Druck gegen Druck derselben Zone</small></div>`;
+  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Vorteil ×1,5 · Nachteil ×0,67 im Druck gegen Druck derselben Zone. ${d(ITEM.prism)}Prisma (Stufe 3) zählt als alle Farben.</small></div>`;
 }
 // ---------- Infokarte: zeigt beim Bauen und beim Zeigen auf ein Gebäude nur, was für dieses Gebäude zählt ----------
 const CAT_NAME = (k: string) =>
@@ -1358,7 +1359,7 @@ const kv = (k: string, v: string) => `<div class="kv2"><span>${k}</span><b>${v}<
 function cardHtml(kind: string, b?: any): string {
   const owner = b ? (watching() || pvp() ? NAME()[b.p] : b.p === ME() ? 'deins' : 'Gegner') : '';
   let h = `<div class="ch"><img src="${iconURL(kind, b ? b.p : ME())}" alt=""><div><b>${kind === 'remove' ? 'Abreißen' : KIND_NAME[kind as Kind]}</b><small>${CAT_NAME(kind)}${owner ? ` · ${owner}` : ''}</small></div></div>`;
-  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
+  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind === 'mixRGB' ? `Verbindet alle drei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: dreifacher Druck, jeder einzelnen Farbe überlegen.` : kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
   const r = RECIPES[kind],
     pr = PRESSURE[kind];
   const tech = S ? S.players[b ? b.p : ME()].tech : { pressure: 0, miner: 0 };
@@ -1379,7 +1380,7 @@ function cardHtml(kind: string, b?: any): string {
     const list = dep ? [[String(dep), MINING[dep]] as const] : Object.entries(MINING);
     h += `<div class="flowrow">${list.map(([i, m]) => chip(+i, Math.round(perMin(m.time) * f * 10) / 10)).join('<em>/</em>')}<small>pro Minute</small></div>`;
   } else if (kind === 'belt' || kind === 'tunnel') h += kv('Durchsatz', rates('belt'));
-  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst Stufe 2 im Haupthaus erforschen</div>`;
+  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst ${techFor(kind) === 'tier3' ? 'Stufe 3' : 'Stufe 2'} im Haupthaus erforschen</div>`;
   if (b && b.busy !== undefined && kind !== 'hq') {
     const st = RECIPES[kind] ? (b.timer > 0 ? 'arbeitet' : 'wartet auf Waren') : pr ? (b.mult > 0 ? `brennt ${ITEMS.find((x) => x.fuel === b.mult)?.name ?? ''}` : 'ohne Brennstoff') : '';
     h += `<div class="busy"><span>Auslastung${st ? ` · ${st}` : ''}</span><b>${b.busy}%</b><div class="bar"><i style="width:${Math.min(100, b.busy)}%;background:${hex(busyColor(b.busy))}"></i></div></div>`;
@@ -1565,7 +1566,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.25';
+const VERSION = '0.26';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
