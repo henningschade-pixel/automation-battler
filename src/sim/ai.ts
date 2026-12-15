@@ -45,15 +45,18 @@ export class AI {
 
     this.validate();
 
-    // Forschung
+    // Forschung: dieselben Regler wie beim Menschen. Vor Stufe 2 alles in Stufe 2, danach Band-/Bohrertempo und
+    // Druckstärke (ohne Obergrenze). Stufe 3 nutzt die KI nicht.
     const ps = sim.players[this.p];
-    for (const tech of ps.tech.tier2 ? ['pressure', 'belt', 'miner', 'tier3'] : ['tier2']) {
-      const cost = CONFIG.tech[tech].costs[ps.tech[tech]];
-      if (cost && Object.keys(cost).every((k) => ps.store[+k] >= cost[+k])) {
-        cmds.push({ t: 'research', p: this.p, tech });
-        break;
-      }
-    }
+    const U = this.cfg.upgradeShare;
+    const r5 = (v: number) => Math.round(v / 5) * 5;
+    // Band- und Bohrertempo je 10 %, der Rest des Upgrade-Anteils in Druckstärke
+    const alloc: Record<string, number> = ps.tech.tier2
+      ? { tier2: 0, tier3: 0, pressure: r5(Math.max(0, U - 20)), belt: 10, miner: 10 }
+      : { tier2: r5(Math.max(30, U)), tier3: 0, pressure: 0, belt: 0, miner: 0 };
+    // erst senken, dann erhöhen, damit die Summe nie über 100 % läuft
+    for (const up of [false, true])
+      for (const t in alloc) if ((alloc[t] > ps.alloc[t]) === up && alloc[t] !== ps.alloc[t]) cmds.push({ t: "alloc", p: this.p, tech: t, v: alloc[t] });
 
     // Forschung fertig (ausser Kern-Tech): Haupthaus-Zuleitung wird zur Front-Kette
     // Barren-Leitung bleibt, solange Forschung Barren braucht; Kern-Leitung, solange Kern gebraucht wird

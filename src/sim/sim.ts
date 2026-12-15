@@ -1,4 +1,4 @@
-import { BELTLIKE, CONFIG, DX, DY, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techFor } from '../config';
+import { BELTLIKE, CONFIG, DX, DY, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { rng } from './rng';
 export { rng };
@@ -6,7 +6,8 @@ export { rng };
 export type Cmd =
   | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number }
   | { t: 'remove'; p: number; x: number; y: number }
-  | { t: 'research'; p: number; tech: string };
+  | { t: 'research'; p: number; tech: string }
+  | { t: 'alloc'; p: number; tech: string; v: number }; // Regler einer Upgrade-Kategorie in %
 
 export interface B {
   id: number;
@@ -43,6 +44,9 @@ export interface B {
 export interface PlayerState {
   tech: Record<string, number>;
   store: number[];
+  alloc: Record<string, number>; // Regler je Upgrade-Kategorie in %, Summe <= 100; der Rest geht in Druck
+  fill: Record<string, number[]>; // schon eingezahlt für die laufende Stufe, je Stoff
+  cred: Record<string, number>; // Verteilzähler (gewichtetes Rundlaufverfahren, ganzzahlig und deterministisch)
 }
 
 /** Abfalltabelle exp(-d/reach) in Q16 je Zehntelkachel. Nur IEEE-Multiplikation (deterministisch auf allen Rechnern):
@@ -121,7 +125,15 @@ export class Sim {
     this.pa = new Int32Array(n);
     this.ep = new Int32Array(n);
     this.ea = new Int32Array(n);
-    for (let p = 0; p < 2; p++) this.players.push({ tech: Object.fromEntries(Object.keys(CONFIG.tech).map((t) => [t, 0])), store: new Array(N_ITEMS).fill(0) });
+    const techs = Object.keys(CONFIG.tech);
+    for (let p = 0; p < 2; p++)
+      this.players.push({
+        tech: Object.fromEntries(techs.map((t) => [t, 0])),
+        store: new Array(N_ITEMS).fill(0),
+        alloc: Object.fromEntries(techs.map((t) => [t, CONFIG.alloc.start[t] ?? 0])),
+        fill: Object.fromEntries(techs.map((t) => [t, new Array(N_ITEMS).fill(0)])),
+        cred: Object.fromEntries([...techs, 'druck'].map((t) => [t, 0])),
+      });
     this.genMap();
     this.ais = [0, 1].map((p) => (profiles[p] ? new AI(p, seed ^ (p ? 0x5bd1e995 : 0x2c1b3c6d), profiles[p]!) : null));
   }
@@ -316,19 +328,97 @@ export class Sim {
     } else if (c.t === 'remove') {
       const b = this.at(c.x, c.y);
       if (b && b.p === c.p && b.kind !== 'hq') this.removeBuilding(b);
-    } else if (c.t === 'research') {
-      const def = CONFIG.tech[c.tech];
+    } else if (c.t === 'alloc') {
       const ps = this.players[c.p];
-      if (!def) return;
-      const lvl = ps.tech[c.tech] ?? 0;
-      const cost = def.costs[lvl];
-      if (!cost) return;
-      if (def.needs && !ps.tech[def.needs]) return;
-      for (const k in cost) if (ps.store[+k] < cost[k]) return;
-      for (const k in cost) ps.store[+k] -= cost[k];
-      ps.tech[c.tech] = lvl + 1;
-      if (c.p === 0 && !this.ais[0] && this.ais[1]) this.events.push(def.costs.length > 1 ? `${def.name} Stufe ${lvl + 1} erforscht` : `${def.name} erforscht`);
-      else this.events.push(`${this.named() ? (c.p ? 'Rot' : 'Blau') : 'KI'} erforscht ${def.name} ${lvl + 1}`);
+      if (!(c.tech in ps.alloc)) return;
+      const st = CONFIG.alloc.step;
+      let v = Math.max(0, Math.min(100, Math.round((+c.v || 0) / st) * st));
+      let others = 0;
+      for (const t in ps.alloc) if (t !== c.tech) others += ps.alloc[t];
+      ps.alloc[c.tech] = Math.min(v, 100 - others);
+    } else if (c.t === 'research') {
+      // sofort fertigstellen, was noch fehlt, aus dem Lager (die Regler machen das sonst nach und nach)
+      const ps = this.players[c.p];
+      const cost = techCost(c.tech, ps.tech[c.tech] ?? 0);
+      if (!cost || this.gated(c.p, c.tech)) return;
+      for (const k in cost) if (ps.store[+k] < cost[k] - ps.fill[c.tech][+k]) return;
+      for (const k in cost) {
+        const n = Math.max(0, cost[k] - ps.fill[c.tech][+k]);
+        ps.store[+k] -= n;
+        ps.fill[c.tech][+k] += n;
+      }
+      this.levelUp(c.p, c.tech);
+    }
+  }
+
+  // ---------- Upgrades (laufen über die Regler automatisch voll) ----------
+  gated(p: number, tech: string) {
+    const need = CONFIG.tech[tech]?.needs;
+    return !!need && !this.players[p].tech[need];
+  }
+
+  /** Wie viel von item der laufenden Stufe noch fehlt */
+  need(p: number, tech: string, item: number) {
+    const ps = this.players[p];
+    if (this.gated(p, tech)) return 0;
+    const cost = techCost(tech, ps.tech[tech]);
+    if (!cost || !cost[item]) return 0;
+    return Math.max(0, cost[item] - ps.fill[tech][item]);
+  }
+
+  /** Stufe fertig, sobald alles eingezahlt ist; die nächste beginnt sofort */
+  levelUp(p: number, tech: string) {
+    const ps = this.players[p];
+    const def = CONFIG.tech[tech];
+    for (;;) {
+      const cost = techCost(tech, ps.tech[tech]);
+      if (!cost || this.gated(p, tech)) return;
+      for (const k in cost) if (ps.fill[tech][+k] < cost[k]) return;
+      for (const k in cost) ps.fill[tech][+k] -= cost[k];
+      const lvl = ++ps.tech[tech];
+      const multi = def.costs.length > 1 || !!def.endless;
+      if (p === 0 && !this.ais[0] && this.ais[1]) this.events.push(multi ? `${def.name} Stufe ${lvl} erforscht` : `${def.name} erforscht`);
+      else this.events.push(`${this.named() ? (p ? 'Rot' : 'Blau') : 'KI'} erforscht ${def.name} ${lvl}`);
+    }
+  }
+
+  /** Ein Stück, das an einem Druckgebäude ankommt: Kategorie, in die es abgezweigt wird, oder '' für Druck.
+   *  Gewichtet nach den Reglern der Kategorien, die das Stück gerade brauchen; der Rest (100 - Summe) ist Druck. */
+  divert(p: number, item: number): string {
+    const ps = this.players[p];
+    let sum = 0;
+    const el: string[] = [];
+    for (const t in ps.alloc)
+      if (ps.alloc[t] > 0 && this.need(p, t, item) > 0) {
+        el.push(t);
+        sum += ps.alloc[t];
+      }
+    if (!sum) return '';
+    for (const t of el) ps.cred[t] += ps.alloc[t];
+    ps.cred.druck += 100 - sum;
+    let best = 'druck';
+    for (const t of el) if (ps.cred[t] > ps.cred[best]) best = t;
+    ps.cred[best] -= 100;
+    return best === 'druck' ? '' : best;
+  }
+
+  /** Kategorien mit Regler über 0 holen sich aus dem Haupthaus-Lager, was ihrer laufenden Stufe fehlt */
+  pullStore(p: number) {
+    const ps = this.players[p];
+    for (const t in ps.alloc) {
+      if (!ps.alloc[t]) continue;
+      const cost = techCost(t, ps.tech[t]);
+      if (!cost || this.gated(p, t)) continue;
+      let moved = false;
+      for (const k in cost) {
+        const n = Math.min(ps.store[+k], this.need(p, t, +k));
+        if (n > 0) {
+          ps.store[+k] -= n;
+          ps.fill[t][+k] += n;
+          moved = true;
+        }
+      }
+      if (moved) this.levelUp(p, t);
     }
   }
 
@@ -358,6 +448,9 @@ export class Sim {
     for (const p of this.players) {
       for (const n of p.store) add(n);
       for (const k in p.tech) add(p.tech[k]);
+      for (const k in p.alloc) add(p.alloc[k]);
+      for (const k in p.fill) for (const n of p.fill[k]) add(n);
+      for (const k in p.cred) add(p.cred[k]);
     }
     return h >>> 0;
   }
@@ -372,7 +465,11 @@ export class Sim {
 
     for (const b of this.buildings.values()) this.updateBuilding(b);
     for (const b of this.buildings.values()) if (BELTLIKE(b.kind)) this.updateBelt(b);
-    if (this.tick % CONFIG.territory.updateEvery === 0) this.updateTerritory();
+    if (this.tick % CONFIG.territory.updateEvery === 0) {
+      this.pullStore(0);
+      this.pullStore(1);
+      this.updateTerritory();
+    }
 
     this.tick++;
     if (this.winner < 0 && this.timeLimit > 0 && this.tick >= this.timeLimit * 60 * CONFIG.ticksPerSecond) {
@@ -405,7 +502,13 @@ export class Sim {
       let held = 0;
       for (const f of pr.fuels) held += b.inv[f];
       if (held < pr.cap) {
-        b.inv[item]++;
+        // Regler: ein Teil der Lieferungen läuft in die Upgrades statt ins Feuer
+        const t = this.divert(b.p, item);
+        if (t) {
+          this.players[b.p].fill[t][item]++;
+          b.made[item]++; // als "abgezweigt" gezählt (Druckgebäude erzeugen sonst nichts)
+          this.levelUp(b.p, t);
+        } else b.inv[item]++;
         return true;
       }
       return false; // Druckgebäude sind Endpunkte: voll heißt, das Band staut sich
