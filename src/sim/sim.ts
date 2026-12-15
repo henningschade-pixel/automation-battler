@@ -1,4 +1,4 @@
-import { BELTLIKE, CONFIG, DX, DY, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, DX, DY, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { rng } from './rng';
 export { rng };
@@ -39,6 +39,26 @@ export interface B {
   useRate: number[]; // letztes Fenster, hochgerechnet je Minute
   madeRate: number[];
   busy: number; // Auslastung im letzten Fenster in Prozent
+}
+
+/** Statistik je Seite für die Auswertung nach der Partie. Wird nur gezählt, beeinflusst die Partie nicht. */
+export interface SideStats {
+  burned: number[]; // verbrannte Stücke je Stoff
+  diverted: number[]; // an Druckgebäuden in Upgrades abgezweigte Stücke je Stoff
+  toHq: number[]; // ins Haupthaus geliefert je Stoff
+  divertedBy: Record<string, number>; // abgezweigte Stücke je Kategorie
+  pressure: number; // erzeugter Druck aller Druckgebäude, Summe über die Zeit (Druck x Ticks)
+  techGain: number; // davon durch Druckstärke-Stufen (Druck x Ticks)
+  forgone: number; // Druck, den die abgezweigten Stücke beim Verbrennen gemacht hätten (Druck x Ticks)
+  levels: [string, number, number][]; // [Kategorie, Stufe, Tick]
+  maxTerr: number;
+}
+export interface StatSample {
+  tick: number;
+  terr: [number, number];
+  press: [number, number]; // aktueller Gesamtdruck je Seite
+  alloc: [Record<string, number>, Record<string, number>];
+  tech: [Record<string, number>, Record<string, number>];
 }
 
 export interface PlayerState {
@@ -112,6 +132,10 @@ export class Sim {
   events: string[] = [];
 
   timeLimit: number; // Minuten, 0 = ohne Zeitlimit
+  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0 }));
+  samples: StatSample[] = [];
+  pressNow = [0, 0];
+  static SAMPLE = 600; // alle 30 s ein Messpunkt
 
   constructor(seed = CONFIG.seed, profiles: (string | null)[] = [null, 'normal'], timeLimit = CONFIG.matchMinutes) {
     this.timeLimit = timeLimit;
@@ -341,13 +365,7 @@ export class Sim {
       const ps = this.players[c.p];
       const cost = techCost(c.tech, ps.tech[c.tech] ?? 0);
       if (!cost || this.gated(c.p, c.tech)) return;
-      for (const k in cost) if (ps.store[+k] < cost[k] - ps.fill[c.tech][+k]) return;
-      for (const k in cost) {
-        const n = Math.max(0, cost[k] - ps.fill[c.tech][+k]);
-        ps.store[+k] -= n;
-        ps.fill[c.tech][+k] += n;
-      }
-      this.levelUp(c.p, c.tech);
+      this.pullTech(c.p, c.tech);
     }
   }
 
@@ -362,8 +380,19 @@ export class Sim {
     const ps = this.players[p];
     if (this.gated(p, tech)) return 0;
     const cost = techCost(tech, ps.tech[tech]);
-    if (!cost || !cost[item]) return 0;
+    if (!cost) return 0;
+    // Brennwert-Kosten: jeder Brennstoff passt, gemessen in Punkten
+    if (cost[BRENNWERT]) return ITEMS[item].fuel > 0 ? Math.max(0, cost[BRENNWERT] - ps.fill[tech][BRENNWERT]) : 0;
+    if (!cost[item]) return 0;
     return Math.max(0, cost[item] - ps.fill[tech][item]);
+  }
+
+  /** n Stück item in die laufende Stufe einzahlen (bei Brennwert-Kosten mit dem Druckfaktor) */
+  pay(p: number, tech: string, item: number, n: number) {
+    const ps = this.players[p];
+    const cost = techCost(tech, ps.tech[tech]);
+    if (cost && cost[BRENNWERT]) ps.fill[tech][BRENNWERT] += n * ITEMS[item].fuel;
+    else ps.fill[tech][item] += n;
   }
 
   /** Stufe fertig, sobald alles eingezahlt ist; die nächste beginnt sofort */
@@ -376,6 +405,7 @@ export class Sim {
       for (const k in cost) if (ps.fill[tech][+k] < cost[k]) return;
       for (const k in cost) ps.fill[tech][+k] -= cost[k];
       const lvl = ++ps.tech[tech];
+      this.stats[p].levels.push([tech, lvl, this.tick]);
       const multi = def.costs.length > 1 || !!def.endless;
       if (p === 0 && !this.ais[0] && this.ais[1]) this.events.push(multi ? `${def.name} Stufe ${lvl} erforscht` : `${def.name} erforscht`);
       else this.events.push(`${this.named() ? (p ? 'Rot' : 'Blau') : 'KI'} erforscht ${def.name} ${lvl}`);
@@ -405,21 +435,28 @@ export class Sim {
   /** Kategorien mit Regler über 0 holen sich aus dem Haupthaus-Lager, was ihrer laufenden Stufe fehlt */
   pullStore(p: number) {
     const ps = this.players[p];
-    for (const t in ps.alloc) {
-      if (!ps.alloc[t]) continue;
-      const cost = techCost(t, ps.tech[t]);
-      if (!cost || this.gated(p, t)) continue;
-      let moved = false;
-      for (const k in cost) {
-        const n = Math.min(ps.store[+k], this.need(p, t, +k));
-        if (n > 0) {
-          ps.store[+k] -= n;
-          ps.fill[t][+k] += n;
-          moved = true;
-        }
+    for (const t in ps.alloc) if (ps.alloc[t]) this.pullTech(p, t);
+  }
+
+  /** Aus dem Lager einzahlen, was der laufenden Stufe fehlt */
+  pullTech(p: number, t: string) {
+    const ps = this.players[p];
+    const cost = techCost(t, ps.tech[t]);
+    if (!cost || this.gated(p, t)) return;
+    let moved = false;
+    // bei Brennwert-Kosten zählt jeder Brennstoff; wertvollere zuerst, damit wenige Stücke reichen
+    const keys = cost[BRENNWERT] ? ITEMS.map((_, k) => k).filter((k) => ITEMS[k].fuel > 0).sort((a, b) => ITEMS[b].fuel - ITEMS[a].fuel || a - b) : Object.keys(cost).map(Number);
+    for (const k of keys) {
+      const need = this.need(p, t, k);
+      if (need <= 0) continue;
+      const n = Math.min(ps.store[k], cost[BRENNWERT] ? Math.ceil(need / ITEMS[k].fuel) : need);
+      if (n > 0) {
+        ps.store[k] -= n;
+        this.pay(p, t, k, n);
+        moved = true;
       }
-      if (moved) this.levelUp(p, t);
     }
+    if (moved) this.levelUp(p, t);
   }
 
   /** Seiten heißen Blau/Rot statt Du/KI: KI gegen KI oder Mensch gegen Mensch */
@@ -458,6 +495,7 @@ export class Sim {
   // ---------- Simulation ----------
   step() {
     if (this.winner >= 0) return;
+    const was = this.winner;
     for (const ai of this.ais) if (ai && this.tick % ai.cfg.thinkInterval === 0) for (const c of ai.think(this)) this.queue.push(c);
     const q = this.queue;
     this.queue = [];
@@ -472,11 +510,13 @@ export class Sim {
     }
 
     this.tick++;
+    if (this.tick % Sim.SAMPLE === 0) this.sample();
     if (this.winner < 0 && this.timeLimit > 0 && this.tick >= this.timeLimit * 60 * CONFIG.ticksPerSecond) {
       const [a, b] = this.territoryCount();
       this.winner = a > b ? 0 : b > a ? 1 : 2;
       this.endReason = 'Zeit abgelaufen: Gebietsanteil entscheidet';
     }
+    if (was < 0 && this.winner >= 0 && this.tick % Sim.SAMPLE !== 0) this.sample(); // Schlusspunkt
   }
 
   canEverAccept(kind: Kind, item: number) {
@@ -505,7 +545,12 @@ export class Sim {
         // Regler: ein Teil der Lieferungen läuft in die Upgrades statt ins Feuer
         const t = this.divert(b.p, item);
         if (t) {
-          this.players[b.p].fill[t][item]++;
+          const st = this.stats[b.p];
+          st.diverted[item]++;
+          st.divertedBy[t] = (st.divertedBy[t] ?? 0) + 1;
+          // was das Stück verbrannt an Druck gebracht hätte (volle Aufbaustufe, aktuelle Druckstärke)
+          st.forgone += Math.trunc((pr.strength * ITEMS[item].fuel * pr.burnTicks * (100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure)) / 100);
+          this.pay(b.p, t, item, 1);
           b.made[item]++; // als "abgezweigt" gezählt (Druckgebäude erzeugen sonst nichts)
           this.levelUp(b.p, t);
         } else b.inv[item]++;
@@ -517,6 +562,7 @@ export class Sim {
       // Haupthaus nimmt alle veredelten Stoffe für die Forschung an
       if (ITEMS[item].raw) return false;
       this.players[b.p].store[item]++;
+      this.stats[b.p].toHq[item]++;
       b.use[item]++;
       return true;
     }
@@ -573,6 +619,7 @@ export class Sim {
         if (best) {
           b.inv[best]--;
           b.use[best]++;
+          this.stats[b.p].burned[best]++;
           b.fuel = pr.burnTicks;
           b.mult = ITEMS[best].fuel;
         } else b.mult = 0;
@@ -713,6 +760,7 @@ export class Sim {
         }
     };
     const act: [B, number, number][] = [];
+    const press = [0, 0];
     for (const b of this.buildings.values()) {
       const [S, R] = this.pressureOf(b);
       if (!S) {
@@ -722,9 +770,18 @@ export class Sim {
         continue; // trägt nichts zum Gebiet bei
       }
       act.push([b, S, R]);
+      if (PRESSURE[b.kind]) {
+        const st = this.stats[b.p];
+        const ue = CONFIG.territory.updateEvery;
+        const bonus = 100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure;
+        st.pressure += S * ue;
+        st.techGain += (S - Math.trunc((S * 100) / bonus)) * ue;
+        press[b.p] += S;
+      }
       const arr = PRESSURE[b.kind]?.erode ? (b.p === 0 ? xp : xa) : b.p === 0 ? zp : za;
       spread(b, S, R, (z, add) => (arr[z] += add));
     }
+    this.pressNow = press;
     // Wirkung je Druckgebäude: Anteil seines Drucks, der etwas bewegt. Auf einer Zone, die schon voll eigen ist,
     // zählt nur der Teil, der gegnerischen Druck aufhebt; der Rest verpufft (altes Gebäude im Kernland).
     {
@@ -819,6 +876,18 @@ export class Sim {
         this.endReason = this.named() ? `Das Haupthaus von ${b.p ? 'Rot' : 'Blau'} ist übernommen` : b.p === 0 ? 'Dein Haupthaus wurde übernommen' : 'Das Haupthaus der KI ist übernommen';
       }
     }
+  }
+
+  sample() {
+    const terr = this.territoryCount();
+    for (const p of [0, 1]) if (terr[p] > this.stats[p].maxTerr) this.stats[p].maxTerr = terr[p];
+    this.samples.push({
+      tick: this.tick,
+      terr,
+      press: [Math.trunc(this.pressNow[0] / 10), Math.trunc(this.pressNow[1] / 10)],
+      alloc: [{ ...this.players[0].alloc }, { ...this.players[1].alloc }],
+      tech: [{ ...this.players[0].tech }, { ...this.players[1].tech }],
+    });
   }
 
   territoryCount(): [number, number] {

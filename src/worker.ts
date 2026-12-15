@@ -159,6 +159,10 @@ self.onmessage = (e: MessageEvent) => {
       c.p = m.t === 'remote' ? 1 : 0; // die Seite bestimmt der Gastgeber, nie der Absender
       if (sim.winner < 0) pending.push(c);
     }
+  } else if (m.t === 'stats') {
+    // Auswertung: im Online-Spiel erst nach Spielende, sonst jederzeit
+    if (mode !== 'solo' && sim.winner < 0) return;
+    postMessage({ t: 'stats', stats: sim.stats, samples: sim.samples, tick: sim.tick, winner: sim.winner, endReason: sim.endReason, profiles });
   } else if (m.t === 'speed') {
     if (mode === 'guest') return;
     speed = m.v;

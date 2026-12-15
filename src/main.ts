@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, size, techCost, techFor } from './config';
+import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
+import { renderStats } from './stats';
 import { BUILD, MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpRestart, mpResume, mpSaved } from './net/mp';
 
 const T = 24; // Pixel pro Kachel
@@ -1100,12 +1101,12 @@ function updateTech() {
   let txt: string;
   if (!cost) txt = `<b>${def.name}</b>: fertig erforscht. Ein Regler hier geht in Druck.`;
   else {
-    const parts = Object.entries(cost).map(([k, n]) => `${Math.min(n, me.fill[techSel][+k])}/${n} ${ITEM_NAME[+k]}`);
+    const parts = Object.entries(cost).map(([k, n]) => `${Math.min(n, me.fill[techSel][+k])}/${n} ${costName(+k)}`);
     const multi = def.costs.length > 1 || !!def.endless;
     txt = `<b>${def.name}</b>${multi ? ` → Stufe ${lvl + 1}` : ''}: ${parts.join(', ')}`;
     if (def.needs && !me.tech[def.needs]) txt += ` · wartet auf ${CONFIG.tech[def.needs].short}`;
     else if (!me.alloc[techSel]) txt += ' · Regler steht auf 0';
-    if (def.endless) txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck`;
+    if (def.endless) txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck${def.endless.item === 0 ? '. Brennwert: Barren 1, Stahl 3, Brennstab 6, Fokuskern 16' : ''}`;
   }
   if ($('techinfo').innerHTML !== txt) $('techinfo').innerHTML = txt;
 }
@@ -1273,6 +1274,12 @@ worker.onmessage = (e: MessageEvent) => {
   const m = e.data;
   if (m.t === 'insync' || m.t === 'desync') netStats[m.t as 'insync' | 'desync']++;
   if (mpFromWorker(m)) return;
+  if (m.t === 'stats') {
+    $('statscard').innerHTML = renderStats(m, NAME());
+    $('statsclose').onclick = () => ($('statsm').hidden = true);
+    $('statsm').hidden = false;
+    return;
+  }
   if (m.t === 'init') {
     $('end').hidden = true;
     W = m.w;
@@ -1306,6 +1313,13 @@ worker.onmessage = (e: MessageEvent) => {
   }
 };
 
+// Auswertung: jederzeit gegen die KI und beim Zuschauen, online erst nach Spielende (sonst sähe man die Regler des Gegners)
+const openStats = () => {
+  if (pvp() && (!S || S.winner < 0)) return toast('Die Auswertung gibt es im Online-Spiel nach Spielende.');
+  send({ t: 'stats' });
+};
+$('statsbtn').addEventListener('click', openStats);
+$('endstats').addEventListener('click', openStats);
 window.addEventListener('resize', () => setTimeout(fit, 50));
 selectTool(null);
 setupOnline();
@@ -1395,7 +1409,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.19';
+const VERSION = '0.20';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

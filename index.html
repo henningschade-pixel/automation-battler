@@ -101,6 +101,16 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 .toast{background:#000a;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-size:13px}
 .modal{position:absolute;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:5}
 .modal[hidden]{display:none}
+.card.stats{max-width:720px;width:96vw}
+.card.stats h2{font-size:24px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.sside{border-left:3px solid;padding:4px 0 4px 10px;display:grid;gap:3px;font-size:12.5px;align-content:start}
+.sside h3{margin:0 0 4px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:8px;color:var(--dim)}.kv b{color:var(--ink);text-align:right;font-weight:600}
+.kv.hl b{color:#ffd27a}
+.lv{margin-top:4px;display:grid;gap:2px}
+.chart{font-size:12px}.chart svg{width:100%;height:auto;display:block;margin-top:2px}.chart svg text{font:10px Inter,sans-serif;fill:#9aa6b2}
+.slegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--dim);margin-top:6px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 26px;max-width:640px;max-height:90vh;overflow:auto}
 .card h2{font:700 30px/1.05 "Chakra Petch",sans-serif;margin:0 0 10px}
 .card h3{font:700 15px "Chakra Petch",sans-serif;margin:14px 0 4px}
@@ -138,6 +148,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
   <button id="usebtn" title="Verbrauch und Auslastung an allen Gebäuden einblenden (V)">Verbrauch</button>
   <button id="fit" title="Karte einpassen (F)">Einpassen</button>
   <button id="restart">Neu</button>
+  <button id="statsbtn" title="Auswertung: Gebiet, Druck und was die Upgrade-Regler gebracht haben">Auswertung</button>
   <button id="helpbtn">Hilfe</button>
 </header>
 <div id="newver" hidden>Es gibt eine neuere Version des Spiels. <button id="reload" class="on">Jetzt neu laden</button></div>
@@ -162,7 +173,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
         <li>Erz liegt an deiner Basis und auf dem Weg nach vorn. Kohle und Kristall liegen in deinem Hinterland hinter dem Haupthaus: Stahl und Linsen entstehen also hinten und müssen per Band an die Front. Nur Uranit (Stufe 3) liegt umkämpft auf der Mittellinie.</li>
         <li>Upgrades (Stufe 2 und 3, Bandtempo, Bohrertempo, Druckstärke) laufen über die senkrechten Regler im Seitenpanel. Schiebst du einen Regler hoch, geht dieser Anteil jeder Lieferung an deine Druckgebäude in das Upgrade, statt zu verbrennen. Der Rest macht Druck. Ist eine Stufe voll, ist sie sofort erforscht.</li>
         <li>Was du per Band ins Haupthaus lieferst, landet im Lager und fließt in jedes Upgrade, dessen Regler über 0 steht.</li>
-        <li>Druckstärke hat keine Obergrenze: Jede Stufe gibt +25 % Druck auf alle Druckgebäude und kostet etwas mehr Stahl als die vorige. Sparen oder sofort Druck machen?</li>
+        <li>Druckstärke hat keine Obergrenze: Jede Stufe gibt +25 % Druck auf alle Druckgebäude und kostet 30 % mehr Brennwert als die vorige (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16). Was du einlagerst, fehlt solange an der Front: Sparen oder sofort Druck machen? Die Auswertung zeigt, ob es sich gelohnt hat.</li>
         <li>Die KI nutzt dieselben Regler. Ihre Stellung siehst du im Seitenpanel unter deinen.</li>
       </ul>
       <h3>Online gegen einen Menschen</h3>
@@ -186,11 +197,12 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
     </div>
   </div>
   <div class="modal" id="mpwait" hidden><div class="card mp" id="mpcard"></div></div>
+  <div class="modal" id="statsm" hidden><div class="card stats" id="statscard"></div></div>
   <div class="modal" id="end" hidden>
     <div class="card" style="text-align:center">
       <h2 id="endtitle">Ende</h2>
       <p id="endtxt"></p>
-      <p style="margin-top:14px"><button id="again" class="on">Neue Partie</button></p>
+      <p style="margin-top:14px"><button id="endstats" class="on">Auswertung</button> <button id="again">Neue Partie</button></p>
     </div>
   </div>
 </div>
