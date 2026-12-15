@@ -39,15 +39,15 @@ aside h2{font:700 15px "Chakra Petch",sans-serif;margin:0}
 aside p{margin:0;color:var(--dim);font-size:12.5px}
 #store{display:flex;gap:12px;font-weight:600}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-.tech{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;align-items:end;text-align:center;font-size:11px}
+.tech{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;align-items:end;text-align:center;font-size:11px}
 .tech .col{display:grid;justify-items:center;gap:3px;padding:4px 0;border-radius:6px;cursor:pointer}
 .tech .col.sel{background:#252c34}
 .tech .col.done{opacity:.5}
 .tech .pct{font-weight:700;font-variant-numeric:tabular-nums}
 .tech .lvl{color:var(--dim)}
-.tech input[type=range]{writing-mode:vertical-lr;direction:rtl;width:18px;height:110px;margin:0;accent-color:var(--p0);cursor:ns-resize}
+.tech input[type=range]{writing-mode:vertical-lr;direction:rtl;width:18px;height:90px;margin:0;accent-color:var(--p0);cursor:ns-resize}
 .tech input[type=range]:disabled{cursor:default}
-.tech .well{width:14px;height:110px;background:#0d1013;border-radius:7px;position:relative;overflow:hidden;border:1px solid var(--line)}
+.tech .well{width:14px;height:90px;background:#0d1013;border-radius:7px;position:relative;overflow:hidden;border:1px solid var(--line)}
 .tech .well i{position:absolute;left:0;right:0;bottom:0;background:#ffb020}
 .tech .well.v{width:10px}.tech.p0 .well.v i{background:var(--p0)}.tech.p1 .well.v i{background:var(--p1)}
 .tech.view .well{height:70px}.tech.view .col{cursor:default}
@@ -55,7 +55,7 @@ aside p{margin:0;color:var(--dim);font-size:12.5px}
 .vh{font:600 12px Inter,sans-serif;margin:4px 0 -6px}.vh.p0{color:var(--p0)}.vh.p1{color:var(--p1)}
 .tech .prog{width:26px;height:4px;background:#0d1013;border-radius:2px;overflow:hidden}
 .tech .prog i{display:block;height:100%;background:#7fd38a}
-.tech .name{font-weight:600;line-height:1.1;font-size:9.5px;letter-spacing:-.03em;white-space:nowrap}
+.tech .name{font-weight:600;line-height:1.1;font-size:11px;white-space:nowrap}
 #techinfo{font-size:12px;color:var(--dim);min-height:34px;margin-bottom:6px}
 .pips{display:flex;gap:3px;align-items:center}
 .pip{width:9px;height:9px;border-radius:2px;background:#0d1013;border:1px solid #4a5562}
@@ -88,6 +88,14 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .flow b{min-width:58px}
 #info{font-size:12.5px;color:var(--dim);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#research{display:grid;gap:6px}
+.rs{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;background:#151a1f;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px}
+.rs b{font-weight:600;white-space:nowrap}.rs .lv{color:var(--dim);font-weight:400}
+.rs .rc{display:flex;flex-wrap:wrap;gap:4px;grid-column:1/-1}
+.rs .rc span{background:#0d1013;border-radius:4px;padding:1px 6px;color:var(--dim)}.rs .rc span.ok{color:#8fe0ad}
+.rs .bar{grid-column:1/-1;height:5px}.rs .bar i{background:#7fd38a}
+.rs button{min-height:26px;padding:2px 9px;font-size:12px}
+.rs.act{border-color:var(--p0)}.rs.done{opacity:.5}.rs.gate{opacity:.6}
 #card{position:absolute;left:12px;bottom:12px;width:340px;background:#151a1fee;border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:7px;font-size:12.5px;pointer-events:none;z-index:3;box-shadow:0 6px 24px #0008}
 #card[hidden]{display:none}
 #card .ch{display:flex;gap:10px;align-items:center}#card .ch img{width:40px;height:40px}
@@ -174,11 +182,11 @@ aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cur
         <li><b>Ausleger</b>: schwacher Druck, großer Radius, ab Start. <b>Turm</b>: starker Druck, kleiner Radius, ab Stufe 2. Konzentration oder breite Front?</li>
         <li>Druckgebäude bauen sich erst auf: Solange Brennstoff brennt, steigt ihr Druck über 30 s (Turm), 45 s (Ausleger) bzw. 60 s (Leuchtfeuer) von null auf voll. Ring bzw. Balken zeigen den Fortschritt.</li>
         <li>Erz liegt an deiner Basis und auf dem Weg nach vorn. Kohle und Kristall liegen in deinem Hinterland hinter dem Haupthaus: Stahl und Linsen entstehen also hinten und müssen per Band an die Front. Nur Uranit (Stufe 3) liegt umkämpft auf der Mittellinie.</li>
-        <li>Upgrades (Stufe 2 und 3, Bandtempo, Bohrertempo, Druckstärke) laufen über die senkrechten Regler im Seitenpanel. Schiebst du einen Regler hoch, geht dieser Anteil jeder Lieferung an deine Druckgebäude in das Upgrade, statt zu verbrennen. Der Rest macht Druck. Ist eine Stufe voll, ist sie sofort erforscht.</li>
-        <li>Was du per Band ins Haupthaus lieferst, landet im Lager und fließt in jedes Upgrade, dessen Regler über 0 steht.</li>
+        <li><b>Forschung im Haupthaus</b> (Stufe 2 und 3, Bandtempo, Bohrertempo): Liefere veredelte Waren per Band ins Haupthaus, sie landen im Lager. Im Seitenpanel wählst du eine Forschung, sie bezahlt sich aus dem Lager. Danach wählst du die nächste.</li>
+        <li><b>Front-Regler</b> (Druckstärke, Bollwerk, Durchbruch): Schiebst du einen Regler hoch, fließt dieser Anteil jeder Lieferung an deine Druckgebäude in das Upgrade, statt zu verbrennen. Der Rest macht Druck.</li>
         <li>Druckstärke hat keine Obergrenze: Jede Stufe gibt +25 % Druck auf alle Druckgebäude und kostet 30 % mehr Brennwert als die vorige (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16). Was du einlagerst, fehlt solange an der Front: Sparen oder sofort Druck machen? Die Auswertung zeigt, ob es sich gelohnt hat.</li>
         <li>Konter: <b>Bollwerk</b> hebt in deinem Gebiet je Stufe eine Druckstärke-Stufe des Gegners auf. <b>Durchbruch</b> hebt je Stufe eine Bollwerk-Stufe des Gegners auf. Beide machen selbst keinen Druck: Gegen reinen Angriff ist Durchbruch verschwendet, gegen Bollwerk die Druckstärke. Die Stufen des Gegners stehen im Seitenpanel.</li>
-        <li>Die KI nutzt dieselben Regler. Ihre Stellung siehst du im Seitenpanel unter deinen.</li>
+        <li>Die KI nutzt dieselbe Forschung und dieselben Regler. Ihre Stellung siehst du im Seitenpanel unter deinen.</li>
       </ul>
       <h3>Online gegen einen Menschen</h3>
       <ul>
@@ -212,14 +220,15 @@ aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cur
 </div>
 
 <aside>
-  <h2>Haupthaus-Lager</h2>
+  <h2>Forschung im Haupthaus</h2>
+  <p id="storehint">Lieferungen ans Haupthaus landen im Lager. Wähle eine Forschung, sie bezahlt sich daraus.</p>
   <div id="store"></div>
-  <p id="storehint">Was ins Haupthaus geliefert wird, landet hier und fließt in alle Upgrades, deren Regler über 0 steht.</p>
-  <h2 id="upgh">Upgrades</h2>
-  <p id="upghint">Regler hochschieben: Dieser Anteil jeder Lieferung an deine Druckgebäude läuft in das Upgrade, statt zu verbrennen. Ist eine Stufe voll, ist sie erforscht. Der Rest macht Druck.</p>
+  <div id="research"></div>
+  <div id="aitech"></div>
+  <h2 id="upgh">Front-Regler</h2>
+  <p id="upghint">Dieser Anteil jeder Lieferung an deine Druckgebäude fließt in Kampf-Upgrades statt zu verbrennen. Der Rest macht Druck.</p>
   <div id="tech" class="tech"></div>
   <div id="techinfo"></div>
-  <div id="aitech"></div>
   <h3 id="techv0h" class="vh p0" hidden></h3>
   <div id="techv0" class="tech view p0" hidden></div>
   <h3 id="techv1h" class="vh p1" hidden></h3>

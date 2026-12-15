@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
+import { CONFIG, FRONT_TECHS, HQ_TECHS, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
 import { renderStats } from './stats';
 import { CanvasPen, glyph, mix } from './glyphs';
@@ -1107,7 +1107,7 @@ $('usebtn').addEventListener('click', () => {
 
 // ---------- Upgrade-Regler: ein senkrechter Schieberegler je Kategorie, der Rest geht in Druck ----------
 const techBox = $('tech');
-const TECHS = Object.keys(CONFIG.tech);
+const TECHS = FRONT_TECHS;
 let techSel = 'pressure';
 /** Reglerspalten: eigene als Schieberegler, fremde (KI, Zuschauen) als reine Anzeige in der Seitenfarbe */
 const colsHtml = (readonly: boolean) =>
@@ -1187,6 +1187,7 @@ function paintCols(box: HTMLElement, me: any, sel: string) {
 const viewSides = () => (!S ? [] : watching() ? [0, 1] : S.profiles?.[1 - ME()] ? [1 - ME()] : []);
 function updateTech() {
   if (!S) return;
+  updateResearch();
   const vs = viewSides();
   for (const p of [0, 1]) {
     const show = vs.includes(p);
@@ -1207,13 +1208,12 @@ function updateTech() {
   const lvl = me.tech[techSel];
   const cost = techCost(techSel, lvl);
   let txt: string;
-  if (!cost) txt = `<b>${def.name}</b>: fertig erforscht. Ein Regler hier geht in Druck.`;
+  if (!cost) txt = `<b>${def.name}</b>: fertig.`;
   else {
     const parts = Object.entries(cost).map(([k, n]) => `${Math.min(n, me.fill[techSel][+k])}/${n} ${costName(+k)}`);
     const multi = def.costs.length > 1 || !!def.endless;
     txt = `<b>${def.name}</b>${multi ? ` → Stufe ${lvl + 1}` : ''}: ${parts.join(', ')}`;
-    if (def.needs && !me.tech[def.needs]) txt += ` · wartet auf ${CONFIG.tech[def.needs].short}`;
-    else if (!me.alloc[techSel]) txt += ' · Regler steht auf 0';
+    if (!me.alloc[techSel]) txt += ' · Regler steht auf 0';
     const op = S.players[1 - ME()].tech;
     if (techSel === 'pressure') txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck. Im Gebiet des Gegners wirken davon ${Math.max(0, me.tech.pressure - Math.max(0, op.wall - me.tech.breach))} (sein Bollwerk ${op.wall}, dein Durchbruch ${me.tech.breach})`;
     else if (techSel === 'wall') txt += ` · hebt in deinem Gebiet je Stufe eine gegnerische Druckstärke-Stufe auf (Gegner: Druckstärke ${op.pressure}, Durchbruch ${op.breach})`;
@@ -1221,6 +1221,49 @@ function updateTech() {
     if (def.endless?.item === 0) txt += '. Brennwert: Barren 1, Stahl 3, Brennstab 6, Fokuskern 16';
   }
   if ($('techinfo').innerHTML !== txt) $('techinfo').innerHTML = txt;
+}
+
+// ---------- Forschung im Haupthaus: gezielt wählen, bezahlt aus dem Lager ----------
+const researchBox = $('research');
+researchBox.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-research]');
+  if (!btn || !S) return;
+  send({ t: 'cmd', cmd: { t: 'research', p: ME(), tech: btn.dataset.research! } });
+});
+let lastResearch = '';
+function updateResearch() {
+  if (!S) return;
+  let html = '';
+  if (!watching()) {
+    const me = S.players[ME()];
+    for (const t of HQ_TECHS) {
+      const def = CONFIG.tech[t];
+      const lvl = me.tech[t];
+      const cost = techCost(t, lvl);
+      const multi = def.costs.length > 1;
+      const title = `${def.name.split(':')[0]}${multi && cost ? ` ${lvl + 1}` : ''}`;
+      if (!cost) {
+        html += `<div class="rs done"><b>${title}</b><span>✓</span></div>`;
+        continue;
+      }
+      const gate = !!def.needs && !me.tech[def.needs];
+      const act = me.research === t;
+      let have = 0,
+        tot = 0,
+        chips = '';
+      for (const k in cost) {
+        const f = Math.min(cost[k], me.fill[t][+k]);
+        have += f;
+        tot += cost[k];
+        const ok = f + me.store[+k] >= cost[k];
+        chips += `<span class="${ok ? 'ok' : ''}"><i class="dot" style="background:${hex(ITEMS[+k].color)}"></i>${f}/${cost[k]} ${costName(+k)}</span>`;
+      }
+      const what = def.name.includes(':') ? def.name.split(':')[1].trim() : '';
+      const btn = gate ? `<span class="lv">braucht ${CONFIG.tech[def.needs!].short}</span>` : `<button data-research="${t}"${act ? ' class="on"' : ''}>${act ? 'läuft' : 'Erforschen'}</button>`;
+      html += `<div class="rs${act ? ' act' : ''}${gate ? ' gate' : ''}" title="${what}"><b>${title}</b>${btn}<div class="rc">${chips}</div>${act || have ? `<div class="bar"><i style="width:${(have / tot) * 100}%"></i></div>` : ''}</div>`;
+    }
+  }
+  if (html !== lastResearch) researchBox.innerHTML = lastResearch = html;
 }
 
 function fmt(t: number) {
@@ -1261,7 +1304,7 @@ function updateHud() {
       .join('') || '<span>leer</span>';
   const storeHtml = watching()
     ? [0, 1].map((p) => `<div class="storerow p${p}"><b>${NAME()[p]}</b>${storeOf(S.players[p].store)}</div>`).join('')
-    : storeOf(me.store);
+    : `<span style="color:var(--dim);font-weight:400">Lager</span>${storeOf(me.store)}`;
   if ($('store').innerHTML !== storeHtml) $('store').innerHTML = storeHtml;
   updateTech();
   techBox.style.display = watching() ? 'none' : '';
@@ -1318,7 +1361,8 @@ function updateHud() {
     const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
     const al = S.players[p].alloc ?? {};
     const sum = Object.values(al).reduce((a: number, n: any) => a + n, 0) as number;
-    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druckstärke ${t.pressure}, Bollwerk ${t.wall}, Durchbruch ${t.breach} · ${sum}% in Upgrades</span>`;
+    const rs = S.players[p].research;
+    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}${rs ? ` (forscht ${CONFIG.tech[rs].short})` : ''} · Front: Stärke ${t.pressure}, Bollwerk ${t.wall}, Durchbruch ${t.breach} · ${sum}% in Reglern</span>`;
   };
   const aiHtml = (watching() ? [0, 1] : [1 - ME()]).map(techLine).join('');
   if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
@@ -1382,7 +1426,7 @@ function cardHtml(kind: string, b?: any): string {
     const list = dep ? [[String(dep), MINING[dep]] as const] : Object.entries(MINING);
     h += `<div class="flowrow">${list.map(([i, m]) => chip(+i, Math.round(perMin(m.time) * f * 10) / 10)).join('<em>/</em>')}<small>pro Minute</small></div>`;
   } else if (kind === 'belt' || kind === 'tunnel') h += kv('Durchsatz', rates('belt'));
-  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: braucht ${techFor(kind) === 'tier3' ? 'Stufe 3' : 'Stufe 2'}</div>`;
+  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst ${techFor(kind) === "tier3" ? "Stufe 3" : "Stufe 2"} im Haupthaus erforschen</div>`;
   if (b && b.busy !== undefined && kind !== 'hq') {
     const st = RECIPES[kind] ? (b.timer > 0 ? 'arbeitet' : 'wartet auf Waren') : pr ? (b.mult > 0 ? `brennt ${ITEMS.find((x) => x.fuel === b.mult)?.name ?? ''}` : 'ohne Brennstoff') : '';
     h += `<div class="busy"><span>Auslastung${st ? ` · ${st}` : ''}</span><b>${b.busy}%</b><div class="bar"><i style="width:${Math.min(100, b.busy)}%;background:${hex(busyColor(b.busy))}"></i></div></div>`;
@@ -1568,7 +1612,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.23';
+const VERSION = '0.24';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

@@ -124,7 +124,7 @@ function snapshot() {
     ep: sim.ep.slice(),
     ea: sim.ea.slice(),
     blds,
-    players: sim.players.map((p) => ({ store: p.store.slice(), tech: { ...p.tech }, alloc: { ...p.alloc }, fill: Object.fromEntries(Object.entries(p.fill).map(([k, v]) => [k, v.slice()])) })),
+    players: sim.players.map((p) => ({ store: p.store.slice(), tech: { ...p.tech }, alloc: { ...p.alloc }, research: p.research, fill: Object.fromEntries(Object.entries(p.fill).map(([k, v]) => [k, v.slice()])) })),
     terr: [ta, tb],
     hq: [sim.hqValue(0), sim.hqValue(1)],
     winner: sim.winner,
