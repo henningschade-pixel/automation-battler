@@ -105,6 +105,22 @@ export function glyph(g: Pen, kind: string, cx: number, cy: number, s: number, c
       }
       g.circle(cx, cy, 2.2 * u).fill(F);
       break;
+    case 'refR':
+    case 'refG':
+    case 'refB':
+      // geschliffener Edelstein
+      g.poly(P([-9, -3, -5, -8, 5, -8, 9, -3, 0, 9])).fill(F);
+      g.poly(P([-9, -3, 9, -3, 0, 9])).fill({ color: 0x000000, alpha: 0.25 * alpha });
+      g.poly(P([-5, -8, -2, -3, 2, -3, 5, -8])).fill({ color: 0xffffff, alpha: 0.35 * alpha });
+      break;
+    case 'mixRG':
+    case 'mixRB':
+    case 'mixGB':
+      // zwei Steine verschmelzen
+      g.circle(cx - 3.5 * u, cy, 6 * u).stroke(L(2.2));
+      g.circle(cx + 3.5 * u, cy, 6 * u).stroke(L(2.2));
+      g.poly(ell(cx, cy, 2.2 * u, 4.6 * u, 0, 12)).fill(F);
+      break;
     case 'outpost':
       // Fahne
       g.rect(cx - 6 * u, cy - 9 * u, 2.2 * u, 19 * u).fill(F);

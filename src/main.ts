@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, FRONT_TECHS, HQ_TECHS, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
+import { CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
 import { renderStats } from './stats';
 import { CanvasPen, glyph, mix } from './glyphs';
@@ -49,24 +49,21 @@ const recipeDesc = (k: string) => {
 };
 const pressDesc = (k: string) => {
   const p = PRESSURE[k];
-  return `${p.n} ${p.n === 1 ? 'Feld' : 'Felder'}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
+  return `${p.n} ${p.n === 1 ? 'Feld' : 'Felder'}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Verbrennt jede Edelsteinfarbe, Mischsteine zählen doppelt. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
 };
 const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
   { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
   { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.' },
-  { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Vorkommen setzen (Erz, Kristall, Kohle, ab Stufe 3 Uranit). Gibt direkt an angrenzende Verarbeitung oder auf Bänder ab.' },
-  { id: 'smelter', key: '5', group: 'Verarbeitung', desc: recipeDesc('smelter') },
-  { id: 'coker', key: '6', group: 'Verarbeitung', desc: recipeDesc('coker') },
-  { id: 'mill', key: '7', group: 'Verarbeitung', desc: recipeDesc('mill') },
-  { id: 'furnace', key: '8', group: 'Verarbeitung', desc: recipeDesc('furnace') },
-  { id: 'glassworks', key: '9', group: 'Verarbeitung', desc: recipeDesc('glassworks') },
-  { id: 'enricher', key: '0', group: 'Verarbeitung', desc: recipeDesc('enricher') },
-  { id: 'reactor', key: 'U', group: 'Verarbeitung', desc: recipeDesc('reactor') },
+  { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Farbvorkommen setzen. Gibt direkt an eine angrenzende Schleiferei oder auf Bänder ab.' },
+  { id: 'refR', key: '5', group: 'Schleifen', desc: recipeDesc('refR') },
+  { id: 'refG', key: '6', group: 'Schleifen', desc: recipeDesc('refG') },
+  { id: 'refB', key: '7', group: 'Schleifen', desc: recipeDesc('refB') },
+  { id: 'mixRG', key: '8', group: 'Mischen', desc: recipeDesc('mixRG') },
+  { id: 'mixRB', key: '9', group: 'Mischen', desc: recipeDesc('mixRB') },
+  { id: 'mixGB', key: '0', group: 'Mischen', desc: recipeDesc('mixGB') },
   { id: 'outpost', key: 'Z', group: 'Druck', desc: 'Wenig Druck auf großer Fläche. ' + pressDesc('outpost') },
   { id: 'tower', key: 'T', group: 'Druck', desc: 'Hoher Druck auf kleiner Fläche. ' + pressDesc('tower') },
-  { id: 'beacon', key: 'L', group: 'Druck', desc: 'Sehr hoher Druck mit Fokuskern. ' + pressDesc('beacon') },
-  { id: 'siege', key: 'B', group: 'Druck', desc: 'Belagerer: zersetzt gegnerisches Gebiet bis auf 0 % Besitz und hebt dort den gegnerischen Verteidigungsdruck auf. Nimmt nichts ein und schützt nichts: einnehmen müssen Ausleger und Türme. Sparsam: 1 Stahl je 15 s. ' + pressDesc('siege') },
   { id: 'remove', key: 'X', group: '', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
 ];
 
@@ -74,7 +71,7 @@ const TOOLS: Tool[] = [
 const perMin = (ticks: number) => Math.round(((60 * CONFIG.ticksPerSecond) / ticks) * 10) / 10;
 function rates(kind: string): string {
   const tech = S ? S.players[ME()].tech : { belt: 0, miner: 0, pressure: 0 };
-  const pb = (100 + CONFIG.pressureTechBonus * tech.pressure) / 100;
+  const pb = 1;
   const r = RECIPES[kind],
     p = PRESSURE[kind];
   if (r) {
@@ -268,30 +265,13 @@ function drawTerrain() {
         py = cy - 12;
       const T = 24; // Zeichnungen der Vorkommen sind für 24 Pixel entworfen
       const base = hexPts(cx, cy, HR - 1);
-      if (d === 1) {
-        // Erz
-        terrain.poly(base).fill({ color: 0x8a6f55, alpha: 0.55 });
-        terrain.circle(px + 7, py + 8, 3).fill(0xa98a6b);
-        terrain.circle(px + 16, py + 14, 4).fill(0x6e5642);
-        terrain.circle(px + 9, py + 17, 2).fill(0xc2a07c);
-      } else if (d === 2) {
-        // Kristall
-        terrain.poly(base).fill({ color: 0x1d4a55, alpha: 0.8 });
-        terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T - 3, px + 6, py + T / 2]).fill(0x6fe7ff);
-        terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T / 2]).fill(0xd8fbff);
-      } else if (d === 3) {
-        // Kohle
-        terrain.poly(base).fill({ color: 0x4a4a4a, alpha: 0.6 });
-        terrain.poly([px + 4, py + 15, px + 9, py + 7, px + 15, py + 9, px + 13, py + 17]).fill(0x111111);
-        terrain.poly([px + 12, py + 19, px + 17, py + 12, px + 21, py + 17, px + 18, py + 21]).fill(0x1c1c1c);
-        terrain.circle(px + 9, py + 10, 1.2).fill(0x8a8a8a);
-      } else if (d === 4) {
-        // Uranit
-        terrain.poly(base).fill({ color: 0x24401a, alpha: 0.85 });
-        terrain.circle(px + T / 2, py + T / 2, 7).fill({ color: 0x8ee04e, alpha: 0.25 });
-        terrain.poly([px + 8, py + 17, px + 11, py + 6, px + 16, py + 9, px + 15, py + 18]).fill(0x8ee04e);
-        terrain.poly([px + 11, py + 6, px + 16, py + 9, px + 13, py + 12]).fill(0xd6ffb0);
-      }
+      // Farbvorkommen: Grund in der Erzfarbe, darauf zwei Kristalle in der Edelsteinfarbe
+      const ore = ITEMS[d].color,
+        gem = ITEMS[d + 3]?.color ?? 0xffffff;
+      terrain.poly(base).fill({ color: ore, alpha: 0.45 });
+      terrain.poly([px + 8, py + 18, px + 10, py + 7, px + 14, py + 10, px + 13, py + 19]).fill(gem);
+      terrain.poly([px + 13, py + 19, px + 16, py + 11, px + 19, py + 14, px + 17, py + 20]).fill(mix(gem, 0x000000, 0.25));
+      terrain.poly([px + 10, py + 7, px + 14, py + 10, px + 11.5, py + 12]).fill({ color: 0xffffff, alpha: 0.6 });
     }
   // Kachelraster (jede Kante einmal) und Zonengrenzen (Blumen aus 7 Sechsecken) etwas kräftiger
   const zoneEdges: number[] = [];
@@ -486,23 +466,21 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       glyph(g, 'splitter', cx, cy, HR * 0.6, 0xffffff, 0.85 * al);
       break;
     case 'tower':
-    case 'siege':
-    case 'outpost':
-    case 'beacon': {
+    case 'outpost': {
       // Druck: kräftig in Spielerfarbe, weißes Symbol. Ohne Brennstoff oder im Aufbau blass.
       const on = b.mult > 0;
       const built = ghost || b.build >= 1;
       const live = ghost || (on && built);
-      if (on && !ghost) footFill(g, b, { color: b.kind === 'siege' ? 0xff8a2a : c, alpha: b.mult > 1 ? 0.45 : 0.25 }, HR + 3);
-      footFill(g, b, { color: live ? mix(c, 0x10141a, 0.15) : mix(c, 0x1b2026, 0.7), alpha: al });
-      footOutline(g, b, { color: b.kind === 'siege' ? 0xff8a2a : 0xffffff, width: 2, alpha: (live ? 0.9 : 0.4) * al });
-      glyph(g, b.kind, cx, cy, glyphSize(b), 0xffffff, (live ? 1 : 0.55) * al);
+      // Füllung in der Farbe des Steins, der gerade brennt (so sieht man die Farbe der Front), Rand in Spielerfarbe
+      const fc = !ghost && on ? COL.items[b.burnA] ?? 0 : 0;
+      if (on && !ghost) footFill(g, b, { color: fc, alpha: b.mult > 1 ? 0.45 : 0.28 }, HR + 3);
+      footFill(g, b, { color: fc ? mix(fc, 0x10141a, 0.2) : mix(c, 0x1b2026, 0.7), alpha: al });
+      footOutline(g, b, { color: c, width: 3, alpha: (live ? 1 : 0.5) * al });
+      glyph(g, b.kind, cx, cy, glyphSize(b), fc ? 0x0d1013 : 0xffffff, (live ? 0.9 : 0.55) * al);
       if (!ghost) {
         if (b.kind === 'tower') {
           if (b.build < 1) g.moveTo(cx, cy - HR * 0.95).arc(cx, cy, HR * 0.95, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.build).stroke({ color: 0xffffff, width: 2, alpha: 0.9 });
         } else buildBar(g, b, cx, bottom);
-        // Brennstoff als farbiger Punkt unten rechts
-        if (on) g.circle(cx + glyphSize(b) * 0.85, cy + glyphSize(b) * 0.85, 3.2).fill(fuelColor(b.mult)).stroke({ color: 0x000000, width: 1, alpha: 0.6 });
         wasteMark(g, b);
       }
       break;
@@ -598,7 +576,7 @@ function drawBuildings() {
   for (const b of S.blds) {
     drawBuilding(buildG, b);
     // Namensschild für Verarbeitung und große Druckgebäude
-    let name = RECIPES[b.kind]?.short ?? (b.kind === 'beacon' ? 'Leuchtfeuer' : '');
+    let name = RECIPES[b.kind]?.short ?? '';
     if (showUse && b.busy !== undefined) {
       const n = b.kind === 'miner' ? (b.made ?? []).reduce((a: number, x: number) => a + x, 0) : useSum(b);
       name = `${Math.round(n)}/min${b.kind === 'hq' ? '' : ` ${b.busy}%`}`;
@@ -631,7 +609,7 @@ function drawItems() {
     let x: number, y: number;
     if (b.kind === 'belt') [x, y] = beltAt(beltGeom(b), t);
     else (x = PX(b.x, b.y) + DV[b.dir][0] * (t - 0.5) * T), (y = PY(b.y) + DV[b.dir][1] * (t - 0.5) * T);
-    itemG.circle(x, y, b.item === 4 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
+    itemG.circle(x, y, ITEMS[b.item].mask && ITEMS[b.item].fuel > 1 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
   }
 }
 
@@ -1002,9 +980,9 @@ function iconURL(id: string, p = 0) {
   const r = RECIPES[id];
   const c = pc(p);
   if (r) pen.poly(hx(h - 1)).fill({ color: mix(COL.items[r.output[0]], 0x1b2026, 0.35) }).stroke({ color: c, width: 2 });
-  else if (PRESSURE[id]) pen.poly(hx(h - 1)).fill({ color: mix(c, 0x10141a, 0.15) }).stroke({ color: id === 'siege' ? 0xff8a2a : 0xffffff, width: 2 });
+  else if (PRESSURE[id]) pen.poly(hx(h - 1)).fill({ color: mix(c, 0x10141a, 0.15) }).stroke({ color: 0xffffff, width: 2 });
   else if (id === 'hq') pen.poly(hx(h - 1)).fill({ color: mix(c, 0x10141a, 0.35) }).stroke({ color: 0xffffff, width: 2 });
-  else if (id === 'miner') pen.poly(hx(h - 1)).fill({ color: mix(0xa99a88, 0x1b2026, 0.45) }).stroke({ color: c, width: 2 });
+  else if (id === 'miner') pen.poly(hx(h - 1)).fill({ color: mix(0x8a95a1, 0x1b2026, 0.45) }).stroke({ color: c, width: 2 });
   else if (id !== 'remove') pen.poly(hx(h - 1)).fill({ color: 0x2c333b }).stroke({ color: 0x4a5562, width: 2 });
   glyph(pen, id, h, h, h * 0.62, 0xffffff);
   const url = cv.toDataURL();
@@ -1188,39 +1166,11 @@ const viewSides = () => (!S ? [] : watching() ? [0, 1] : S.profiles?.[1 - ME()] 
 function updateTech() {
   if (!S) return;
   updateResearch();
-  const vs = viewSides();
+  // Front-Regler gibt es nicht mehr (Farbkreislauf ersetzt Druckstärke, Bollwerk und Durchbruch)
   for (const p of [0, 1]) {
-    const show = vs.includes(p);
-    viewBoxes[p].hidden = !show;
-    $(`techv${p}h`).hidden = !show;
-    if (show) {
-      paintCols(viewBoxes[p], S.players[p], '');
-      const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
-      const ht = `Regler ${watching() || pvp() ? NAME()[p] : 'KI'}${prof}`;
-      if ($(`techv${p}h`).textContent !== ht) $(`techv${p}h`).textContent = ht;
-    }
+    viewBoxes[p].hidden = true;
+    $(`techv${p}h`).hidden = true;
   }
-  if (watching()) return;
-  const me = S.players[ME()];
-  paintCols(techBox, me, techSel);
-  // Details der gewählten Kategorie
-  const def = CONFIG.tech[techSel];
-  const lvl = me.tech[techSel];
-  const cost = techCost(techSel, lvl);
-  let txt: string;
-  if (!cost) txt = `<b>${def.name}</b>: fertig.`;
-  else {
-    const parts = Object.entries(cost).map(([k, n]) => `${Math.min(n, me.fill[techSel][+k])}/${n} ${costName(+k)}`);
-    const multi = def.costs.length > 1 || !!def.endless;
-    txt = `<b>${def.name}</b>${multi ? ` → Stufe ${lvl + 1}` : ''}: ${parts.join(', ')}`;
-    if (!me.alloc[techSel]) txt += ' · Regler steht auf 0';
-    const op = S.players[1 - ME()].tech;
-    if (techSel === 'pressure') txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck. Im Gebiet des Gegners wirken davon ${Math.max(0, me.tech.pressure - Math.max(0, op.wall - me.tech.breach))} (sein Bollwerk ${op.wall}, dein Durchbruch ${me.tech.breach})`;
-    else if (techSel === 'wall') txt += ` · hebt in deinem Gebiet je Stufe eine gegnerische Druckstärke-Stufe auf (Gegner: Druckstärke ${op.pressure}, Durchbruch ${op.breach})`;
-    else if (techSel === 'breach') txt += ` · hebt je Stufe eine Bollwerk-Stufe des Gegners auf (Gegner: Bollwerk ${op.wall})`;
-    if (def.endless?.item === 0) txt += '. Brennwert: Barren 1, Stahl 3, Brennstab 6, Fokuskern 16';
-  }
-  if ($('techinfo').innerHTML !== txt) $('techinfo').innerHTML = txt;
 }
 
 // ---------- Forschung im Haupthaus: gezielt wählen, bezahlt aus dem Lager ----------
@@ -1256,7 +1206,7 @@ function updateResearch() {
         have += f;
         tot += cost[k];
         const ok = f + me.store[+k] >= cost[k];
-        chips += `<span class="${ok ? 'ok' : ''}"><i class="dot" style="background:${hex(ITEMS[+k].color)}"></i>${f}/${cost[k]} ${costName(+k)}</span>`;
+        chips += `<span class="${ok ? 'ok' : ''}"><i class="dot" style="background:${+k ? hex(ITEMS[+k].color) : "conic-gradient(#ff4a4a 0 33%,#3ee06c 0 66%,#4a8dff 0)"}"></i>${f}/${cost[k]} ${costName(+k)}</span>`;
       }
       const what = def.name.includes(':') ? def.name.split(':')[1].trim() : '';
       const btn = gate ? `<span class="lv">braucht ${CONFIG.tech[def.needs!].short}</span>` : `<button data-research="${t}"${act ? ' class="on"' : ''}>${act ? 'läuft' : 'Erforschen'}</button>`;
@@ -1307,14 +1257,14 @@ function updateHud() {
     : `<span style="color:var(--dim);font-weight:400">Lager</span>${storeOf(me.store)}`;
   if ($('store').innerHTML !== storeHtml) $('store').innerHTML = storeHtml;
   updateTech();
-  techBox.style.display = watching() ? 'none' : '';
-  for (const id of ['upgh', 'upghint', 'techinfo']) $(id).hidden = watching();
+  techBox.style.display = 'none';
+  if (!$('cyclebox').innerHTML) $('cyclebox').innerHTML = cycleHtml();
   $('storehint').hidden = watching();
   ($('store') as HTMLElement).style.flexDirection = watching() ? 'column' : '';
   for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
     const lk = locked(b.dataset.id!);
     b.classList.toggle('locked', lk);
-    if (lk) b.dataset.lock = techFor(b.dataset.id!) === 'tier3' ? 'Stufe 3' : 'Stufe 2';
+    if (lk) b.dataset.lock = 'Stufe 2';
     const r = b.querySelector<HTMLElement>('.rate')!;
     const txt = shortRate(b.dataset.id!);
     if (r.textContent !== txt) r.textContent = txt;
@@ -1362,7 +1312,7 @@ function updateHud() {
     const al = S.players[p].alloc ?? {};
     const sum = Object.values(al).reduce((a: number, n: any) => a + n, 0) as number;
     const rs = S.players[p].research;
-    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}${rs ? ` (forscht ${CONFIG.tech[rs].short})` : ''} · Front: Stärke ${t.pressure}, Bollwerk ${t.wall}, Durchbruch ${t.breach} · ${sum}% in Reglern</span>`;
+    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}${rs ? ` (forscht ${CONFIG.tech[rs].short})` : ''}</span>`;
   };
   const aiHtml = (watching() ? [0, 1] : [1 - ME()]).map(techLine).join('');
   if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
@@ -1385,6 +1335,11 @@ function toast(txt: string) {
   setTimeout(() => el.remove(), 4000);
 }
 
+/** Farbkreislauf als kleine Grafik: Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau */
+function cycleHtml() {
+  const d = (k: number) => `<i class="dot" style="background:${hex(ITEMS[k].color)}"></i>`;
+  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Vorteil ×1,5 · Nachteil ×0,67 im Druck gegen Druck derselben Zone</small></div>`;
+}
 // ---------- Infokarte: zeigt beim Bauen und beim Zeigen auf ein Gebäude nur, was für dieses Gebäude zählt ----------
 const CAT_NAME = (k: string) =>
   k === 'hq' ? 'Haupthaus' : RECIPES[k] ? 'Verarbeitung' : PRESSURE[k] ? 'Druck' : k === 'miner' ? 'Gewinnung' : k === 'remove' ? 'Werkzeug' : 'Logistik';
@@ -1396,8 +1351,6 @@ const PURPOSE: Record<string, string> = {
   miner: 'Fördert das Vorkommen, auf dem er steht.',
   outpost: 'Schiebt die Grenze weit, aber sanft.',
   tower: 'Hält eine kleine Fläche sehr fest.',
-  beacon: 'Sehr starker Druck auf großer Fläche.',
-  siege: 'Schwächt gegnerisches Gebiet. Nimmt nichts ein.',
   remove: 'Eigene Gebäude entfernen (auch Rechtsklick).',
 };
 const chip = (k: number, n?: number | string) => `<span class="chip"><i class="dot" style="background:${hex(ITEMS[k].color)}"></i>${n !== undefined ? `${n} ` : ''}${ITEM_NAME[k]}</span>`;
@@ -1405,7 +1358,7 @@ const kv = (k: string, v: string) => `<div class="kv2"><span>${k}</span><b>${v}<
 function cardHtml(kind: string, b?: any): string {
   const owner = b ? (watching() || pvp() ? NAME()[b.p] : b.p === ME() ? 'deins' : 'Gegner') : '';
   let h = `<div class="ch"><img src="${iconURL(kind, b ? b.p : ME())}" alt=""><div><b>${kind === 'remove' ? 'Abreißen' : KIND_NAME[kind as Kind]}</b><small>${CAT_NAME(kind)}${owner ? ` · ${owner}` : ''}</small></div></div>`;
-  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? `Stellt ${ITEM_NAME[RECIPES[kind].output[0]]} her.` : '')}</p>`;
+  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
   const r = RECIPES[kind],
     pr = PRESSURE[kind];
   const tech = S ? S.players[b ? b.p : ME()].tech : { pressure: 0, miner: 0 };
@@ -1415,9 +1368,9 @@ function cardHtml(kind: string, b?: any): string {
     h += `<div class="flowrow">${ins}<em>→</em>${chip(r.output[0], Math.round(r.output[1] * c * 10) / 10)}<small>pro Minute</small></div>`;
     h += kv('Größe', `${r.n} Felder`);
   } else if (pr) {
-    const pb = (100 + CONFIG.pressureTechBonus * tech.pressure) / 100;
-    h += `<div class="flowrow">${pr.fuels.map((f) => chip(f, '')).join('<em>/</em>')}<small>${perMin(pr.burnTicks)} Stück pro Minute</small></div>`;
-    h += kv('Druck', pr.fuels.map((f) => `${ITEM_NAME[f]} ${Math.round(pr.strength * ITEMS[f].fuel * pb)}`).join(' · '));
+    h += `<div class="flowrow">${[ITEM.ruby, ITEM.emerald, ITEM.sapphire].map((f) => chip(f)).join('<em>/</em>')}<small>${perMin(pr.burnTicks)} Stück pro Minute · Druck ${pr.strength}</small></div>`;
+    h += `<div class="flowrow">${[ITEM.amber, ITEM.amethyst, ITEM.turquoise].map((f) => chip(f)).join('<em>/</em>')}<small>Mischsteine: Druck ${pr.strength * 2}, wirken mit beiden Farben</small></div>`;
+    h += cycleHtml();
     h += kv('Reichweite', `${pr.reach} Felder`);
     h += kv('Aufbau', `${Math.round(pr.buildTicks / CONFIG.ticksPerSecond)} s`);
   } else if (kind === 'miner') {
@@ -1426,7 +1379,7 @@ function cardHtml(kind: string, b?: any): string {
     const list = dep ? [[String(dep), MINING[dep]] as const] : Object.entries(MINING);
     h += `<div class="flowrow">${list.map(([i, m]) => chip(+i, Math.round(perMin(m.time) * f * 10) / 10)).join('<em>/</em>')}<small>pro Minute</small></div>`;
   } else if (kind === 'belt' || kind === 'tunnel') h += kv('Durchsatz', rates('belt'));
-  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst ${techFor(kind) === "tier3" ? "Stufe 3" : "Stufe 2"} im Haupthaus erforschen</div>`;
+  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst Stufe 2 im Haupthaus erforschen</div>`;
   if (b && b.busy !== undefined && kind !== 'hq') {
     const st = RECIPES[kind] ? (b.timer > 0 ? 'arbeitet' : 'wartet auf Waren') : pr ? (b.mult > 0 ? `brennt ${ITEMS.find((x) => x.fuel === b.mult)?.name ?? ''}` : 'ohne Brennstoff') : '';
     h += `<div class="busy"><span>Auslastung${st ? ` · ${st}` : ''}</span><b>${b.busy}%</b><div class="bar"><i style="width:${Math.min(100, b.busy)}%;background:${hex(busyColor(b.busy))}"></i></div></div>`;
@@ -1612,7 +1565,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.24';
+const VERSION = '0.25';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

@@ -103,6 +103,7 @@ function snapshot() {
       item: b.item,
       prog: b.prog,
       mult: b.mult,
+      burnA: b.burnA,
       eff: b.eff,
       build: PRESSURE[b.kind] ? b.build / PRESSURE[b.kind].buildTicks : 1,
       fuel: b.fuel,

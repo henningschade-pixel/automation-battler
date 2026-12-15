@@ -1,4 +1,4 @@
-import { BELTLIKE, BRENNWERT, CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
@@ -26,7 +26,8 @@ export interface B {
   outq: number[];
   timer: number;
   fuel: number;
-  mult: number;
+  mult: number; // Grunddruck der Ware, die gerade brennt (0 = nichts)
+  burnA: number; // Ware, die gerade brennt (bestimmt die Farbe des Drucks)
   build: number; // Aufbau-Fortschritt in Ticks (Druckgebäude)
   eff: number; // Wirkung in % (Druckgebäude): Anteil des Drucks, der nicht im eigenen Kernland verpufft; -1 = brennt nicht
   rr: number;
@@ -73,6 +74,9 @@ export interface PlayerState {
   fill: Record<string, number[]>; // schon eingezahlt für die laufende Stufe, je Stoff
   cred: Record<string, number>; // Verteilzähler (gewichtetes Rundlaufverfahren, ganzzahlig und deterministisch)
 }
+
+/** Faktor (Promille) von Farbmaske m gegen Farbmaske n; Maske 0 (Haupthaus) ist farblos und wirkt immer 1:1 */
+const FACTOR = Array.from({ length: 8 }, (_, m) => Array.from({ length: 8 }, (_, n) => (m && n ? maskFactor(m, n) : 1000)));
 
 /** Abfalltabelle exp(-d/reach) in Q16 je Zehntelkachel. Nur IEEE-Multiplikation (deterministisch auf allen Rechnern):
  *  der Faktor je Zehntelkachel wird einmal auf 24 Bit gerundet, danach nur noch potenziert. */
@@ -125,8 +129,8 @@ export class Sim {
   bAt: Int32Array;
   pp: Int32Array; // Druck Spieler (x10)
   pa: Int32Array; // Druck KI (x10)
-  ep: Int32Array; // Zersetzung durch Belagerer des Spielers (wirkt auf Gebiet der KI)
-  ea: Int32Array; // Zersetzung durch Belagerer der KI
+  ep: Int32Array; // vorherrschende Farbe (Maske) des Drucks von Blau je Kachel (Anzeige)
+  ea: Int32Array; // vorherrschende Farbe des Drucks von Rot je Kachel
   buildings = new Map<number, B>();
   nextId = 1;
   version = 0;
@@ -215,28 +219,23 @@ export class Sim {
     // Lage der Vorkommen in Kachelbreiten relativ zum eigenen Haupthaus (linke Hälfte, die rechte ist gedreht).
     // Zwischen Basis, Mitte und Front liegt viel Platz, damit Ketten und ihre Bänder als eigene Systeme erkennbar bleiben.
     const X = (dx: number) => cx0 + dx;
-    // eigene Basis: Erz nah am Haupthaus, weitere Erzfelder auf dem Weg nach vorn
-    blob(X(5), midY - 6, 2.0, ITEM.ore);
-    blob(X(5), midY + 6, 2.0, ITEM.ore);
-    blob(X(21), midY - 19, 2.6, ITEM.ore);
-    blob(X(21), midY + 19, 2.6, ITEM.ore);
-    blob(X(35), midY, 3.0, ITEM.ore);
-    blob(X(45), midY - 28, 2.2, ITEM.ore);
-    blob(X(45), midY + 28, 2.2, ITEM.ore);
-    // Hinterland: Kohle und Kristall liegen hinter dem eigenen Haupthaus, jede Seite hat eigene Vorkommen.
-    // Stahl und Linse entstehen also hinten und müssen per Band nach vorn an die Front.
-    blob(X(7), midY - 14, 2.4, ITEM.coal);
-    blob(X(7), midY + 14, 2.4, ITEM.coal);
-    // etwas Erz direkt neben der Kohle: ein Stahlwerk im Hinterland kommt ohne lange Barren-Leitung aus
-    blob(X(14), midY - 19, 2.0, ITEM.ore);
-    blob(X(14), midY + 19, 2.0, ITEM.ore);
-    blob(X(2), midY - 26, 2.6, ITEM.crystal);
-    blob(X(2), midY + 26, 2.6, ITEM.crystal);
-    // umkämpft bleibt nur Stufe 3: Uranit im Zentrum und oben/unten auf der Mittellinie (die Blobs liegen über der
-    // Mittellinie und werden von der Drehung zur anderen Hälfte ergänzt)
-    blob(mid, uy(h - 1) / 2, 3.0, ITEM.uranite);
-    blob(mid, 9, 2.6, ITEM.uranite);
-    blob(mid, uy(h - 1) - 9, 2.6, ITEM.uranite);
+    // Farbfelder. Jede Basis hat kleine Felder aller drei Farben (Rot oben, Grün vorn, Blau unten), damit jede Seite
+    // von Anfang an jede Farbe raffinieren kann. Die großen Felder liegen dazwischen und sind umkämpft:
+    // Wer mehr von einer Farbe braucht, muss Gebiet dorthin schieben.
+    const OR = ITEM.rubyOre,
+      OG = ITEM.emeraldOre,
+      OB = ITEM.sapphireOre;
+    blob(X(2), midY - 8, 2.0, OR);
+    blob(X(7), midY, 1.6, OG);
+    blob(X(2), midY + 8, 2.0, OB);
+    // Mittelfeld der eigenen Hälfte: je ein mittleres Feld
+    blob(X(18), midY - 18, 2.4, OG);
+    blob(X(18), midY + 18, 2.4, OR);
+    blob(X(24), midY, 2.2, OB);
+    // umkämpft: große Felder nahe der Mittellinie (die gedrehte Hälfte liefert jeweils das Gegenstück)
+    blob(mid - 9, midY - 26, 3.2, OB);
+    blob(mid - 9, midY + 26, 3.2, OG);
+    blob(mid - 6, midY, 3.0, OR);
     // halbe Drehung
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) if (ux(x, y) > mid) this.deposit[this.idx(x, y)] = this.deposit[this.idx(w - 1 - x, h - 1 - y)];
@@ -326,6 +325,7 @@ export class Sim {
       timer: 0,
       fuel: 0,
       mult: 0,
+      burnA: 0,
       build: 0,
       eff: -1,
       rr: 0,
@@ -551,7 +551,7 @@ export class Sim {
       add(this.owner[i]);
     }
     for (const b of this.buildings.values()) {
-      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.build); add(b.eff);
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff);
       for (const n of b.inv) add(n);
       add(b.outq.length);
     }
@@ -623,7 +623,7 @@ export class Sim {
           st.diverted[item]++;
           st.divertedBy[t] = (st.divertedBy[t] ?? 0) + 1;
           // was das Stück verbrannt an Druck gebracht hätte (volle Aufbaustufe, aktuelle Druckstärke)
-          st.forgone += Math.trunc((pr.strength * ITEMS[item].fuel * pr.burnTicks * (100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure)) / 100);
+          st.forgone += pr.strength * ITEMS[item].fuel * pr.burnTicks;
           this.pay(b.p, t, item, 1);
           b.made[item]++; // als "abgezweigt" gezählt (Druckgebäude erzeugen sonst nichts)
           this.levelUp(b.p, t);
@@ -696,7 +696,8 @@ export class Sim {
           this.stats[b.p].burned[best]++;
           b.fuel = pr.burnTicks;
           b.mult = ITEMS[best].fuel;
-        } else b.mult = 0;
+          b.burnA = best;
+        } else (b.mult = 0), (b.burnA = 0);
       }
       if (b.mult > 0 && b.build < pr.buildTicks) b.build++;
       if (b.mult > 0) b.busyT++;
@@ -796,21 +797,20 @@ export class Sim {
     if (b.kind === 'hq') return [CONFIG.hq.strength * 10, CONFIG.hq.reach];
     const def = PRESSURE[b.kind];
     if (def && b.mult > 0) {
-      const bonus = 100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure;
       const ramp = Math.min(b.build, def.buildTicks);
-      const S = Math.trunc((def.strength * 10 * b.mult * bonus * ramp) / (100 * def.buildTicks));
+      const S = Math.trunc((def.strength * 10 * b.mult * ramp) / def.buildTicks);
       return [S, def.reach];
     }
     return [0, 0];
   }
 
   updateTerritory() {
-    const { pp, pa, ep, ea, v, owner, zX2, zY, zTiles } = this;
+    const { pp, pa, v, owner, zX2, zY, zTiles } = this;
     const NZ = zTiles.length;
     const zp = new Int32Array(NZ),
-      za = new Int32Array(NZ),
-      xp = new Int32Array(NZ), // Zersetzung (Belagerer) je Seite
-      xa = new Int32Array(NZ);
+      za = new Int32Array(NZ);
+    // Druck je Seite und Farbe (Maske 0 = farblos: Haupthaus; 1..6 Grund- und Mischfarben)
+    const col = [0, 1].map(() => Array.from({ length: 8 }, () => new Int32Array(NZ)));
     // Druck eines Gebäudes auf alle Zonen verteilen: S * exp(-d / reach) (Tabelle in Q16).
     // d = Abstand vom Schwerpunkt des Gebäudes zum Mittelpunkt der Zone in Kachelbreiten, ganzzahlig gerechnet in Zehnteln.
     const spread = (b: B, S: number, R: number, fn: (z: number, add: number) => void) => {
@@ -838,15 +838,15 @@ export class Sim {
       }
       act.push([b, S, R]);
       if (PRESSURE[b.kind]) {
-        const st = this.stats[b.p];
-        const ue = CONFIG.territory.updateEvery;
-        const bonus = 100 + CONFIG.pressureTechBonus * this.players[b.p].tech.pressure;
-        st.pressure += S * ue;
-        st.techGain += (S - Math.trunc((S * 100) / bonus)) * ue;
+        this.stats[b.p].pressure += S * CONFIG.territory.updateEvery;
         press[b.p] += S;
       }
-      const arr = PRESSURE[b.kind]?.erode ? (b.p === 0 ? xp : xa) : b.p === 0 ? zp : za;
-      spread(b, S, R, (z, add) => (arr[z] += add));
+      const arr = b.p === 0 ? zp : za;
+      const ca = col[b.p][b.kind === 'hq' ? 0 : ITEMS[b.burnA].mask];
+      spread(b, S, R, (z, add) => {
+        arr[z] += add;
+        ca[z] += add;
+      });
     }
     this.pressNow = press;
     // Wirkung je Druckgebäude: Anteil seines Drucks, der etwas bewegt. Auf einer Zone, die schon voll eigen ist,
@@ -860,16 +860,9 @@ export class Sim {
         const sg = b.p === 0 ? 1 : -1;
         let tot = 0,
           use = 0;
-        const erode = !!PRESSURE[b.kind].erode;
         spread(b, S, R, (z, add) => {
           tot += add;
-          const i0 = zTiles[z][0];
-          const vv = sg * v[i0];
-          // Belagerer wirkt nur, wo der Besitzanteil noch auf der Seite des Gegners steht
-          if (erode) {
-            if (vv <= 0 && owner[i0] === 2 - b.p) use += add; // auch das Halten auf 0 zählt
-            return;
-          }
+          const vv = sg * v[zTiles[z][0]];
           const u = vv < max ? 1000 : own[z] > 0 ? Math.min(1000, Math.trunc((en[z] * 1000) / own[z])) : en[z] > 0 ? 1000 : 0;
           use += Math.trunc((add * u) / 1000);
         });
@@ -880,68 +873,60 @@ export class Sim {
       crit = CONFIG.territory.critical,
       gain = CONFIG.territory.gain;
     let changed = false;
-    // Konter: Druck des Angreifers a in Zonen des Verteidigers d zählt nur mit den Druckstärke-Stufen,
-    // die das Bollwerk von d nicht aufhebt; Durchbruch von a hebt Bollwerk-Stufen auf.
-    const TB = CONFIG.pressureTechBonus;
-    const cnt = [0, 1].map((a) => {
-      const ta = this.players[a].tech,
-        td = this.players[1 - a].tech;
-      const L = ta.pressure;
-      const withB = Math.max(0, L - Math.max(0, td.wall - ta.breach));
-      const noB = Math.max(0, L - td.wall);
-      return { den: 100 + TB * L, withB: 100 + TB * withB, noB: 100 + TB * noB, on: td.wall > 0 && L > 0 };
-    });
-    const ue = CONFIG.territory.updateEvery;
-    const counter = (a: number, P: number) => {
-      const c = cnt[a];
-      if (!c.on || !P) return P;
-      const got = Math.trunc((P * c.withB) / c.den),
-        nob = Math.trunc((P * c.noB) / c.den);
-      this.stats[a].lostToWall += (P - got) * ue;
-      this.stats[a].breachRestored += (got - nob) * ue;
-      this.stats[1 - a].wallBlocked += (P - got) * ue;
-      return got;
+    // Farbkreislauf, Druck gegen Druck: Jede Farbe einer Seite wirkt mit dem Faktor gegen den Farbmix des Gegners in
+    // derselben Zone (gewichtet nach dessen Anteilen). Ohne Gegendruck zählt sie einfach.
+    const F = FACTOR;
+    const eff = (a: number, z: number, tot: number, foeTot: number) => {
+      if (!foeTot || !tot) return tot;
+      const ca = col[a],
+        cb = col[1 - a];
+      let sum = 0;
+      for (let m = 0; m < 8; m++) {
+        const P = ca[m][z];
+        if (!P) continue;
+        let f = 0;
+        for (let n = 0; n < 8; n++) if (cb[n][z]) f += cb[n][z] * F[m][n];
+        sum += Math.trunc((P * Math.trunc(f / foeTot)) / 1000);
+      }
+      return sum;
     };
-    {
-      for (let z = 0; z < NZ; z++) {
-        const i0 = zTiles[z][0];
-        // Druck wirkt überproportional (P^1,5, bei Druck 10 unverändert): Konzentration und Druckforschung setzen sich gegen
-        // gleich viel, aber verteilten Gegendruck durch, statt in einem Patt zu enden
-        // Verteidigung im eigenen Gebiet zählt nur zu defense % (Angriff hat Vorteil, Fronten bleiben in Bewegung)
-        const o0 = owner[i0];
-        const D = CONFIG.territory.defense;
-        // Belagerer heben in gegnerischen Zonen auch den Verteidigungsdruck auf (nicht in eigenen Zonen: sie schützen nichts)
-        const zpc = o0 === 2 ? counter(0, zp[z]) : zp[z];
-        const zac = o0 === 1 ? counter(1, za[z]) : za[z];
-        const dp = o0 === 1 && xa[z] ? Math.max(0, zpc - xa[z]) : zpc;
-        const da = o0 === 2 && xp[z] ? Math.max(0, zac - xp[z]) : zac;
-        const net = boost(o0 === 1 ? Math.trunc((dp * D) / 100) : dp) - boost(o0 === 2 ? Math.trunc((da * D) / 100) : da);
-        let nv = v[i0];
-        if (net !== 0) {
-          nv += Math.trunc((net * gain) / 10);
-          if (nv > max) nv = max;
-          if (nv < -max) nv = -max;
-        }
-        // Belagerer: zieht den Besitzanteil gegnerischer Zonen Richtung null, unabhängig vom Gegendruck, aber nie darüber hinaus.
-        // Auf eigenen Zonen wirkt er nicht: er schützt nichts.
-        if (o0 === 2 && nv < 0 && xp[z]) nv = Math.min(0, nv + Math.trunc((boost(xp[z]) * gain) / 10));
-        if (o0 === 1 && nv > 0 && xa[z]) nv = Math.max(0, nv - Math.trunc((boost(xa[z]) * gain) / 10));
-        let o = owner[i0];
-        if (nv >= crit && o !== 1) {
-          o = 1;
-          changed = true;
-        } else if (nv <= -crit && o !== 2) {
-          o = 2;
-          changed = true;
-        }
-        for (const i of zTiles[z]) {
-            v[i] = nv;
-            owner[i] = o;
-            pp[i] = zp[z];
-            pa[i] = za[z];
-            ep[i] = xp[z];
-            ea[i] = xa[z];
-          }
+    for (let z = 0; z < NZ; z++) {
+      const i0 = zTiles[z][0];
+      // Druck wirkt überproportional (P^1,5): Konzentration setzt sich gegen gleich viel, aber verteilten Gegendruck durch.
+      // Verteidigung im eigenen Gebiet zählt nur zu defense % (Angriff hat Vorteil, Fronten bleiben in Bewegung)
+      const o0 = owner[i0];
+      const D = CONFIG.territory.defense;
+      const dp = eff(0, z, zp[z], za[z]),
+        da = eff(1, z, za[z], zp[z]);
+      const net = boost(o0 === 1 ? Math.trunc((dp * D) / 100) : dp) - boost(o0 === 2 ? Math.trunc((da * D) / 100) : da);
+      let nv = v[i0];
+      if (net !== 0) {
+        nv += Math.trunc((net * gain) / 10);
+        if (nv > max) nv = max;
+        if (nv < -max) nv = -max;
+      }
+      let o = owner[i0];
+      if (nv >= crit && o !== 1) {
+        o = 1;
+        changed = true;
+      } else if (nv <= -crit && o !== 2) {
+        o = 2;
+        changed = true;
+      }
+      // vorherrschende Farbe je Seite (für die Anzeige)
+      let m0 = 0,
+        m1 = 0;
+      for (let m = 1; m < 8; m++) {
+        if (col[0][m][z] > col[0][m0][z]) m0 = m;
+        if (col[1][m][z] > col[1][m1][z]) m1 = m;
+      }
+      for (const i of zTiles[z]) {
+        v[i] = nv;
+        owner[i] = o;
+        pp[i] = zp[z];
+        pa[i] = za[z];
+        this.ep[i] = m0;
+        this.ea[i] = m1;
       }
     }
     if (!changed) return;

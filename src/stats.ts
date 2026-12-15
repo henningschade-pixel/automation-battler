@@ -109,28 +109,16 @@ export function renderStats(d: StatsData, names: string[]): string {
       <h3 style="color:${SIDE[p]}">${names[p]}${d.winner === p ? ' · Sieg' : ''}</h3>
       <div class="kv"><span>Gebiet am Ende / Höchststand</span><b>${last ? last.terr[p] : '–'} / ${st.maxTerr} Kacheln</b></div>
       <div class="kv"><span>Ø Druck aller Druckgebäude</span><b>${fmtN(st.pressure / T / 10)}</b></div>
-      <div class="kv hl"><span>Druck geopfert fürs Einlagern</span><b>${fmtN(forg)} Druck·min</b></div>
-      <div class="kv hl"><span>Druck gewonnen durch Druckstärke</span><b>${fmtN(gain)} Druck·min</b></div>
-      <div class="kv hl"><span>Rendite der Regler</span><b>${roi}</b></div>
-      ${st.wallBlocked || st.lostToWall ? `<div class="kv hl"><span>Bollwerk hob gegnerischen Druck auf</span><b>${fmtN(dmin(st.wallBlocked))} Druck·min</b></div>
-      <div class="kv"><span>Eigener Druck am gegnerischen Bollwerk verloren</span><b>${fmtN(dmin(st.lostToWall))} Druck·min</b></div>
-      <div class="kv hl"><span>Durchbruch holte davon zurück</span><b>${fmtN(dmin(st.breachRestored))} Druck·min</b></div>` : '<div class="kv"><span>Konter</span><b>keine gewirkt</b></div>'}
       <div class="kv"><span>Verbrannt</span><b>${items(st.burned)}</b></div>
-      <div class="kv"><span>In Upgrades abgezweigt</span><b>${items(st.diverted)}</b></div>
-      ${divBy ? `<div class="note" style="text-align:right">${divBy}</div>` : ''}
       <div class="kv"><span>Ins Haupthaus geliefert</span><b>${items(st.toHq)}</b></div>
       <div class="lv">${lv || '<span class="note">keine Upgrades</span>'}</div>
     </div>`;
   };
   const legend = [...TECHS, 'druck'].map((c) => `<span><i class="dot" style="background:${CAT_COL[c]}"></i>${c === 'druck' ? 'Druck (Rest)' : CONFIG.tech[c].short}</span>`).join('');
   return `<h2>Auswertung</h2>
-    <p class="note">${d.winner >= 0 ? `${d.endReason}. ` : 'Zwischenstand. '}Dauer ${clock(d.tick)}.
-    „Druck geopfert“: was die abgezweigten Stücke verbrannt an Druck gebracht hätten. „Druck gewonnen“: der Anteil des erzeugten Drucks, der von Druckstärke-Stufen stammt.
-    Rendite über 100 % heißt: Das Einlagern hat sich bis hierhin ausgezahlt.</p>
+    <p class="note">${d.winner >= 0 ? `${d.endReason}. ` : 'Zwischenstand. '}Dauer ${clock(d.tick)}.</p>
     <div class="sgrid">${side(0)}${side(1)}</div>
     <div class="sgrid">${lineChart('Gebiet', d.samples, (s, p) => s.terr[p], 'Kacheln')}${lineChart('Druck', d.samples, (s, p) => s.press[p], 'Summe aller Druckgebäude')}</div>
-    <div class="sgrid">${allocChart(0, names[0], d)}${allocChart(1, names[1], d)}</div>
-    <div class="slegend">${legend}</div>
     <p style="margin-top:14px;text-align:center"><button id="statsclose" class="on">Schließen</button></p>`;
 }
 
