@@ -1000,14 +1000,21 @@ $('usebtn').addEventListener('click', () => {
 const techBox = $('tech');
 const TECHS = Object.keys(CONFIG.tech);
 let techSel = 'pressure';
-techBox.innerHTML =
+/** Reglerspalten: eigene als Schieberegler, fremde (KI, Zuschauen) als reine Anzeige in der Seitenfarbe */
+const colsHtml = (readonly: boolean) =>
   TECHS.map(
     (id) => `<div class="col" data-col="${id}" title="${CONFIG.tech[id].name}"><span class="pct">0%</span>
-      <input type="range" min="0" max="100" step="${CONFIG.alloc.step}" value="0" data-tech="${id}" aria-label="Anteil für ${CONFIG.tech[id].name}">
+      ${readonly ? '<span class="well v"><i></i></span>' : `<input type="range" min="0" max="100" step="${CONFIG.alloc.step}" value="0" data-tech="${id}" aria-label="Anteil für ${CONFIG.tech[id].name}">`}
       <span class="prog"><i></i></span><span class="name">${CONFIG.tech[id].short}</span><span class="lvl"></span></div>`,
   ).join('') +
   `<div class="col" data-col="druck" title="Rest: wird in den Druckgebäuden verbrannt"><span class="pct">100%</span><span class="well"><i></i></span>
     <span class="prog" style="visibility:hidden"></span><span class="name">Druck</span><span class="lvl">Rest</span></div>`;
+techBox.innerHTML = colsHtml(false);
+const viewBoxes = [0, 1].map((p) => {
+  const el = $(`techv${p}`);
+  el.innerHTML = colsHtml(true);
+  return el;
+});
 const sliders = [...techBox.querySelectorAll<HTMLInputElement>('input[type=range]')];
 let sliding = false;
 for (const sl of sliders) {
@@ -1035,22 +1042,22 @@ function selectTech(id: string) {
   techSel = id;
   updateTech();
 }
-function updateTech() {
-  if (!S || watching()) return;
-  const me = S.players[ME()];
+function paintCols(box: HTMLElement, me: any, sel: string) {
   let sum = 0;
   for (const id of TECHS) {
-    const col = techBox.querySelector<HTMLElement>(`[data-col="${id}"]`)!;
-    const sl = col.querySelector('input')!;
+    const col = box.querySelector<HTMLElement>(`[data-col="${id}"]`)!;
+    const sl = col.querySelector('input');
     const v = me.alloc[id];
     sum += v;
-    if (!sliding || document.activeElement !== sl) if (+sl.value !== v) sl.value = String(v);
     const lvl = me.tech[id];
     const cost = techCost(id, lvl);
     const gate = !!CONFIG.tech[id].needs && !me.tech[CONFIG.tech[id].needs!];
-    sl.disabled = !cost || watching();
+    if (sl) {
+      if (!sliding || document.activeElement !== sl) if (+sl.value !== v) sl.value = String(v);
+      sl.disabled = !cost || watching();
+    } else (col.querySelector('.well i') as HTMLElement).style.height = `${v}%`;
     col.classList.toggle('done', !cost);
-    col.classList.toggle('sel', id === techSel);
+    col.classList.toggle('sel', id === sel);
     let have = 0,
       tot = 0;
     if (cost) for (const k in cost) (have += Math.min(cost[k], me.fill[id][+k])), (tot += cost[k]);
@@ -1063,9 +1070,29 @@ function updateTech() {
     const le = col.querySelector('.lvl')!;
     if (le.textContent !== lt) le.textContent = lt;
   }
-  const dr = techBox.querySelector<HTMLElement>('[data-col="druck"]')!;
+  const dr = box.querySelector<HTMLElement>('[data-col="druck"]')!;
   dr.querySelector('.pct')!.textContent = `${100 - sum}%`;
   (dr.querySelector('.well i') as HTMLElement).style.height = `${100 - sum}%`;
+}
+/** Welche Seiten nur angezeigt werden: beim Zuschauen beide, gegen die KI deren Seite; im Online-Spiel bleiben die Regler geheim */
+const viewSides = () => (!S ? [] : watching() ? [0, 1] : S.profiles?.[1 - ME()] ? [1 - ME()] : []);
+function updateTech() {
+  if (!S) return;
+  const vs = viewSides();
+  for (const p of [0, 1]) {
+    const show = vs.includes(p);
+    viewBoxes[p].hidden = !show;
+    $(`techv${p}h`).hidden = !show;
+    if (show) {
+      paintCols(viewBoxes[p], S.players[p], '');
+      const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
+      const ht = `Regler ${watching() || pvp() ? NAME()[p] : 'KI'}${prof}`;
+      if ($(`techv${p}h`).textContent !== ht) $(`techv${p}h`).textContent = ht;
+    }
+  }
+  if (watching()) return;
+  const me = S.players[ME()];
+  paintCols(techBox, me, techSel);
   // Details der gewählten Kategorie
   const def = CONFIG.tech[techSel];
   const lvl = me.tech[techSel];
@@ -1368,7 +1395,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.18';
+const VERSION = '0.19';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
