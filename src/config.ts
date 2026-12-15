@@ -90,32 +90,33 @@ export const CONFIG = {
   minerTechBonus: 25, // % schneller pro Tech-Stufe
   pressureTechBonus: 25, // % mehr Druck pro Tech-Stufe
 
-  // Tech-Pfade am Haupthaus: Kosten je Stufe als { Stoff: Menge }
+  // Upgrades. where 'hq': Forschung im Haupthaus, gezielt gewählt und aus dem Haupthaus-Lager bezahlt.
+  // where 'front': Front-Regler, gespeist aus einem Anteil jeder Lieferung an Druckgebäude.
+  // Kosten je Stufe als { Stoff: Menge }
   tech: {
-    tier2: { short: 'St. 2', name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
-    tier3: { short: 'St. 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
-    belt: { short: 'Band', name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
-    miner: { short: 'Bohr.', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
+    tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
+    tier3: { where: 'hq', short: 'St. 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
+    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
+    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
     // Druckstärke hat keine Obergrenze: Stufe n (ab 0 gezählt) kostet step, danach je Stufe grow % mehr (ganzzahlig gerechnet).
     // Jede Stufe bringt gleich viel (+pressureTechBonus % vom Grunddruck), wird aber immer teurer: Früh lohnt Sparen sehr,
     // später kaum noch. Den Regler zur richtigen Zeit zurückzudrehen ist Teil der Entscheidung.
     // item BRENNWERT (0): jeder Brennstoff zählt mit seinem Druckfaktor (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16).
     // So zweigt der Regler auch Barren ab: Sparen kostet spürbar Druck an der Front, statt nur den Stahl-Überschuss zu nutzen.
-    pressure: { short: 'Stärke', name: 'Druckstärke', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+    pressure: { where: 'front', short: 'Stärke', name: 'Druckstärke', costs: [], endless: { item: 0, step: 50, grow: 30 } },
     // Konter (Angriff > Durchbruch > Bollwerk > Angriff), Kosten wie Druckstärke:
     // Bollwerk: jede Stufe hebt in deinem Gebiet eine Druckstärke-Stufe des Gegners auf. Macht selbst keinen Druck.
     // Durchbruch: jede Stufe hebt eine Bollwerk-Stufe des Gegners auf. Nutzlos ohne eigene Druckstärke oder gegnerisches Bollwerk.
-    wall: { short: 'Bollw.', name: 'Bollwerk', costs: [], endless: { item: 0, step: 50, grow: 30 } },
-    breach: { short: 'Durchb.', name: 'Durchbruch', costs: [], endless: { item: 0, step: 50, grow: 30 } },
-  } as Record<string, { short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
+    wall: { where: 'front', short: 'Bollw.', name: 'Bollwerk', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+    breach: { where: 'front', short: 'Durchb.', name: 'Durchbruch', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+  } as Record<string, { where: 'hq' | 'front'; short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
-  // Upgrades laufen automatisch voll. Jede Seite stellt je Upgrade-Kategorie einen Anteil ein (Regler 0-100 %, zusammen höchstens 100 %).
-  // - Lieferungen an Druckgebäude: Von jedem Stück geht im Mittel dieser Anteil in die Kategorie (sofern sie das Stück
-  //   gerade braucht), der Rest wird verbrannt und macht Druck. Abgezweigte Stücke belegen keinen Platz im Gebäude.
-  // - Lieferungen ans Haupthaus landen im Lager; Kategorien mit Anteil über 0 holen sich daraus, was ihnen fehlt.
-  // Ist eine Stufe voll, ist sie sofort erforscht und die nächste beginnt.
+  // Front-Regler (nur Kategorien mit where 'front'): Jede Seite stellt je Kategorie einen Anteil ein (0-100 %, zusammen
+  // höchstens 100 %). Von jedem Stück, das an einem Druckgebäude ankommt, geht im Mittel dieser Anteil in die Kategorie
+  // (sofern sie das Stück gerade braucht), der Rest wird verbrannt und macht Druck. Ist eine Stufe voll, beginnt die nächste.
+  // Forschung im Haupthaus läuft getrennt davon: Lieferungen ans Haupthaus landen im Lager, die gewählte Forschung bezahlt daraus.
   alloc: {
-    start: { tier2: 30 } as Record<string, number>, // Startstellung der Regler
+    start: {} as Record<string, number>, // Startstellung der Regler
     step: 5, // Raster der Regler in %
   },
 
@@ -185,6 +186,8 @@ export function techCost(tech: string, lvl: number): Record<number, number> | un
   }
   return undefined;
 }
+export const HQ_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t].where === 'hq');
+export const FRONT_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t].where === 'front');
 export function techFor(kind: Kind): string {
   return RECIPES[kind]?.tech || PRESSURE[kind]?.tech || '';
 }

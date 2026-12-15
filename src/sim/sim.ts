@@ -1,4 +1,4 @@
-import { BELTLIKE, BRENNWERT, CONFIG, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
@@ -68,7 +68,8 @@ export interface StatSample {
 export interface PlayerState {
   tech: Record<string, number>;
   store: number[];
-  alloc: Record<string, number>; // Regler je Upgrade-Kategorie in %, Summe <= 100; der Rest geht in Druck
+  alloc: Record<string, number>; // Front-Regler je Kategorie in %, Summe <= 100; der Rest geht in Druck
+  research: string; // laufende Forschung im Haupthaus ('' = keine); bezahlt aus dem Lager
   fill: Record<string, number[]>; // schon eingezahlt für die laufende Stufe, je Stoff
   cred: Record<string, number>; // Verteilzähler (gewichtetes Rundlaufverfahren, ganzzahlig und deterministisch)
 }
@@ -163,9 +164,10 @@ export class Sim {
       this.players.push({
         tech: Object.fromEntries(techs.map((t) => [t, 0])),
         store: new Array(N_ITEMS).fill(0),
-        alloc: Object.fromEntries(techs.map((t) => [t, CONFIG.alloc.start[t] ?? 0])),
+        alloc: Object.fromEntries(FRONT_TECHS.map((t) => [t, CONFIG.alloc.start[t] ?? 0])),
+        research: '',
         fill: Object.fromEntries(techs.map((t) => [t, new Array(N_ITEMS).fill(0)])),
-        cred: Object.fromEntries([...techs, 'druck'].map((t) => [t, 0])),
+        cred: Object.fromEntries([...FRONT_TECHS, 'druck'].map((t) => [t, 0])),
       });
     this.genMap();
     this.ais = [0, 1].map((p) => (profiles[p] ? new AI(p, seed ^ (p ? 0x5bd1e995 : 0x2c1b3c6d), profiles[p]!) : null));
@@ -422,10 +424,16 @@ export class Sim {
       for (const t in ps.alloc) if (t !== c.tech) others += ps.alloc[t];
       ps.alloc[c.tech] = Math.min(v, 100 - others);
     } else if (c.t === 'research') {
-      // sofort fertigstellen, was noch fehlt, aus dem Lager (die Regler machen das sonst nach und nach)
+      // Forschung im Haupthaus wählen ('' oder dieselbe noch einmal = abbrechen; schon Eingezahltes bleibt erhalten)
       const ps = this.players[c.p];
+      if (!c.tech || c.tech === ps.research) {
+        ps.research = '';
+        return;
+      }
+      if (!HQ_TECHS.includes(c.tech)) return;
       const cost = techCost(c.tech, ps.tech[c.tech] ?? 0);
       if (!cost || this.gated(c.p, c.tech)) return;
+      ps.research = c.tech;
       this.pullTech(c.p, c.tech);
     }
   }
@@ -493,10 +501,11 @@ export class Sim {
     return best === 'druck' ? '' : best;
   }
 
-  /** Kategorien mit Regler über 0 holen sich aus dem Haupthaus-Lager, was ihrer laufenden Stufe fehlt */
+  /** Die gewählte Forschung holt sich aus dem Haupthaus-Lager, was ihr fehlt. Ist die Stufe fertig, endet die Forschung:
+   *  die nächste wählt der Spieler bewusst (die Front-Regler bedienen sich nicht am Lager). */
   pullStore(p: number) {
     const ps = this.players[p];
-    for (const t in ps.alloc) if (ps.alloc[t]) this.pullTech(p, t);
+    if (ps.research) this.pullTech(p, ps.research);
   }
 
   /** Aus dem Lager einzahlen, was der laufenden Stufe fehlt */
@@ -517,7 +526,10 @@ export class Sim {
         moved = true;
       }
     }
-    if (moved) this.levelUp(p, t);
+    if (!moved) return;
+    const before = ps.tech[t];
+    this.levelUp(p, t);
+    if (ps.tech[t] !== before && ps.research === t) ps.research = '';
   }
 
   /** Seiten heißen Blau/Rot statt Du/KI: KI gegen KI oder Mensch gegen Mensch */
@@ -549,6 +561,7 @@ export class Sim {
       for (const k in p.alloc) add(p.alloc[k]);
       for (const k in p.fill) for (const n of p.fill[k]) add(n);
       for (const k in p.cred) add(p.cred[k]);
+      add(HQ_TECHS.indexOf(p.research) + 1);
     }
     return h >>> 0;
   }

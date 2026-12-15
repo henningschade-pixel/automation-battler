@@ -1,4 +1,4 @@
-import { AIConfig, aiConfig, CONFIG, ITEM, Kind, PRESSURE, RECIPES, size } from '../config';
+import { AIConfig, aiConfig, CONFIG, ITEM, Kind, PRESSURE, RECIPES, size, techCost } from '../config';
 import { AQ, AR, centroidU, dirTo, fromQ, hexDist, opp, SHAPES, step, toQ, ux, uy } from '../hex';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
@@ -46,23 +46,31 @@ export class AI {
 
     this.validate();
 
-    // Forschung: dieselben Regler wie beim Menschen. Vor Stufe 2 alles in Stufe 2, danach Band-/Bohrertempo und
-    // Druckstärke (ohne Obergrenze). Stufe 3 nutzt die KI nicht.
+    // Forschung im Haupthaus: dieselbe Wahl wie beim Menschen. Zuerst Stufe 2, danach abwechselnd Band- und Bohrertempo,
+    // solange keine Linse nötig ist. Stufe 3 nutzt die KI nicht.
     const ps = sim.players[this.p];
+    if (!ps.research) {
+      const ok = (t: string) => {
+        const c = techCost(t, ps.tech[t]);
+        if (!c || c[ITEM.lens] || sim.gated(this.p, t)) return false;
+        // Band und Bohrer erst wählen, wenn das Lager die Stufe schon bezahlen kann (sonst hängt die Forschung fest)
+        return t === 'tier2' || Object.keys(c).every((k) => ps.store[+k] + ps.fill[t][+k] >= c[+k]);
+      };
+      const pick = !ps.tech.tier2 ? 'tier2' : ['belt', 'miner'].filter(ok).sort((a, b) => ps.tech[a] - ps.tech[b])[0];
+      if (pick) cmds.push({ t: 'research', p: this.p, tech: pick });
+    }
+    // Front-Regler: Druckstärke, Konter (Bollwerk gegen Druckstärke, Durchbruch gegen Bollwerk); der Rest macht Druck.
+    // Liegt der Gegner mit Druckstärke vor dem eigenen Bollwerk, geht ein Teil ins Bollwerk; hat er mehr Bollwerk,
+    // als der eigene Durchbruch aufhebt, ein Teil in Durchbruch. Die Stufen des Gegners sind öffentlich.
     const U = this.cfg.upgradeShare;
     const r5 = (v: number) => Math.round(v / 5) * 5;
-    // Band- und Bohrertempo je 10 %, der Rest des Upgrade-Anteils in Druckstärke
-    // Konter: Liegt der Gegner mit Druckstärke vor dem eigenen Bollwerk, geht ein Teil ins Bollwerk;
-    // hat er mehr Bollwerk, als der eigene Durchbruch aufhebt, ein Teil in Durchbruch. Die Stufen des Gegners sind öffentlich.
     const op = sim.players[1 - this.p].tech;
     const rem = Math.max(0, U - 20);
     const needWall = op.pressure - ps.tech.wall >= this.cfg.counterGap;
     const needBreach = ps.tech.pressure > 0 && op.wall - ps.tech.breach >= this.cfg.counterGap;
     const wall = needWall ? r5(rem * 0.4) : 0,
       breach = needBreach ? r5(rem * 0.3) : 0;
-    const alloc: Record<string, number> = ps.tech.tier2
-      ? { tier2: 0, tier3: 0, pressure: rem - wall - breach, belt: 10, miner: 10, wall, breach }
-      : { tier2: r5(Math.max(30, U)), tier3: 0, pressure: 0, belt: 0, miner: 0, wall: 0, breach: 0 };
+    const alloc: Record<string, number> = ps.tech.tier2 ? { pressure: rem - wall - breach, wall, breach } : { pressure: 0, wall: 0, breach: 0 };
     // erst senken, dann erhöhen, damit die Summe nie über 100 % läuft
     for (const up of [false, true])
       for (const t in alloc) if ((alloc[t] > ps.alloc[t]) === up && alloc[t] !== ps.alloc[t]) cmds.push({ t: "alloc", p: this.p, tech: t, v: alloc[t] });
@@ -70,14 +78,17 @@ export class AI {
     // Forschung fertig (ausser Kern-Tech): Haupthaus-Zuleitung wird zur Front-Kette
     // Barren-Leitung bleibt, solange Forschung Barren braucht; Kern-Leitung, solange Kern gebraucht wird
     // Die Barren-Leitung zum Haupthaus wird zur Front, sobald keine reine Barren-Forschung mehr offen ist
-    const barrenOnly = Object.keys(CONFIG.tech).some((t) => {
+    const aiTechs = ['tier2', 'belt', 'miner'];
+    const barrenOnly = aiTechs.some((t) => {
       const cost = CONFIG.tech[t].costs[ps.tech[t]];
-      return cost && Object.keys(cost).every((k) => +k === ITEM.barren);
+      // Barren-Leitung bleibt, solange Band/Bohrer (ohne Linse) mehr Barren brauchen, als im Lager liegen
+      return cost && cost[ITEM.barren] && !cost[ITEM.lens] && ps.store[ITEM.barren] + ps.fill[t][ITEM.barren] < cost[ITEM.barren];
     });
     // Stahl-Leitung zum Haupthaus bleibt, solange eine Forschung nur Stahl braucht
-    const steelOnly = Object.keys(CONFIG.tech).some((t) => {
+    // (mit Forschung im Haupthaus: solange Band/Bohrer eine Stufe mit Stahl, aber ohne Linse offen haben)
+    const steelOnly = aiTechs.some((t) => {
       const cost = CONFIG.tech[t].costs[ps.tech[t]];
-      return cost && Object.keys(cost).every((k) => +k === ITEM.steel);
+      return cost && cost[ITEM.steel] && !cost[ITEM.lens] && ps.store[ITEM.steel] + ps.fill[t][ITEM.steel] < cost[ITEM.steel];
     });
     for (const c of this.chains)
       if (c.purpose === 'hq' && (c.kern ? !steelOnly : !barrenOnly)) {
