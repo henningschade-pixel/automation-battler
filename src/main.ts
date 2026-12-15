@@ -1106,7 +1106,11 @@ function updateTech() {
     txt = `<b>${def.name}</b>${multi ? ` → Stufe ${lvl + 1}` : ''}: ${parts.join(', ')}`;
     if (def.needs && !me.tech[def.needs]) txt += ` · wartet auf ${CONFIG.tech[def.needs].short}`;
     else if (!me.alloc[techSel]) txt += ' · Regler steht auf 0';
-    if (def.endless) txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck${def.endless.item === 0 ? '. Brennwert: Barren 1, Stahl 3, Brennstab 6, Fokuskern 16' : ''}`;
+    const op = S.players[1 - ME()].tech;
+    if (techSel === 'pressure') txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck. Im Gebiet des Gegners wirken davon ${Math.max(0, me.tech.pressure - Math.max(0, op.wall - me.tech.breach))} (sein Bollwerk ${op.wall}, dein Durchbruch ${me.tech.breach})`;
+    else if (techSel === 'wall') txt += ` · hebt in deinem Gebiet je Stufe eine gegnerische Druckstärke-Stufe auf (Gegner: Druckstärke ${op.pressure}, Durchbruch ${op.breach})`;
+    else if (techSel === 'breach') txt += ` · hebt je Stufe eine Bollwerk-Stufe des Gegners auf (Gegner: Bollwerk ${op.wall})`;
+    if (def.endless?.item === 0) txt += '. Brennwert: Barren 1, Stahl 3, Brennstab 6, Fokuskern 16';
   }
   if ($('techinfo').innerHTML !== txt) $('techinfo').innerHTML = txt;
 }
@@ -1206,7 +1210,7 @@ function updateHud() {
     const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
     const al = S.players[p].alloc ?? {};
     const sum = Object.values(al).reduce((a: number, n: any) => a + n, 0) as number;
-    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druck ${t.pressure} · ${sum}% in Upgrades</span>`;
+    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druckstärke ${t.pressure}, Bollwerk ${t.wall}, Durchbruch ${t.breach} · ${sum}% in Upgrades</span>`;
   };
   const aiHtml = (watching() ? [0, 1] : [1 - ME()]).map(techLine).join('');
   if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
@@ -1409,7 +1413,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.20';
+const VERSION = '0.21';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

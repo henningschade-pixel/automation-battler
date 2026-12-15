@@ -52,6 +52,9 @@ export interface SideStats {
   forgone: number; // Druck, den die abgezweigten Stücke beim Verbrennen gemacht hätten (Druck x Ticks)
   levels: [string, number, number][]; // [Kategorie, Stufe, Tick]
   maxTerr: number;
+  wallBlocked: number; // gegnerischer Druck, den das eigene Bollwerk aufgehoben hat (Druck x Ticks)
+  lostToWall: number; // eigener Druck, den das gegnerische Bollwerk aufgehoben hat
+  breachRestored: number; // eigener Druck, den Durchbruch gegen das gegnerische Bollwerk zurückgeholt hat
 }
 export interface StatSample {
   tick: number;
@@ -132,7 +135,7 @@ export class Sim {
   events: string[] = [];
 
   timeLimit: number; // Minuten, 0 = ohne Zeitlimit
-  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0 }));
+  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0, wallBlocked: 0, lostToWall: 0, breachRestored: 0 }));
   samples: StatSample[] = [];
   pressNow = [0, 0];
   static SAMPLE = 600; // alle 30 s ein Messpunkt
@@ -814,6 +817,28 @@ export class Sim {
       crit = CONFIG.territory.critical,
       gain = CONFIG.territory.gain;
     let changed = false;
+    // Konter: Druck des Angreifers a in Zonen des Verteidigers d zählt nur mit den Druckstärke-Stufen,
+    // die das Bollwerk von d nicht aufhebt; Durchbruch von a hebt Bollwerk-Stufen auf.
+    const TB = CONFIG.pressureTechBonus;
+    const cnt = [0, 1].map((a) => {
+      const ta = this.players[a].tech,
+        td = this.players[1 - a].tech;
+      const L = ta.pressure;
+      const withB = Math.max(0, L - Math.max(0, td.wall - ta.breach));
+      const noB = Math.max(0, L - td.wall);
+      return { den: 100 + TB * L, withB: 100 + TB * withB, noB: 100 + TB * noB, on: td.wall > 0 && L > 0 };
+    });
+    const ue = CONFIG.territory.updateEvery;
+    const counter = (a: number, P: number) => {
+      const c = cnt[a];
+      if (!c.on || !P) return P;
+      const got = Math.trunc((P * c.withB) / c.den),
+        nob = Math.trunc((P * c.noB) / c.den);
+      this.stats[a].lostToWall += (P - got) * ue;
+      this.stats[a].breachRestored += (got - nob) * ue;
+      this.stats[1 - a].wallBlocked += (P - got) * ue;
+      return got;
+    };
     for (let zy = 0; zy < ch; zy++)
       for (let zx = 0; zx < cw; zx++) {
         const z = zy * cw + zx;
@@ -824,8 +849,10 @@ export class Sim {
         const o0 = owner[this.idx(zx * C, zy * C)];
         const D = CONFIG.territory.defense;
         // Belagerer heben in gegnerischen Zonen auch den Verteidigungsdruck auf (nicht in eigenen Zonen: sie schützen nichts)
-        const dp = o0 === 1 && xa[z] ? Math.max(0, zp[z] - xa[z]) : zp[z];
-        const da = o0 === 2 && xp[z] ? Math.max(0, za[z] - xp[z]) : za[z];
+        const zpc = o0 === 2 ? counter(0, zp[z]) : zp[z];
+        const zac = o0 === 1 ? counter(1, za[z]) : za[z];
+        const dp = o0 === 1 && xa[z] ? Math.max(0, zpc - xa[z]) : zpc;
+        const da = o0 === 2 && xp[z] ? Math.max(0, zac - xp[z]) : zac;
         const net = boost(o0 === 1 ? Math.trunc((dp * D) / 100) : dp) - boost(o0 === 2 ? Math.trunc((da * D) / 100) : da);
         let nv = v[i0];
         if (net !== 0) {

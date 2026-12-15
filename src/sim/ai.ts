@@ -51,9 +51,17 @@ export class AI {
     const U = this.cfg.upgradeShare;
     const r5 = (v: number) => Math.round(v / 5) * 5;
     // Band- und Bohrertempo je 10 %, der Rest des Upgrade-Anteils in Druckstärke
+    // Konter: Liegt der Gegner mit Druckstärke vor dem eigenen Bollwerk, geht ein Teil ins Bollwerk;
+    // hat er mehr Bollwerk, als der eigene Durchbruch aufhebt, ein Teil in Durchbruch. Die Stufen des Gegners sind öffentlich.
+    const op = sim.players[1 - this.p].tech;
+    const rem = Math.max(0, U - 20);
+    const needWall = op.pressure - ps.tech.wall >= this.cfg.counterGap;
+    const needBreach = ps.tech.pressure > 0 && op.wall - ps.tech.breach >= this.cfg.counterGap;
+    const wall = needWall ? r5(rem * 0.4) : 0,
+      breach = needBreach ? r5(rem * 0.3) : 0;
     const alloc: Record<string, number> = ps.tech.tier2
-      ? { tier2: 0, tier3: 0, pressure: r5(Math.max(0, U - 20)), belt: 10, miner: 10 }
-      : { tier2: r5(Math.max(30, U)), tier3: 0, pressure: 0, belt: 0, miner: 0 };
+      ? { tier2: 0, tier3: 0, pressure: rem - wall - breach, belt: 10, miner: 10, wall, breach }
+      : { tier2: r5(Math.max(30, U)), tier3: 0, pressure: 0, belt: 0, miner: 0, wall: 0, breach: 0 };
     // erst senken, dann erhöhen, damit die Summe nie über 100 % läuft
     for (const up of [false, true])
       for (const t in alloc) if ((alloc[t] > ps.alloc[t]) === up && alloc[t] !== ps.alloc[t]) cmds.push({ t: "alloc", p: this.p, tech: t, v: alloc[t] });

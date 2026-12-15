@@ -13,7 +13,7 @@
 :root{color-scheme:dark;--bg:#12161a;--panel:#1c2228;--line:#2c343d;--ink:#e8edf2;--dim:#9aa6b2;--p0:#3aa0ff;--p1:#ff5b45;--hi:#ffffff}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:1fr 230px;grid-template-areas:"top top" "game side" "bottom side"}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:1fr 270px;grid-template-areas:"top top" "game side" "bottom side"}
 button{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;min-height:34px}
 button:hover:not(:disabled){border-color:#4a5562;background:#2c343d}
 button:focus-visible{outline:2px solid var(--p0);outline-offset:1px}
@@ -39,13 +39,13 @@ aside h2{font:700 15px "Chakra Petch",sans-serif;margin:0}
 aside p{margin:0;color:var(--dim);font-size:12.5px}
 #store{display:flex;gap:12px;font-weight:600}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-.tech{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;align-items:end;text-align:center;font-size:11px}
+.tech{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;align-items:end;text-align:center;font-size:11px}
 .tech .col{display:grid;justify-items:center;gap:3px;padding:4px 0;border-radius:6px;cursor:pointer}
 .tech .col.sel{background:#252c34}
 .tech .col.done{opacity:.5}
 .tech .pct{font-weight:700;font-variant-numeric:tabular-nums}
 .tech .lvl{color:var(--dim)}
-.tech input[type=range]{writing-mode:vertical-lr;direction:rtl;width:22px;height:110px;margin:0;accent-color:var(--p0);cursor:ns-resize}
+.tech input[type=range]{writing-mode:vertical-lr;direction:rtl;width:18px;height:110px;margin:0;accent-color:var(--p0);cursor:ns-resize}
 .tech input[type=range]:disabled{cursor:default}
 .tech .well{width:14px;height:110px;background:#0d1013;border-radius:7px;position:relative;overflow:hidden;border:1px solid var(--line)}
 .tech .well i{position:absolute;left:0;right:0;bottom:0;background:#ffb020}
@@ -53,9 +53,9 @@ aside p{margin:0;color:var(--dim);font-size:12.5px}
 .tech.view .well{height:70px}.tech.view .col{cursor:default}
 .tech[hidden]{display:none}
 .vh{font:600 12px Inter,sans-serif;margin:4px 0 -6px}.vh.p0{color:var(--p0)}.vh.p1{color:var(--p1)}
-.tech .prog{width:30px;height:4px;background:#0d1013;border-radius:2px;overflow:hidden}
+.tech .prog{width:26px;height:4px;background:#0d1013;border-radius:2px;overflow:hidden}
 .tech .prog i{display:block;height:100%;background:#7fd38a}
-.tech .name{font-weight:600;line-height:1.1;font-size:10px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.tech .name{font-weight:600;line-height:1.1;font-size:9.5px;letter-spacing:-.03em;white-space:nowrap}
 #techinfo{font-size:12px;color:var(--dim);min-height:34px;margin-bottom:6px}
 .pips{display:flex;gap:3px;align-items:center}
 .pip{width:9px;height:9px;border-radius:2px;background:#0d1013;border:1px solid #4a5562}
@@ -174,6 +174,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
         <li>Upgrades (Stufe 2 und 3, Bandtempo, Bohrertempo, Druckstärke) laufen über die senkrechten Regler im Seitenpanel. Schiebst du einen Regler hoch, geht dieser Anteil jeder Lieferung an deine Druckgebäude in das Upgrade, statt zu verbrennen. Der Rest macht Druck. Ist eine Stufe voll, ist sie sofort erforscht.</li>
         <li>Was du per Band ins Haupthaus lieferst, landet im Lager und fließt in jedes Upgrade, dessen Regler über 0 steht.</li>
         <li>Druckstärke hat keine Obergrenze: Jede Stufe gibt +25 % Druck auf alle Druckgebäude und kostet 30 % mehr Brennwert als die vorige (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16). Was du einlagerst, fehlt solange an der Front: Sparen oder sofort Druck machen? Die Auswertung zeigt, ob es sich gelohnt hat.</li>
+        <li>Konter: <b>Bollwerk</b> hebt in deinem Gebiet je Stufe eine Druckstärke-Stufe des Gegners auf. <b>Durchbruch</b> hebt je Stufe eine Bollwerk-Stufe des Gegners auf. Beide machen selbst keinen Druck: Gegen reinen Angriff ist Durchbruch verschwendet, gegen Bollwerk die Druckstärke. Die Stufen des Gegners stehen im Seitenpanel.</li>
         <li>Die KI nutzt dieselben Regler. Ihre Stellung siehst du im Seitenpanel unter deinen.</li>
       </ul>
       <h3>Online gegen einen Menschen</h3>
