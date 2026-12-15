@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, size, techFor } from './config';
+import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
 import { BUILD, MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpRestart, mpResume, mpSaved } from './net/mp';
 
@@ -121,7 +121,6 @@ let lastOwnerKey = '';
 let lastRates = '';
 let lastLive = '';
 const beltWare = new Map<number, number>(); // Band-ID -> zuletzt transportierte Ware
-let lastTech = '';
 
 let worker: Worker;
 const netStats = { insync: 0, desync: 0 };
@@ -494,7 +493,7 @@ function liveTxt(b: any) {
   if (b.kind === 'hq') return u ? `liefert ins Lager ${u}/min` : 'keine Lieferungen';
   if (u) parts.push(`verbraucht ${u}/min`);
   else if (b.kind !== 'miner') parts.push('verbraucht nichts');
-  if (m) parts.push(`erzeugt ${m}/min`);
+  if (m) parts.push(PRESSURE[b.kind] ? `in Upgrades ${m}/min` : `erzeugt ${m}/min`);
   parts.push(`Auslastung ${b.busy}%`);
   return parts.join(' · ');
 }
@@ -997,20 +996,92 @@ $('usebtn').addEventListener('click', () => {
   $('usebtn').classList.toggle('on', showUse);
 });
 
+// ---------- Upgrade-Regler: ein senkrechter Schieberegler je Kategorie, der Rest geht in Druck ----------
 const techBox = $('tech');
+const TECHS = Object.keys(CONFIG.tech);
+let techSel = 'pressure';
+techBox.innerHTML =
+  TECHS.map(
+    (id) => `<div class="col" data-col="${id}" title="${CONFIG.tech[id].name}"><span class="pct">0%</span>
+      <input type="range" min="0" max="100" step="${CONFIG.alloc.step}" value="0" data-tech="${id}" aria-label="Anteil für ${CONFIG.tech[id].name}">
+      <span class="prog"><i></i></span><span class="name">${CONFIG.tech[id].short}</span><span class="lvl"></span></div>`,
+  ).join('') +
+  `<div class="col" data-col="druck" title="Rest: wird in den Druckgebäuden verbrannt"><span class="pct">100%</span><span class="well"><i></i></span>
+    <span class="prog" style="visibility:hidden"></span><span class="name">Druck</span><span class="lvl">Rest</span></div>`;
+const sliders = [...techBox.querySelectorAll<HTMLInputElement>('input[type=range]')];
+let sliding = false;
+for (const sl of sliders) {
+  sl.addEventListener('pointerdown', () => (sliding = true));
+  sl.addEventListener('focus', () => selectTech(sl.dataset.tech!));
+  sl.addEventListener('input', () => {
+    if (!S) return;
+    const id = sl.dataset.tech!;
+    const al = S.players[ME()].alloc;
+    let others = 0;
+    for (const t of TECHS) if (t !== id) others += al[t];
+    if (+sl.value > 100 - others) sl.value = String(100 - others);
+    if (+sl.value === al[id]) return;
+    al[id] = +sl.value; // sofort anzeigen, die Sim bestätigt mit dem nächsten Stand
+    send({ t: 'cmd', cmd: { t: 'alloc', p: ME(), tech: id, v: +sl.value } });
+    updateTech();
+  });
+}
+window.addEventListener('pointerup', () => (sliding = false));
 techBox.addEventListener('click', (e) => {
-  const btn = (e.target as HTMLElement).closest('button');
-  if (!btn?.dataset.tech || !S) return;
-  const def = CONFIG.tech[btn.dataset.tech];
-  const me = S.players[ME()];
-  const cost = def.costs[me.tech[btn.dataset.tech]];
-  if (!cost) return toast(`${def.name} ist fertig erforscht`);
-  if (def.needs && !me.tech[def.needs]) return toast(`Zuerst ${CONFIG.tech[def.needs].name} erforschen.`);
-  const miss = Object.keys(cost).filter((k) => me.store[+k] < cost[+k]);
-  if (miss.length)
-    return toast(`Zu wenig im Haupthaus-Lager. Leite ${miss.map((k) => ITEM_NAME[+k]).join(' und ')} per Band ins Haupthaus.`);
-  send({ t: 'cmd', cmd: { t: 'research', p: ME(), tech: btn.dataset.tech } });
+  const col = (e.target as HTMLElement).closest<HTMLElement>('[data-col]');
+  if (col && col.dataset.col !== 'druck') selectTech(col.dataset.col!);
 });
+function selectTech(id: string) {
+  techSel = id;
+  updateTech();
+}
+function updateTech() {
+  if (!S || watching()) return;
+  const me = S.players[ME()];
+  let sum = 0;
+  for (const id of TECHS) {
+    const col = techBox.querySelector<HTMLElement>(`[data-col="${id}"]`)!;
+    const sl = col.querySelector('input')!;
+    const v = me.alloc[id];
+    sum += v;
+    if (!sliding || document.activeElement !== sl) if (+sl.value !== v) sl.value = String(v);
+    const lvl = me.tech[id];
+    const cost = techCost(id, lvl);
+    const gate = !!CONFIG.tech[id].needs && !me.tech[CONFIG.tech[id].needs!];
+    sl.disabled = !cost || watching();
+    col.classList.toggle('done', !cost);
+    col.classList.toggle('sel', id === techSel);
+    let have = 0,
+      tot = 0;
+    if (cost) for (const k in cost) (have += Math.min(cost[k], me.fill[id][+k])), (tot += cost[k]);
+    (col.querySelector('.prog i') as HTMLElement).style.width = `${tot ? (have / tot) * 100 : 100}%`;
+    const pct = col.querySelector('.pct')!;
+    const pt = gate && v ? `${v}%·` : `${v}%`;
+    if (pct.textContent !== pt) pct.textContent = pt;
+    const multi = CONFIG.tech[id].costs.length > 1 || !!CONFIG.tech[id].endless;
+    const lt = !cost ? '✓' : multi ? `St. ${lvl}` : lvl ? '✓' : '';
+    const le = col.querySelector('.lvl')!;
+    if (le.textContent !== lt) le.textContent = lt;
+  }
+  const dr = techBox.querySelector<HTMLElement>('[data-col="druck"]')!;
+  dr.querySelector('.pct')!.textContent = `${100 - sum}%`;
+  (dr.querySelector('.well i') as HTMLElement).style.height = `${100 - sum}%`;
+  // Details der gewählten Kategorie
+  const def = CONFIG.tech[techSel];
+  const lvl = me.tech[techSel];
+  const cost = techCost(techSel, lvl);
+  let txt: string;
+  if (!cost) txt = `<b>${def.name}</b>: fertig erforscht. Ein Regler hier geht in Druck.`;
+  else {
+    const parts = Object.entries(cost).map(([k, n]) => `${Math.min(n, me.fill[techSel][+k])}/${n} ${ITEM_NAME[+k]}`);
+    const multi = def.costs.length > 1 || !!def.endless;
+    txt = `<b>${def.name}</b>${multi ? ` → Stufe ${lvl + 1}` : ''}: ${parts.join(', ')}`;
+    if (def.needs && !me.tech[def.needs]) txt += ` · wartet auf ${CONFIG.tech[def.needs].short}`;
+    else if (!me.alloc[techSel]) txt += ' · Regler steht auf 0';
+    if (def.endless) txt += ` · ohne Obergrenze, je Stufe +${CONFIG.pressureTechBonus} % Druck`;
+  }
+  if ($('techinfo').innerHTML !== txt) $('techinfo').innerHTML = txt;
+}
 
 function fmt(t: number) {
   const s = Math.max(0, Math.floor(t / CONFIG.ticksPerSecond));
@@ -1052,27 +1123,9 @@ function updateHud() {
     ? [0, 1].map((p) => `<div class="storerow p${p}"><b>${NAME()[p]}</b>${storeOf(S.players[p].store)}</div>`).join('')
     : storeOf(me.store);
   if ($('store').innerHTML !== storeHtml) $('store').innerHTML = storeHtml;
-  const techHtml = Object.entries(CONFIG.tech)
-    .map(([id, def]) => {
-      const lvl = me.tech[id];
-      const cost = def.costs[lvl];
-      const gate = def.needs && !me.tech[def.needs];
-      const can = cost && !gate && Object.keys(cost).every((k) => me.store[+k] >= cost[+k]);
-      const list = (c: Record<number, number>) => Object.entries(c).map(([k, n]) => `${n} ${ITEM_NAME[+k]}`).join(' + ');
-      let costTxt = cost ? `Kosten: ${list(cost)}` : 'Fertig erforscht';
-      if (cost && gate) costTxt += ` · erst ${CONFIG.tech[def.needs!].name.split(':')[0]}`;
-      else if (cost && !can) {
-        const miss: Record<number, number> = {};
-        for (const k in cost) if (me.store[+k] < cost[k]) miss[+k] = cost[k] - me.store[+k];
-        costTxt += ` · es fehlen ${list(miss)}`;
-      } else if (cost) costTxt += ' · jetzt erforschen';
-      const pips = def.costs.map((_, i) => `<i class="pip${i < lvl ? ' on' : ''}"></i>`).join('');
-      return `<button data-tech="${id}" class="${can ? 'ready' : cost ? 'short' : 'done'}"><b>${def.name}</b><span class="pips">${pips}</span><small>${costTxt}</small></button>`;
-    })
-    .join('');
-  // nur bei Änderung neu aufbauen, sonst geht ein Klick zwischen Drücken und Loslassen verloren
-  if (techHtml !== lastTech) techBox.innerHTML = lastTech = techHtml;
+  updateTech();
   techBox.style.display = watching() ? 'none' : '';
+  for (const id of ['upgh', 'upghint', 'techinfo']) $(id).hidden = watching();
   $('storehint').hidden = watching();
   ($('store') as HTMLElement).style.flexDirection = watching() ? 'column' : '';
   for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
@@ -1123,7 +1176,9 @@ function updateHud() {
   const techLine = (p: number) => {
     const t = S.players[p].tech;
     const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
-    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druck ${t.pressure}</span>`;
+    const al = S.players[p].alloc ?? {};
+    const sum = Object.values(al).reduce((a: number, n: any) => a + n, 0) as number;
+    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}, Druck ${t.pressure} · ${sum}% in Upgrades</span>`;
   };
   const aiHtml = (watching() ? [0, 1] : [1 - ME()]).map(techLine).join('');
   if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
@@ -1313,7 +1368,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.17.1';
+const VERSION = '0.18';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

@@ -90,12 +90,23 @@ export const CONFIG = {
 
   // Tech-Pfade am Haupthaus: Kosten je Stufe als { Stoff: Menge }
   tech: {
-    tier2: { name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
-    tier3: { name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
-    belt: { name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
-    miner: { name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
-    pressure: { name: 'Druckstärke', costs: [{ [ITEM.steel]: 15 }, { [ITEM.steel]: 50 }, { [ITEM.steel]: 60, [ITEM.lens]: 15 }, { [ITEM.steel]: 60, [ITEM.focus]: 8 }] },
-  } as Record<string, { name: string; costs: Record<number, number>[]; needs?: string }>,
+    tier2: { short: 'Stufe 2', name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
+    tier3: { short: 'Stufe 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
+    belt: { short: 'Band', name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
+    miner: { short: 'Bohrer', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
+    // Druckstärke hat keine Obergrenze: nach den festen Stufen kostet Stufe n (ab 0 gezählt) endless.step * (n + 1) Stück endless.item
+    pressure: { short: 'Stärke', name: 'Druckstärke', costs: [{ [ITEM.steel]: 15 }, { [ITEM.steel]: 40 }], endless: { item: ITEM.steel, step: 20 } },
+  } as Record<string, { short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number } }>,
+
+  // Upgrades laufen automatisch voll. Jede Seite stellt je Upgrade-Kategorie einen Anteil ein (Regler 0-100 %, zusammen höchstens 100 %).
+  // - Lieferungen an Druckgebäude: Von jedem Stück geht im Mittel dieser Anteil in die Kategorie (sofern sie das Stück
+  //   gerade braucht), der Rest wird verbrannt und macht Druck. Abgezweigte Stücke belegen keinen Platz im Gebäude.
+  // - Lieferungen ans Haupthaus landen im Lager; Kategorien mit Anteil über 0 holen sich daraus, was ihnen fehlt.
+  // Ist eine Stufe voll, ist sie sofort erforscht und die nächste beginnt.
+  alloc: {
+    start: { tier2: 30 } as Record<string, number>, // Startstellung der Regler
+    step: 5, // Raster der Regler in %
+  },
 
   // Verpuffender Druck: Ein Druckgebäude, dessen Wirkung (Anteil des Drucks, der Gebiet bewegt oder Gegnerdruck aufhebt)
   // unter below % liegt, wirkt nur noch im eigenen Kernland. Es wird markiert; die KI baut es nach ticks ab und versorgt neue Front.
@@ -110,20 +121,23 @@ export const CONFIG = {
     maxChainNodes: 4,
     maxRoute: 70, // längste Bandstrecke, die die KI plant
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
+    upgradeShare: 50, // Summe der Upgrade-Regler in % (Band und Bohrer je 10, Rest Druckstärke); der Rest jeder Lieferung macht Druck
     siegeRatio: 1, // Stahl-Ketten: ein Belagerer je so viele andere Druckgebäude (0 = keine Belagerer)
   },
 
   // KI-Verhaltensprofile: überschreiben einzelne Werte aus ai (für KI-gegen-KI und Balancing-Beobachtung)
   aiProfiles: {
     normal: { name: 'Normal' },
-    aggressiv: { name: 'Aggressiv', clusterMinutes: [0, 1, 2, 4, 6, 8, 10, 13, 16, 20], maxChainNodes: 5, towerThreshold: 25, steelMinute: 6 },
-    oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, steelMinute: 3 },
+    aggressiv: { name: 'Aggressiv', clusterMinutes: [0, 1, 2, 4, 6, 8, 10, 13, 16, 20], maxChainNodes: 5, towerThreshold: 25, steelMinute: 6, upgradeShare: 35 },
+    oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, steelMinute: 3, upgradeShare: 70 },
     vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2, siegeRatio: 2 },
     ohneBelagerer: { name: 'Ohne Belagerer', siegeRatio: 0 },
+    sparer: { name: 'Sparer', upgradeShare: 80 },
+    druck: { name: 'Nur Druck', upgradeShare: 20 },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number; siegeRatio: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number; siegeRatio: number; upgradeShare: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };
@@ -140,6 +154,14 @@ export function size(kind: Kind): [number, number] {
   if (RECIPES[kind]) return [RECIPES[kind].w, RECIPES[kind].h];
   if (PRESSURE[kind]) return [PRESSURE[kind].w, PRESSURE[kind].h];
   return [1, 1];
+}
+/** Kosten der Stufe lvl (ab 0) einer Upgrade-Kategorie; undefined = keine weitere Stufe */
+export function techCost(tech: string, lvl: number): Record<number, number> | undefined {
+  const def = CONFIG.tech[tech];
+  if (!def) return undefined;
+  if (lvl < def.costs.length) return def.costs[lvl];
+  if (def.endless) return { [def.endless.item]: def.endless.step * (lvl + 1) };
+  return undefined;
 }
 export function techFor(kind: Kind): string {
   return RECIPES[kind]?.tech || PRESSURE[kind]?.tech || '';

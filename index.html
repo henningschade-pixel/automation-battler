@@ -39,13 +39,20 @@ aside h2{font:700 15px "Chakra Petch",sans-serif;margin:0}
 aside p{margin:0;color:var(--dim);font-size:12.5px}
 #store{display:flex;gap:12px;font-weight:600}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-#tech{display:grid;gap:6px}
-#tech button{display:grid;grid-template-columns:1fr auto;text-align:left;gap:2px 6px;padding:8px 10px}
-#tech small{grid-column:1/-1;color:var(--dim)}
-#tech .ready{border-color:var(--p0);background:#163049}
-#tech .ready small{color:#9fd0ff}
-#tech .short b{color:var(--dim)}
-#tech .done{opacity:.6}
+#tech{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;align-items:end;text-align:center;font-size:11px}
+#tech .col{display:grid;justify-items:center;gap:3px;padding:4px 0;border-radius:6px;cursor:pointer}
+#tech .col.sel{background:#252c34}
+#tech .col.done{opacity:.5}
+#tech .pct{font-weight:700;font-variant-numeric:tabular-nums}
+#tech .lvl{color:var(--dim)}
+#tech input[type=range]{writing-mode:vertical-lr;direction:rtl;width:22px;height:110px;margin:0;accent-color:var(--p0);cursor:ns-resize}
+#tech input[type=range]:disabled{cursor:default}
+#tech .well{width:14px;height:110px;background:#0d1013;border-radius:7px;position:relative;overflow:hidden;border:1px solid var(--line)}
+#tech .well i{position:absolute;left:0;right:0;bottom:0;background:#ffb020}
+#tech .prog{width:30px;height:4px;background:#0d1013;border-radius:2px;overflow:hidden}
+#tech .prog i{display:block;height:100%;background:#7fd38a}
+#tech .name{font-weight:600;line-height:1.1;font-size:10px;letter-spacing:-.02em;overflow-wrap:anywhere}
+#techinfo{font-size:12px;color:var(--dim);min-height:34px}
 .pips{display:flex;gap:3px;align-items:center}
 .pip{width:9px;height:9px;border-radius:2px;background:#0d1013;border:1px solid #4a5562}
 .pip.on{background:var(--p0);border-color:var(--p0)}
@@ -186,8 +193,11 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 <aside>
   <h2>Haupthaus-Lager</h2>
   <div id="store"></div>
-  <p id="storehint">Forschung kostet veredelte Stoffe aus diesem Lager. Leite sie per Band ins Haupthaus.</p>
+  <p id="storehint">Was ins Haupthaus geliefert wird, landet hier und fließt in alle Upgrades, deren Regler über 0 steht.</p>
+  <h2 id="upgh">Upgrades</h2>
+  <p id="upghint">Regler hochschieben: Dieser Anteil jeder Lieferung an deine Druckgebäude läuft in das Upgrade, statt zu verbrennen. Ist eine Stufe voll, ist sie erforscht. Der Rest macht Druck.</p>
   <div id="tech"></div>
+  <div id="techinfo"></div>
   <div id="aitech"></div>
   <h2>Ist-Verbrauch <small style="font-weight:400;color:var(--dim)">(letzte 30 s, je Minute)</small></h2>
   <div class="rates" id="live"></div>
