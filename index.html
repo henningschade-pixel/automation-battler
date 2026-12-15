@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Automation-Battler Prototyp</title>
-<meta name="claude:search" content="Spielbarer Browser-Prototyp eines Automationsspiels: Man baut Bohrer, Schmelzen und Foerderbaender und liefert Barren an Druckgebäude, die Gebiet gegen einen KI-Gegner erobern. Dunkle Sechseckkarte mit blauem und rotem Territorium, Werkzeugleiste unten und Tech-Panel rechts. Aehnlich einem Fabrikbau- und Territoriumsspiel.">
+<meta name="claude:search" content="Spielbarer Browser-Prototyp eines Automationsspiels: Man baut Bohrer, Schleifereien und Foerderbaender und liefert farbige Edelsteine an Druckgebäude, die Gebiet gegen einen KI-Gegner erobern. Dunkle Sechseckkarte mit blauem und rotem Territorium, Werkzeugleiste unten und Tech-Panel rechts. Aehnlich einem Fabrikbau- und Territoriumsspiel.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -93,6 +93,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
 .rs b{font-weight:600;white-space:nowrap}.rs .lv{color:var(--dim);font-weight:400}
 .rs .rc{display:flex;flex-wrap:wrap;gap:4px;grid-column:1/-1}
 .rs .rc span{background:#0d1013;border-radius:4px;padding:1px 6px;color:var(--dim)}.rs .rc span.ok{color:#8fe0ad}
+.cycle{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-weight:600;font-size:12.5px}.cycle em{font-style:normal;font-weight:400;color:var(--dim)}.cycle small{width:100%;color:var(--dim);font-weight:400}
 .rs .bar{grid-column:1/-1;height:5px}.rs .bar i{background:#7fd38a}
 .rs button{min-height:26px;padding:2px 9px;font-size:12px}
 .rs.act{border-color:var(--p0)}.rs.done{opacity:.5}.rs.gate{opacity:.6}
@@ -170,23 +171,19 @@ aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cur
     <div class="card">
       <h2>Druck statt Armeen</h2>
       <p>Du bist <b class="p0">Blau</b>, die KI ist <b class="p1">Rot</b>. Es gibt keine Einheiten: Gebiet gewinnst du nur über Druckgebäude, die du per Förderband mit Brennstoff versorgst. Wer das Haupthaus des anderen übernimmt, gewinnt. Optional lässt sich oben ein Zeitlimit wählen, danach entscheidet der Gebietsanteil.</p>
-      <h3>Die Kette</h3>
-      <div class="flow"><b>Stufe 1</b><span>Erz</span>→ Schmelze →<span>Barren</span>· <span>Kohle</span>→ Kokerei →<span>Koks</span>· <span>Kristall</span>→ Mühle →<span>Kristallstaub</span></div>
-      <div class="flow"><b>Stufe 2</b><span>2 Barren + Koks</span>→ Hochofen →<span>Stahl</span>· <span>3 Staub + Koks</span>→ Glashütte →<span>Linse</span></div>
-      <div class="flow"><b>Stufe 3</b><span>Uranit + Stahl</span>→ Anreicherung →<span>Brennstab</span>· <span>Linse + Brennstab + 2 Barren</span>→ Reaktorwerk →<span>Fokuskern</span></div>
-      <div class="flow"><b>Druck</b> Ausleger und Turm verbrennen Barren (×1), Stahl (×3) oder Brennstab (×6). Das Leuchtfeuer verbrennt Fokuskerne (×16).</div>
+      <h3>Drei Farben</h3>
+      <div class="flow"><span>Rubinerz</span>→ Schleiferei →<span style="color:#ff4a4a">Rubin</span>· <span>Smaragderz</span>→ Schleiferei →<span style="color:#3ee06c">Smaragd</span>· <span>Saphirerz</span>→ Schleiferei →<span style="color:#4a8dff">Saphir</span></div>
+      <div class="flow"><b>Kreislauf</b> Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau.</div>
+      <div class="flow"><b>Stufe 2</b><span>Rot + Grün</span>→<span style="color:#ffd23f">Bernstein</span>· <span>Rot + Blau</span>→<span style="color:#c070ff">Amethyst</span>· <span>Grün + Blau</span>→<span style="color:#2fe6d6">Türkis</span></div>
+      <p>Ausleger und Turm verbrennen jeden Stein gleich stark. Treffen in einer Zone Druck von dir und vom Gegner aufeinander, entscheidet die Farbe: Wer im Kreislauf überlegen ist, wirkt ×1,5, wer unterlegen ist, ×0,67. Mischsteine machen doppelten Druck und wirken mit ihrer besseren Farbe. Schau also, welche Farbe der Gegner an einer Front liefert, und schick die Farbe, die sie schlägt.</p>
       <h3>So funktioniert Gebiet</h3>
       <ul>
         <li>Die Karte besteht aus Sechsecken. Gebiet wird in Zonen aus sieben Sechsecken (eins mit seinen sechs Nachbarn) verrechnet. Jede Zone hat einen Besitzanteil, Druck verschiebt ihn langsam. Erst ab 60 % wechselt die Zone den Besitzer.</li>
         <li>Bauen darfst du nur auf eigenem Gebiet. Gebäude kosten nichts, gehen aber verloren, wenn ihr Boden kippt.</li>
-        <li><b>Ausleger</b>: schwacher Druck, großer Radius, ab Start. <b>Turm</b>: starker Druck, kleiner Radius, ab Stufe 2. Konzentration oder breite Front?</li>
-        <li>Druckgebäude bauen sich erst auf: Solange Brennstoff brennt, steigt ihr Druck über 30 s (Turm), 45 s (Ausleger) bzw. 60 s (Leuchtfeuer) von null auf voll. Ring bzw. Balken zeigen den Fortschritt.</li>
-        <li>Erz liegt an deiner Basis und auf dem Weg nach vorn. Kohle und Kristall liegen in deinem Hinterland hinter dem Haupthaus: Stahl und Linsen entstehen also hinten und müssen per Band an die Front. Nur Uranit (Stufe 3) liegt umkämpft auf der Mittellinie.</li>
-        <li><b>Forschung im Haupthaus</b> (Stufe 2 und 3, Bandtempo, Bohrertempo): Liefere veredelte Waren per Band ins Haupthaus, sie landen im Lager. Im Seitenpanel wählst du eine Forschung, sie bezahlt sich aus dem Lager. Danach wählst du die nächste.</li>
-        <li><b>Front-Regler</b> (Druckstärke, Bollwerk, Durchbruch): Schiebst du einen Regler hoch, fließt dieser Anteil jeder Lieferung an deine Druckgebäude in das Upgrade, statt zu verbrennen. Der Rest macht Druck.</li>
-        <li>Druckstärke hat keine Obergrenze: Jede Stufe gibt +25 % Druck auf alle Druckgebäude und kostet 30 % mehr Brennwert als die vorige (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16). Was du einlagerst, fehlt solange an der Front: Sparen oder sofort Druck machen? Die Auswertung zeigt, ob es sich gelohnt hat.</li>
-        <li>Konter: <b>Bollwerk</b> hebt in deinem Gebiet je Stufe eine Druckstärke-Stufe des Gegners auf. <b>Durchbruch</b> hebt je Stufe eine Bollwerk-Stufe des Gegners auf. Beide machen selbst keinen Druck: Gegen reinen Angriff ist Durchbruch verschwendet, gegen Bollwerk die Druckstärke. Die Stufen des Gegners stehen im Seitenpanel.</li>
-        <li>Die KI nutzt dieselbe Forschung und dieselben Regler. Ihre Stellung siehst du im Seitenpanel unter deinen.</li>
+        <li><b>Ausleger</b>: schwacher Druck, großer Radius, ab Start. <b>Turm</b>: starker Druck, kleiner Radius, ab Stufe 2.</li>
+        <li>Druckgebäude bauen sich erst auf: Solange ein Stein brennt, steigt ihr Druck über 30 s (Turm) bzw. 45 s (Ausleger) von null auf voll. Ring bzw. Balken zeigen den Fortschritt.</li>
+        <li><b>Forschung im Haupthaus</b> (Stufe 2, Bandtempo, Bohrertempo): Liefere Edelsteine per Band ins Haupthaus, sie landen im Lager. Im Seitenpanel wählst du eine Forschung, sie bezahlt sich aus dem Lager (Mischsteine zählen doppelt).</li>
+        <li>Die KI nutzt dieselben Regeln und wählt ihre Farben nach deinen.</li>
       </ul>
       <h3>Online gegen einen Menschen</h3>
       <ul>
@@ -200,11 +197,11 @@ aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cur
         <li>Bänder: mit der Maus ziehen, der Weg folgt höchstens zwei der sechs Richtungen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
         <li>Zuschauen: oben „KI gegen KI“ wählen und für Blau und Rot je ein Verhalten (Normal, Aggressiv, Ökonom, Vorsichtig). Tempo bis 16×, Pause und Kamera funktionieren wie im Spiel.</li>
         <li>Verbrauch: Der Balken oben an jedem Gebäude zeigt die Auslastung (grün voll, gelb teilweise, rot steht). <kbd>V</kbd> blendet an allen Gebäuden den Verbrauch pro Minute ein. Beim Überfahren und im Panel „Ist-Verbrauch“ stehen die genauen Werte.</li>
-        <li>Ausleger, Turm und Leuchtfeuer sind Endpunkte wie das Haupthaus: Sie werden nur beliefert und geben nichts weiter. Ist ihr Lager voll, staut sich das Band. Jedes Druckgebäude braucht also eine eigene Zuleitung, z.B. über einen Verteiler.</li>
+        <li>Ausleger und Turm sind Endpunkte wie das Haupthaus: Sie werden nur beliefert und geben nichts weiter. Ist ihr Lager voll, staut sich das Band. Jedes Druckgebäude braucht also eine eigene Zuleitung, z.B. über einen Verteiler.</li>
         <li>Zusammenhänge: Fahr ohne Werkzeug über ein Gebäude oder Band. Seine Zulieferer leuchten cyan, seine Abnehmer gelb, alles andere wird abgedunkelt. Bänder sind in der Farbe der Ware getönt, die zuletzt darüber lief.</li>
         <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
       </ul>
-      <p style="margin-top:12px">Tipp zum Start: Bohrer direkt neben eine Schmelze auf das Erz bei deinem Haupthaus setzen, dann ein Band von der Schmelze zu einem Ausleger am Rand.</p>
+      <p style="margin-top:12px">Tipp zum Start: Bohrer auf ein Farbfeld bei deinem Haupthaus setzen, direkt daneben die passende Schleiferei, dann ein Band von der Schleiferei zu einem Ausleger am Rand. Ein zweites Band ins Haupthaus bezahlt die Forschung.</p>
       <p style="margin-top:14px"><button id="helpclose" class="on">Los geht's</button></p>
     </div>
   </div>
@@ -225,10 +222,11 @@ aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cur
   <div id="store"></div>
   <div id="research"></div>
   <div id="aitech"></div>
-  <h2 id="upgh">Front-Regler</h2>
-  <p id="upghint">Dieser Anteil jeder Lieferung an deine Druckgebäude fließt in Kampf-Upgrades statt zu verbrennen. Der Rest macht Druck.</p>
-  <div id="tech" class="tech"></div>
-  <div id="techinfo"></div>
+  <h2>Farbkreislauf</h2>
+  <div id="cyclebox"></div>
+  <div id="upgh" hidden></div><div id="upghint" hidden></div>
+  <div id="tech" class="tech" hidden></div>
+  <div id="techinfo" hidden></div>
   <h3 id="techv0h" class="vh p0" hidden></h3>
   <div id="techv0" class="tech view p0" hidden></div>
   <h3 id="techv1h" class="vh p1" hidden></h3>
@@ -239,10 +237,10 @@ aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cur
   <div class="rates" id="rates"></div></details>
   <details><summary>Karte</summary>
   <div class="legend">
-    <span><i class="dot" style="background:#8a6f55"></i>Erz: an der Basis und nach vorn</span>
-    <span><i class="dot" style="background:#111;border:1px solid #666"></i>Kohle: im eigenen Hinterland, neben etwas Erz</span>
-    <span><i class="dot" style="background:#6fe7ff"></i>Kristall: in den hinteren Ecken</span>
-    <span><i class="dot" style="background:#8ee04e"></i>Uranit: auf der Mittellinie, umkämpft</span>
+    <span><i class="dot" style="background:#ff4a4a"></i>Rubinerz → Rubin (Rot)</span>
+    <span><i class="dot" style="background:#3ee06c"></i>Smaragderz → Smaragd (Grün)</span>
+    <span><i class="dot" style="background:#4a8dff"></i>Saphirerz → Saphir (Blau)</span>
+    <span>Kleine Felder aller Farben an jeder Basis, große Felder umkämpft in der Mitte.</span>
     <span>Kräftige Farbe = sicher, blasse Farbe = unter Druck</span>
   </div></details>
 </aside>

@@ -4,57 +4,76 @@
 const s = (sec: number) => Math.round(sec * 20); // Sekunden -> Ticks
 
 // ---------- Stoffe ----------
-// fuel: Druckfaktor, wenn der Stoff in einem Druckgebäude verbrannt wird (0 = kein Brennstoff)
+// Drei Grundfarben im Überlegenheitskreislauf: Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau.
+// mask: Farben der Ware (R=1, G=2, B=4). Mischwaren tragen beide Farben.
+// fuel: Grunddruck, wenn die Ware in einem Druckgebäude verbrannt wird (0 = kein Brennstoff). Mischwaren zählen doppelt.
+export const R = 1,
+  G = 2,
+  Bl = 4;
 export const ITEMS = [
-  { key: 'none', name: '', color: 0x000000, fuel: 0, raw: false },
-  { key: 'ore', name: 'Erz', color: 0xa99a88, fuel: 0, raw: true }, // 1
-  { key: 'crystal', name: 'Kristall', color: 0x6fd0ff, fuel: 0, raw: true }, // 2
-  { key: 'coal', name: 'Kohle', color: 0x2e2e2e, fuel: 0, raw: true }, // 3
-  { key: 'uranite', name: 'Uranit', color: 0x8ee04e, fuel: 0, raw: true }, // 4
-  { key: 'barren', name: 'Barren', color: 0xe3a15a, fuel: 1, raw: false }, // 5
-  { key: 'dust', name: 'Kristallstaub', color: 0xb7e6ff, fuel: 0, raw: false }, // 6
-  { key: 'coke', name: 'Koks', color: 0x7a5a42, fuel: 0, raw: false }, // 7
-  { key: 'steel', name: 'Stahl', color: 0x8ea3b5, fuel: 3, raw: false }, // 8
-  { key: 'lens', name: 'Linse', color: 0x19c6c6, fuel: 0, raw: false }, // 9
-  { key: 'rod', name: 'Brennstab', color: 0xf0c020, fuel: 6, raw: false }, // 10
-  { key: 'focus', name: 'Fokuskern', color: 0xff4f6a, fuel: 16, raw: false }, // 11
+  { key: 'none', name: '', color: 0x000000, fuel: 0, raw: false, mask: 0 },
+  { key: 'rubyOre', name: 'Rubinerz', color: 0xa8524a, fuel: 0, raw: true, mask: 0 }, // 1
+  { key: 'emeraldOre', name: 'Smaragderz', color: 0x4f9a5c, fuel: 0, raw: true, mask: 0 }, // 2
+  { key: 'sapphireOre', name: 'Saphirerz', color: 0x4f74b8, fuel: 0, raw: true, mask: 0 }, // 3
+  { key: 'ruby', name: 'Rubin', color: 0xff4a4a, fuel: 1, raw: false, mask: R }, // 4
+  { key: 'emerald', name: 'Smaragd', color: 0x3ee06c, fuel: 1, raw: false, mask: G }, // 5
+  { key: 'sapphire', name: 'Saphir', color: 0x4a8dff, fuel: 1, raw: false, mask: Bl }, // 6
+  { key: 'amber', name: 'Bernstein', color: 0xffd23f, fuel: 2, raw: false, mask: R | G }, // 7 (Rot + Grün)
+  { key: 'amethyst', name: 'Amethyst', color: 0xc070ff, fuel: 2, raw: false, mask: R | Bl }, // 8 (Rot + Blau)
+  { key: 'turquoise', name: 'Türkis', color: 0x2fe6d6, fuel: 2, raw: false, mask: G | Bl }, // 9 (Grün + Blau)
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => [it.key, i])) as Record<string, number>;
 export const ITEM_NAME = ITEMS.map((it) => it.name);
 export const N_ITEMS = ITEMS.length;
+/** Farbkreislauf: Faktor in Promille, mit dem Druck der Farbe x gegen Druck der Farbe y wirkt */
+export const COLOR_ADV = { win: 1500, lose: 667 };
+const BEATS: Record<number, number> = { [Bl]: R, [R]: G, [G]: Bl }; // x schlägt BEATS[x]
+export function colorFactor(x: number, y: number) {
+  if (BEATS[x] === y) return COLOR_ADV.win;
+  if (BEATS[y] === x) return COLOR_ADV.lose;
+  return 1000;
+}
+const bits = (m: number) => [R, G, Bl].filter((c) => m & c);
+/** Faktor einer (Misch-)Farbe m gegen eine (Misch-)Farbe n: der Angreifer nimmt seine beste Farbe,
+ *  gegen eine Mischfarbe gilt deren beste Verteidigung (beide Farben zugleich) */
+export function maskFactor(m: number, n: number) {
+  let best = 0;
+  for (const x of bits(m)) {
+    let worst = Infinity;
+    for (const y of bits(n)) worst = Math.min(worst, colorFactor(x, y));
+    if (worst > best) best = worst;
+  }
+  return best || 1000;
+}
+export const COLOR_NAME: Record<number, string> = { [R]: 'Rot', [G]: 'Grün', [Bl]: 'Blau', [R | G]: 'Gelb', [R | Bl]: 'Violett', [G | Bl]: 'Türkis' };
 
 // ---------- Verarbeitung ----------
 // time: Taktzeit; input/output: Menge je Takt; tech: nötige Forschung zum Bauen
 export const RECIPES = {
-  smelter: { name: 'Schmelze', short: 'Schmelze', n: 3, time: s(1), input: { [ITEM.ore]: 1 }, output: [ITEM.barren, 1], tech: '' },
-  mill: { name: 'Mühle', short: 'Mühle', n: 2, time: s(2), input: { [ITEM.crystal]: 1 }, output: [ITEM.dust, 2], tech: '' },
-  coker: { name: 'Kokerei', short: 'Kokerei', n: 3, time: s(2), input: { [ITEM.coal]: 2 }, output: [ITEM.coke, 1], tech: '' },
-  furnace: { name: 'Hochofen', short: 'Hochofen', n: 4, time: s(3), input: { [ITEM.barren]: 2, [ITEM.coke]: 1 }, output: [ITEM.steel, 1], tech: 'tier2' },
-  glassworks: { name: 'Glashütte', short: 'Glas', n: 3, time: s(3), input: { [ITEM.dust]: 3, [ITEM.coke]: 1 }, output: [ITEM.lens, 1], tech: 'tier2' },
-  enricher: { name: 'Anreicherung', short: 'Anreich.', n: 4, time: s(4), input: { [ITEM.uranite]: 1, [ITEM.steel]: 1 }, output: [ITEM.rod, 1], tech: 'tier3' },
-  reactor: { name: 'Reaktorwerk', short: 'Reaktor', n: 7, time: s(6), input: { [ITEM.lens]: 1, [ITEM.rod]: 1, [ITEM.barren]: 2 }, output: [ITEM.focus, 1], tech: 'tier3' },
+  refR: { name: 'Rubinschleiferei', short: 'Rubin', n: 3, time: s(1), input: { [ITEM.rubyOre]: 1 }, output: [ITEM.ruby, 1], tech: '' },
+  refG: { name: 'Smaragdschleiferei', short: 'Smaragd', n: 3, time: s(1), input: { [ITEM.emeraldOre]: 1 }, output: [ITEM.emerald, 1], tech: '' },
+  refB: { name: 'Saphirschleiferei', short: 'Saphir', n: 3, time: s(1), input: { [ITEM.sapphireOre]: 1 }, output: [ITEM.sapphire, 1], tech: '' },
+  mixRG: { name: 'Bernsteinwerk', short: 'Bernstein', n: 4, time: s(2), input: { [ITEM.ruby]: 1, [ITEM.emerald]: 1 }, output: [ITEM.amber, 1], tech: 'tier2' },
+  mixRB: { name: 'Amethystwerk', short: 'Amethyst', n: 4, time: s(2), input: { [ITEM.ruby]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.amethyst, 1], tech: 'tier2' },
+  mixGB: { name: 'Türkiswerk', short: 'Türkis', n: 4, time: s(2), input: { [ITEM.emerald]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.turquoise, 1], tech: 'tier2' },
 } as Record<string, { name: string; short: string; n: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
 
 // ---------- Druckgebäude ----------
-// strength = Druck in der Mitte (mal Druckfaktor des Brennstoffs). Er fällt mit der Entfernung d exponentiell ab: strength * exp(-d / reach).
-// reach = Kacheln, nach denen der Druck auf 37 % gesunken ist (nach 2*reach 14 %, nach 3*reach 5 %). Kein harter Rand mehr.
-// burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange Brennstoff brennt)
+// Druckgebäude sind gleich stark, egal welche Farbe sie verbrennen; die Farbe entscheidet, wie stark ihr Druck gegen den
+// Druck des Gegners in derselben Zone wirkt (Farbkreislauf). Mischwaren haben doppelten Grunddruck.
+// strength = Druck in der Mitte je Grunddruck. Er fällt mit der Entfernung d exponentiell ab: strength * exp(-d / reach).
+// burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange etwas brennt)
+const GEMS = [ITEM.amber, ITEM.amethyst, ITEM.turquoise, ITEM.ruby, ITEM.emerald, ITEM.sapphire];
 export const PRESSURE = {
-  outpost: { name: 'Ausleger', n: 3, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
-  tower: { name: 'Turm', n: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
-  beacon: { name: 'Leuchtfeuer', n: 7, strength: 8, reach: 9, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
-  // Belagerer: zersetzt gegnerischen Besitzanteil bis auf null, nimmt aber nichts ein und schützt nichts.
-  // Wirkt nur auf Zonen des Gegners: zieht dort den Besitzanteil unabhängig vom Gegendruck Richtung null und hebt
-  // gegnerischen Verteidigungsdruck in Höhe seiner Stärke auf. Sparsam im Verbrauch, weil die Stahlversorgung knapp ist.
-  siege: { name: 'Belagerer', n: 3, strength: 16, reach: 5, burnTicks: s(15), cap: 4, buildTicks: s(30), fuels: [ITEM.steel, ITEM.rod, ITEM.focus], tech: 'tier2', erode: true },
+  outpost: { name: 'Ausleger', n: 3, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: GEMS, tech: '' },
+  tower: { name: 'Turm', n: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: GEMS, tech: 'tier2' },
 } as Record<string, { name: string; n: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string; erode?: boolean }>;
 
 // Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
 export const MINING: Record<number, { time: number; tech: string }> = {
-  [ITEM.ore]: { time: s(2), tech: '' },
-  [ITEM.crystal]: { time: s(2), tech: '' },
-  [ITEM.coal]: { time: s(2), tech: '' },
-  [ITEM.uranite]: { time: s(4), tech: 'tier3' },
+  [ITEM.rubyOre]: { time: s(2), tech: '' },
+  [ITEM.emeraldOre]: { time: s(2), tech: '' },
+  [ITEM.sapphireOre]: { time: s(2), tech: '' },
 };
 
 export const CONFIG = {
@@ -88,27 +107,14 @@ export const CONFIG = {
   },
   tunnel: { range: 5 }, // max. Abstand zwischen Tunnel-Eingang und -Ausgang
   minerTechBonus: 25, // % schneller pro Tech-Stufe
-  pressureTechBonus: 25, // % mehr Druck pro Tech-Stufe
 
   // Upgrades. where 'hq': Forschung im Haupthaus, gezielt gewählt und aus dem Haupthaus-Lager bezahlt.
   // where 'front': Front-Regler, gespeist aus einem Anteil jeder Lieferung an Druckgebäude.
   // Kosten je Stufe als { Stoff: Menge }
   tech: {
-    tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
-    tier3: { where: 'hq', short: 'St. 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
-    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
-    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
-    // Druckstärke hat keine Obergrenze: Stufe n (ab 0 gezählt) kostet step, danach je Stufe grow % mehr (ganzzahlig gerechnet).
-    // Jede Stufe bringt gleich viel (+pressureTechBonus % vom Grunddruck), wird aber immer teurer: Früh lohnt Sparen sehr,
-    // später kaum noch. Den Regler zur richtigen Zeit zurückzudrehen ist Teil der Entscheidung.
-    // item BRENNWERT (0): jeder Brennstoff zählt mit seinem Druckfaktor (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16).
-    // So zweigt der Regler auch Barren ab: Sparen kostet spürbar Druck an der Front, statt nur den Stahl-Überschuss zu nutzen.
-    pressure: { where: 'front', short: 'Stärke', name: 'Druckstärke', costs: [], endless: { item: 0, step: 50, grow: 30 } },
-    // Konter (Angriff > Durchbruch > Bollwerk > Angriff), Kosten wie Druckstärke:
-    // Bollwerk: jede Stufe hebt in deinem Gebiet eine Druckstärke-Stufe des Gegners auf. Macht selbst keinen Druck.
-    // Durchbruch: jede Stufe hebt eine Bollwerk-Stufe des Gegners auf. Nutzlos ohne eigene Druckstärke oder gegnerisches Bollwerk.
-    wall: { where: 'front', short: 'Bollw.', name: 'Bollwerk', costs: [], endless: { item: 0, step: 50, grow: 30 } },
-    breach: { where: 'front', short: 'Durchb.', name: 'Durchbruch', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+    tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Mischwerke und Turm', costs: [{ 0: 20 }] },
+    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', costs: [{ 0: 15 }, { 0: 60 }, { 0: 150 }] },
+    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', costs: [{ 0: 20 }, { 0: 70 }, { 0: 170 }] },
   } as Record<string, { where: 'hq' | 'front'; short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
   // Front-Regler (nur Kategorien mit where 'front'): Jede Seite stellt je Kategorie einen Anteil ein (0-100 %, zusammen
@@ -129,29 +135,25 @@ export const CONFIG = {
   ai: {
     thinkInterval: 40, // KI entscheidet alle N Ticks
     clusterMinutes: [0, 1, 3, 5, 7, 9, 12, 15, 18, 22], // ab wann die KI ein weiteres Produktionsnest baut
-    steelMinute: 5, // ab wann die KI Kohle und Stahl nutzt
     maxChainNodes: 4,
     maxRoute: 70, // längste Bandstrecke, die die KI plant
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
-    upgradeShare: 50, // Summe der Upgrade-Regler in % (Band und Bohrer je 10, Rest Druckstärke); der Rest jeder Lieferung macht Druck
-    counterGap: 2, // ab so vielen Stufen Rückstand kontert die KI (Bollwerk gegen Druckstärke, Durchbruch gegen Bollwerk)
-    siegeRatio: 1, // Stahl-Ketten: ein Belagerer je so viele andere Druckgebäude (0 = keine Belagerer)
+    counter: 1, // 1 = die KI wählt für neue Nester die Farbe, die den Druck des Gegners schlägt; 0 = zufällige Farbe
+    mixMinute: 8, // ab wann die KI Mischwerke baut (nach Stufe 2)
   },
 
   // KI-Verhaltensprofile: überschreiben einzelne Werte aus ai (für KI-gegen-KI und Balancing-Beobachtung)
   aiProfiles: {
     normal: { name: 'Normal' },
-    aggressiv: { name: 'Aggressiv', clusterMinutes: [0, 1, 2, 4, 6, 8, 10, 13, 16, 20], maxChainNodes: 5, towerThreshold: 25, steelMinute: 6, upgradeShare: 35 },
-    oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, steelMinute: 3, upgradeShare: 70 },
-    vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2, siegeRatio: 2 },
-    ohneBelagerer: { name: 'Ohne Belagerer', siegeRatio: 0 },
-    sparer: { name: 'Sparer', upgradeShare: 80 },
-    druck: { name: 'Nur Druck', upgradeShare: 20 },
-    stur: { name: 'Ohne Konter', counterGap: 99 },
+    aggressiv: { name: 'Aggressiv', clusterMinutes: [0, 1, 2, 4, 6, 8, 10, 13, 16, 20], maxChainNodes: 5, towerThreshold: 25 },
+    oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, mixMinute: 5 },
+    vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2 },
+    farbblind: { name: 'Farbblind', counter: 0 },
+    ohneMischung: { name: 'Ohne Mischwaren', mixMinute: 999 },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number; siegeRatio: number; upgradeShare: number; counterGap: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };
@@ -172,7 +174,7 @@ export function size(kind: Kind): number {
 }
 /** Kostenschlüssel 0 = Brennwert: jeder Brennstoff zählt mit seinem Druckfaktor */
 export const BRENNWERT = 0;
-export const costName = (k: number) => (k === BRENNWERT ? 'Brennwert' : ITEM_NAME[k]);
+export const costName = (k: number) => (k === BRENNWERT ? 'Edelsteine' : ITEM_NAME[k]);
 /** Kosten der Stufe lvl (ab 0) einer Upgrade-Kategorie; undefined = keine weitere Stufe */
 export function techCost(tech: string, lvl: number): Record<number, number> | undefined {
   const def = CONFIG.tech[tech];

@@ -6,7 +6,7 @@ const dump = () => {
     let row = y & 1 ? ' ' : '';
     for (let x = 0; x < s.w; x++) {
       const b = s.at(x, y);
-      if (b) row += (({ hq: 'H', belt: '>\\/<`\''[b.dir], tunnel: 'T', miner: 'M', smelter: 'S', coker: 'C', furnace: 'F', splitter: 'Y', tower: 'O', outpost: 'P', mill:'m', glassworks:'g', enricher:'n', reactor:'R', beacon:'B', siege:'G' } as any)[b.kind]) + ' ';
+      if (b) row += (({ hq: 'H', belt: '>\\/<`\''[b.dir], tunnel: 'T', miner: 'M', smelter: 'S', coker: 'C', furnace: 'F', splitter: 'Y', tower: 'O', outpost: 'P', mill:'m', glassworks:'g', enricher:'n', reactor:'R', refR:'r', refG:'g', refB:'b', mixRG:'1', mixRB:'2', mixGB:'3' } as any)[b.kind]) + ' ';
       else { const d = s.deposit[s.idx(x, y)]; const o = s.owner[s.idx(x, y)]; row += d === 1 ? (o ? 'e' : ',') : d === 2 ? (o ? 'k' : '*') : d === 3 ? (o ? 'c' : ':') : d === 4 ? (o ? 'u' : '%') : o === 1 ? '+' : o === 2 ? '-' : '.'; row += ' '; }
     }
     out += row + '\n';
