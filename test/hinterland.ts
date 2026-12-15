@@ -1,4 +1,4 @@
-// Prüft 0.16: Kohle und Kristall im eigenen Hinterland, Uranit nur auf der Mittellinie, Karte spiegelsymmetrisch,
+// Prüft 0.16: Kohle und Kristall im eigenen Hinterland, Uranit nur auf der Mittellinie, Karte drehsymmetrisch,
 // KI erschließt die eigene Kohle und baut Stahl, Ablauf deterministisch.  Aufruf: npx tsx test/hinterland.ts
 import { Sim } from '../src/sim/sim';
 import { ITEM } from '../src/config';
@@ -14,10 +14,10 @@ const xs: Record<number, number[]> = {};
 for (let y = 0; y < h; y++)
   for (let x = 0; x < w; x++) {
     const d = s.deposit[s.idx(x, y)];
-    if (d !== s.deposit[s.idx(w - 1 - x, y)]) sym = false;
+    if (d !== s.deposit[s.idx(w - 1 - x, h - 1 - y)]) sym = false; // halbe Drehung
     if (d && x < w / 2) (xs[d] ??= []).push(x);
   }
-check(sym, 'Vorkommen links/rechts gespiegelt');
+check(sym, 'Vorkommen drehsymmetrisch (beide Seiten gleich)');
 const hqX = s.buildings.get(s.hqId[0])!.x;
 check(Math.max(...xs[ITEM.coal]) < hqX + 20, `Kohle im Hinterland (x bis ${Math.max(...xs[ITEM.coal])})`);
 check(Math.max(...xs[ITEM.crystal]) < hqX + 12, `Kristall im Hinterland (x bis ${Math.max(...xs[ITEM.crystal])})`);

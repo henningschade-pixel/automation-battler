@@ -1,10 +1,19 @@
-import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, DX, DY, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
+import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { CONFIG, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
 import { renderStats } from './stats';
+import { cells, dirTo, fromQ, opp, splitDirs, step, toQ } from './hex';
 import { BUILD, MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpRestart, mpResume, mpSaved } from './net/mp';
 
-const T = 24; // Pixel pro Kachel
+// Sechsecke mit spitzer Oberseite: HR = Radius (Mitte bis Ecke), T = Abstand zweier Nachbarn (Kachelbreite), RH = Zeilenhöhe
+const HR = 14;
+const T = Math.sqrt(3) * HR;
+const RH = 1.5 * HR;
+const PX = (x: number, y: number) => T * (x + 0.5 * (y & 1) + 0.5); // Mittelpunkt einer Kachel in Pixeln
+const PY = (y: number) => HR + RH * y;
+const WPX = () => T * (W + 0.5); // Kartengröße in Pixeln
+const HPX = () => RH * (H - 1) + 2 * HR;
+const OS = 0.5; // Auflösung der Besitz-Ebene relativ zur Karte
 const COL = {
   ground: 0x1b2026,
   ground2: 0x1f252b,
@@ -35,11 +44,11 @@ interface Tool {
 const recipeDesc = (k: string) => {
   const r = RECIPES[k];
   const ins = Object.entries(r.input).map(([i, q]) => `${q} ${ITEM_NAME[+i]}`).join(' + ');
-  return `${r.w}x${r.h}. ${ins} → ${r.output[1]} ${ITEM_NAME[r.output[0]]}.`;
+  return `${r.n} Felder. ${ins} → ${r.output[1]} ${ITEM_NAME[r.output[0]]}.`;
 };
 const pressDesc = (k: string) => {
   const p = PRESSURE[k];
-  return `${p.w}x${p.h}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
+  return `${p.n} ${p.n === 1 ? 'Feld' : 'Felder'}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Brennstoff: ${p.fuels.map((f) => `${ITEM_NAME[f]} (×${ITEMS[f].fuel})`).join(', ')}. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
 };
 const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
@@ -109,6 +118,7 @@ const shortRate = (kind: string) => {
 let W = CONFIG.map.w,
   H = CONFIG.map.h;
 let deposit = new Uint8Array(W * H);
+let zoneOf = new Int32Array(W * H); // Gebietszone je Kachel (Blumen aus 7 Sechsecken)
 let S: any = null; // letzter Snapshot
 let occ = new Int32Array(W * H); // Index in S.blds + 1
 let tool: Tool | null = null;
@@ -144,6 +154,9 @@ host.appendChild(app.canvas);
 const world = new Container();
 app.stage.addChild(world);
 const terrain = new Graphics();
+// Gelände ist statisch: einmal in eine Textur gerendert, statt jedes Bild tausende Sechsecke zu zeichnen
+let terrainTex: Texture | null = null;
+let terrainSprite: Sprite | null = null;
 const ownCanvas = document.createElement('canvas');
 let ownCtx = ownCanvas.getContext('2d')!;
 let ownTex: Texture;
@@ -156,114 +169,207 @@ const overlay = new Graphics();
 
 function setupWorld() {
   world.removeChildren();
-  ownCanvas.width = W;
-  ownCanvas.height = H;
+  ownCanvas.width = Math.ceil(WPX() * OS);
+  ownCanvas.height = Math.ceil(HPX() * OS);
   ownCtx = ownCanvas.getContext('2d')!;
   ownTex = Texture.from(ownCanvas);
-  ownTex.source.scaleMode = 'nearest';
   ownSprite = new Sprite(ownTex);
-  ownSprite.width = W * T;
-  ownSprite.height = H * T;
+  ownSprite.width = ownCanvas.width / OS;
+  ownSprite.height = ownCanvas.height / OS;
+  buildZonePaths();
   drawTerrain();
-  world.addChild(terrain, ownSprite, borders, buildG, labelG, itemG, overlay);
+  terrainTex?.destroy(true);
+  terrainTex = app.renderer.generateTexture({ target: terrain, resolution: Math.min(2, 4096 / WPX()), frame: new Rectangle(0, 0, WPX(), HPX()) });
+  terrain.clear();
+  terrainSprite = new Sprite(terrainTex!);
+  world.addChild(terrainSprite, ownSprite, borders, buildG, labelG, itemG, overlay);
   fit();
+}
+
+// ---------- Sechseck-Geometrie in Pixeln ----------
+/** Ecken eines Sechsecks (spitze Oberseite): Ecke i liegt bei 60*i - 30 Grad; Kante zur Richtung d liegt zwischen Ecke d und d+1 */
+const CORNER = [0, 1, 2, 3, 4, 5].map((i) => [Math.cos(((60 * i - 30) * Math.PI) / 180), Math.sin(((60 * i - 30) * Math.PI) / 180)]);
+/** Einheitsvektor je Richtung */
+const DV = [0, 1, 2, 3, 4, 5].map((d) => [Math.cos((d * Math.PI) / 3), Math.sin((d * Math.PI) / 3)]);
+function hexPts(cx: number, cy: number, r = HR): number[] {
+  const out: number[] = [];
+  for (const [a, b] of CORNER) out.push(cx + a * r, cy + b * r);
+  return out;
+}
+/** Kacheln eines Gebäudes aus dem Snapshot (zwischengespeichert) */
+function bcells(b: any): [number, number][] {
+  if (!b._c) b._c = cells(b.n ?? size(b.kind), b.x, b.y);
+  return b._c;
+}
+/** Mittelpunkt eines Gebäudes in Pixeln */
+function bcenter(b: any): [number, number] {
+  const cs = bcells(b);
+  let sx = 0,
+    sy = 0;
+  for (const [x, y] of cs) (sx += PX(x, y)), (sy += PY(y));
+  return [sx / cs.length, sy / cs.length];
+}
+/** Fläche eines Gebäudes füllen (alle Kacheln) */
+function footFill(g: Graphics, b: any, style: any, r = HR + 0.4) {
+  for (const [x, y] of bcells(b)) g.poly(hexPts(PX(x, y), PY(y), r)).fill(style);
+}
+/** Umriss eines Gebäudes: nur Kanten, die nicht an eine eigene Kachel grenzen */
+function footOutline(g: Graphics, b: any, style: any, r = HR) {
+  const cs = bcells(b);
+  const has = (x: number, y: number) => cs.some(([a, c]) => a === x && c === y);
+  for (const [x, y] of cs) {
+    const cx = PX(x, y),
+      cy = PY(y);
+    for (let d = 0; d < 6; d++) {
+      if (cs.length > 1 && has(...step(x, y, d))) continue;
+      const [a1, b1] = CORNER[d],
+        [a2, b2] = CORNER[(d + 1) % 6];
+      g.moveTo(cx + a1 * r, cy + b1 * r).lineTo(cx + a2 * r, cy + b2 * r);
+    }
+  }
+  g.stroke(style);
+}
+/** Oberkante (kleinste Mittelpunkt-Höhe) und Unterkante eines Gebäudes */
+function bspan(b: any): [number, number] {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (const [, y] of bcells(b)) (lo = Math.min(lo, PY(y))), (hi = Math.max(hi, PY(y)));
+  return [lo - HR, hi + HR];
+}
+/** Pixel -> Kachel (axial runden) */
+function pick(px: number, py: number): [number, number] {
+  const r = (py - HR) / RH;
+  const q = (px - T / 2) / T - r / 2;
+  let rq = Math.round(q),
+    rr = Math.round(r);
+  const rs = Math.round(-q - r);
+  const dq = Math.abs(rq - q),
+    dr = Math.abs(rr - r),
+    ds = Math.abs(rs - (-q - r));
+  if (dq > dr && dq > ds) rq = -rr - rs;
+  else if (dr > ds) rr = -rq - rs;
+  return [fromQ(rq, rr), rr];
 }
 
 function drawTerrain() {
   terrain.clear();
-  terrain.rect(0, 0, W * T, H * T).fill(COL.ground);
+  terrain.rect(0, 0, WPX(), HPX()).fill(0x15191e);
+  // Grund: zwei Töne im Wechsel (je Gebietszone), damit die Zonen ohne Linien lesbar bleiben
   for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) if ((x + y) % 2 === 0) terrain.rect(x * T, y * T, T, T).fill(COL.ground2);
+    for (let x = 0; x < W; x++) terrain.poly(hexPts(PX(x, y), PY(y), HR + 0.4)).fill(zoneOf[y * W + x] % 2 ? COL.ground2 : COL.ground);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const d = deposit[y * W + x];
-      const px = x * T,
-        py = y * T;
+      if (!d) continue;
+      const cx = PX(x, y),
+        cy = PY(y);
+      const px = cx - 12,
+        py = cy - 12;
+      const T = 24; // Zeichnungen der Vorkommen sind für 24 Pixel entworfen
+      const base = hexPts(cx, cy, HR - 1);
       if (d === 1) {
         // Erz
-        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x8a6f55, alpha: 0.55 });
+        terrain.poly(base).fill({ color: 0x8a6f55, alpha: 0.55 });
         terrain.circle(px + 7, py + 8, 3).fill(0xa98a6b);
         terrain.circle(px + 16, py + 14, 4).fill(0x6e5642);
         terrain.circle(px + 9, py + 17, 2).fill(0xc2a07c);
       } else if (d === 2) {
         // Kristall
-        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x1d4a55, alpha: 0.8 });
+        terrain.poly(base).fill({ color: 0x1d4a55, alpha: 0.8 });
         terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T - 3, px + 6, py + T / 2]).fill(0x6fe7ff);
         terrain.poly([px + T / 2, py + 3, px + T - 6, py + T / 2, px + T / 2, py + T / 2]).fill(0xd8fbff);
       } else if (d === 3) {
         // Kohle
-        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x4a4a4a, alpha: 0.6 });
+        terrain.poly(base).fill({ color: 0x4a4a4a, alpha: 0.6 });
         terrain.poly([px + 4, py + 15, px + 9, py + 7, px + 15, py + 9, px + 13, py + 17]).fill(0x111111);
         terrain.poly([px + 12, py + 19, px + 17, py + 12, px + 21, py + 17, px + 18, py + 21]).fill(0x1c1c1c);
         terrain.circle(px + 9, py + 10, 1.2).fill(0x8a8a8a);
       } else if (d === 4) {
         // Uranit
-        terrain.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x24401a, alpha: 0.85 });
+        terrain.poly(base).fill({ color: 0x24401a, alpha: 0.85 });
         terrain.circle(px + T / 2, py + T / 2, 7).fill({ color: 0x8ee04e, alpha: 0.25 });
         terrain.poly([px + 8, py + 17, px + 11, py + 6, px + 16, py + 9, px + 15, py + 18]).fill(0x8ee04e);
         terrain.poly([px + 11, py + 6, px + 16, py + 9, px + 13, py + 12]).fill(0xd6ffb0);
       }
     }
-  for (let x = 0; x <= W; x++) terrain.moveTo(x * T, 0).lineTo(x * T, H * T);
-  for (let y = 0; y <= H; y++) terrain.moveTo(0, y * T).lineTo(W * T, y * T);
-  terrain.stroke({ color: COL.grid, width: 1, alpha: 0.5 });
-  // Zonen, in denen Gebiet verrechnet wird
-  const C = CONFIG.territory.cell;
-  if (C > 1) {
-    for (let x = 0; x <= W; x += C) terrain.moveTo(x * T, 0).lineTo(x * T, H * T);
-    for (let y = 0; y <= H; y += C) terrain.moveTo(0, y * T).lineTo(W * T, y * T);
-    terrain.stroke({ color: 0x3a444f, width: 1.5, alpha: 0.7 });
-  }
+  // Kachelraster (jede Kante einmal) und Zonengrenzen (Blumen aus 7 Sechsecken) etwas kräftiger
+  const zoneEdges: number[] = [];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const cx = PX(x, y),
+        cy = PY(y);
+      for (let d = 0; d < 3; d++) {
+        const [nx, ny] = step(x, y, d);
+        const [a1, b1] = CORNER[d],
+          [a2, b2] = CORNER[(d + 1) % 6];
+        terrain.moveTo(cx + a1 * HR, cy + b1 * HR).lineTo(cx + a2 * HR, cy + b2 * HR);
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && zoneOf[ny * W + nx] !== zoneOf[y * W + x])
+          zoneEdges.push(cx + a1 * HR, cy + b1 * HR, cx + a2 * HR, cy + b2 * HR);
+      }
+    }
+  terrain.stroke({ color: COL.grid, width: 1, alpha: 0.45 });
+  for (let k = 0; k < zoneEdges.length; k += 4) terrain.moveTo(zoneEdges[k], zoneEdges[k + 1]).lineTo(zoneEdges[k + 2], zoneEdges[k + 3]);
+  terrain.stroke({ color: 0x3a444f, width: 1.5, alpha: 0.7 });
 }
 
 function fit() {
   const sw = app.screen.width,
     sh = app.screen.height;
-  const s = Math.min(sw / (W * T), sh / (H * T)) * 0.98;
+  const s = Math.min(sw / WPX(), sh / HPX()) * 0.98;
   world.scale.set(s);
-  world.position.set((sw - W * T * s) / 2, (sh - H * T * s) / 2);
+  world.position.set((sw - WPX() * s) / 2, (sh - HPX() * s) / 2);
 }
 
 // ---------- Zeichnen ----------
+// Besitz wird je Gebietszone gemalt: jede Zone ist ein vorberechneter Pfad aus ihren Sechsecken (verkleinert auf OS)
+let zonePaths: Path2D[] = [];
+let zoneFirst: number[] = [];
+function buildZonePaths() {
+  const nz = zoneOf.reduce((m, z) => Math.max(m, z), -1) + 1;
+  zonePaths = Array.from({ length: nz }, () => new Path2D());
+  zoneFirst = new Array(nz).fill(-1);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const z = zoneOf[y * W + x];
+      if (zoneFirst[z] < 0) zoneFirst[z] = y * W + x;
+      const pts = hexPts(PX(x, y) * OS, PY(y) * OS, (HR + 0.8) * OS);
+      const p = zonePaths[z];
+      p.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < 12; k += 2) p.lineTo(pts[k], pts[k + 1]);
+      p.closePath();
+    }
+}
 function drawOwnership() {
-  const img = ownCtx.createImageData(W, H);
+  const ctx = ownCtx;
+  ctx.clearRect(0, 0, ownCanvas.width, ownCanvas.height);
   const max = CONFIG.territory.max;
-  for (let i = 0; i < W * H; i++) {
+  for (let z = 0; z < zonePaths.length; z++) {
+    const i = zoneFirst[z];
     const o = S.owner[i],
       v = S.v[i];
-    let r = 0,
-      g = 0,
-      b = 0,
+    let c = 0,
       a = 0;
     const side = o === 1 ? 1 : o === 2 ? -1 : 0;
     if (side) {
       const strength = Math.max(0, (v * side) / max);
-      const c = side === 1 ? COL.p0 : COL.p1;
-      r = c >> 16;
-      g = (c >> 8) & 255;
-      b = c & 255;
+      c = side === 1 ? COL.p0 : COL.p1;
       a = 0.16 + 0.24 * strength;
       // umkämpft: Druck vom Gegner sichtbar machen
       const enemy = side === 1 ? S.pa[i] : S.pp[i];
       if (enemy > 0 && v * side < max) a *= 0.7;
     } else if (v !== 0) {
-      const c = v > 0 ? COL.p0 : COL.p1;
-      r = c >> 16;
-      g = (c >> 8) & 255;
-      b = c & 255;
+      c = v > 0 ? COL.p0 : COL.p1;
       a = 0.18 * (Math.abs(v) / max);
     }
-    img.data[i * 4] = r;
-    img.data[i * 4 + 1] = g;
-    img.data[i * 4 + 2] = b;
-    img.data[i * 4 + 3] = Math.round(a * 255);
+    if (a <= 0.004) continue;
+    ctx.fillStyle = `rgba(${c >> 16},${(c >> 8) & 255},${c & 255},${a.toFixed(3)})`;
+    ctx.fill(zonePaths[z]);
   }
-  ownCtx.putImageData(img, 0, 0);
   ownTex.source.update();
 
   // Grenzen nur neu zeichnen, wenn sich Besitz geaendert hat
   let key = 0;
-  for (let i = 0; i < W * H; i++) key = (key * 31 + S.owner[i]) | 0;
+  for (let z = 0; z < zoneFirst.length; z++) key = (key * 31 + S.owner[zoneFirst[z]]) | 0;
   if (String(key) === lastOwnerKey) return;
   lastOwnerKey = String(key);
   borders.clear();
@@ -271,18 +377,22 @@ function drawOwnership() {
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         if (S.owner[y * W + x] !== side) continue;
-        const o = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < W && yy < H && S.owner[yy * W + xx] === side;
-        if (!o(x + 1, y)) borders.moveTo((x + 1) * T, y * T).lineTo((x + 1) * T, (y + 1) * T);
-        if (!o(x - 1, y)) borders.moveTo(x * T, y * T).lineTo(x * T, (y + 1) * T);
-        if (!o(x, y + 1)) borders.moveTo(x * T, (y + 1) * T).lineTo((x + 1) * T, (y + 1) * T);
-        if (!o(x, y - 1)) borders.moveTo(x * T, y * T).lineTo((x + 1) * T, y * T);
+        const cx = PX(x, y),
+          cy = PY(y);
+        for (let d = 0; d < 6; d++) {
+          const [nx, ny] = step(x, y, d);
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && S.owner[ny * W + nx] === side) continue;
+          const [a1, b1] = CORNER[d],
+            [a2, b2] = CORNER[(d + 1) % 6];
+          borders.moveTo(cx + a1 * HR, cy + b1 * HR).lineTo(cx + a2 * HR, cy + b2 * HR);
+        }
       }
     borders.stroke({ color: side === 1 ? COL.p0 : COL.p1, width: 2, alpha: 0.9 });
   }
 }
 
 function arrow(g: Graphics, cx: number, cy: number, d: number, size: number, color: number, alpha = 1) {
-  arrowV(g, cx, cy, DX[d], DY[d], size, color, alpha);
+  arrowV(g, cx, cy, DV[d][0], DV[d][1], size, color, alpha);
 }
 function arrowV(g: Graphics, cx: number, cy: number, fx: number, fy: number, size: number, color: number, alpha = 1) {
   const sx = -fy,
@@ -304,65 +414,70 @@ function fuelColor(mult: number) {
   return it ? it.color : 0xffffff;
 }
 
+const BELT_W = 0.5; // Bandbreite relativ zur Kachelbreite
+/** Bandverlauf als Kurve: Eintritt an der Kante inSide (sonst Rückseite), Austritt an der Kante dir, Kontrollpunkt in der Mitte.
+ *  Eine Einmündung (join) reicht bis an das Band, auf das sie ihre Waren legt. */
+function beltGeom(b: any) {
+  const cx = PX(b.x, b.y),
+    cy = PY(b.y);
+  const s = b.inSide ?? opp(b.dir);
+  const bw = T * BELT_W;
+  const ext = b.join ? T / 2 - bw / 2 : 0;
+  return {
+    x0: cx + (DV[s][0] * T) / 2,
+    y0: cy + (DV[s][1] * T) / 2,
+    cx,
+    cy,
+    x1: cx + DV[b.dir][0] * (T / 2 + ext),
+    y1: cy + DV[b.dir][1] * (T / 2 + ext),
+    straight: s === opp(b.dir),
+  };
+}
+/** Punkt und Richtung auf der Bandkurve, t von 0 (Eintritt) bis 1 (Austritt) */
+function beltAt(gm: ReturnType<typeof beltGeom>, t: number): [number, number, number, number] {
+  const u = 1 - t;
+  const x = u * u * gm.x0 + 2 * u * t * gm.cx + t * t * gm.x1,
+    y = u * u * gm.y0 + 2 * u * t * gm.cy + t * t * gm.y1;
+  let tx = 2 * u * (gm.cx - gm.x0) + 2 * t * (gm.x1 - gm.cx),
+    ty = 2 * u * (gm.cy - gm.y0) + 2 * t * (gm.y1 - gm.cy);
+  const l = Math.hypot(tx, ty) || 1;
+  return [x, y, tx / l, ty / l];
+}
+
 function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
-  const px = b.x * T,
-    py = b.y * T,
-    w = b.w * T,
-    h = b.h * T;
   const c = ghost ? (valid ? 0x9dff9d : 0xff6b6b) : pc(b.p);
   const al = ghost ? 0.55 : 1;
-  const cx = px + w / 2,
-    cy = py + h / 2;
+  const [cx, cy] = bcenter(b);
+  const [top, bottom] = bspan(b);
   switch (b.kind as Kind) {
     case 'belt': {
-      // schmales Band in Laufrichtung, links und rechts bleibt Platz; an Ecken gebogen
-      const bw = Math.round(T * BELT_W);
-      // Farbe der Ware, die zuletzt auf diesem Band lief: so sieht man, welche Leitung was führt
+      // schmales Band in Laufrichtung, an Ecken gebogen; Farbe der Ware, die zuletzt darauf lief
+      const bw = T * BELT_W;
       const ware = ghost ? 0 : beltWare.get(b.id);
-      const cg = curveGeom(b);
-      if (cg) {
-        const { ox, oy, r, a1, da } = cg;
-        const arcAt = (rr: number) => g.moveTo(ox + rr * Math.cos(a1), oy + rr * Math.sin(a1)).arc(ox, oy, rr, a1, a1 + da, da < 0);
-        arcAt(r).stroke({ color: 0x2c333b, width: bw, alpha: al });
-        if (ware) arcAt(r).stroke({ color: COL.items[ware], width: bw, alpha: 0.3 });
-        arcAt(r - bw / 2);
-        arcAt(r + bw / 2).stroke({ color: c, width: 1, alpha: 0.6 * al });
-        const am = a1 + da / 2,
-          sg = da > 0 ? 1 : -1;
-        arrowV(g, ox + r * Math.cos(am), oy + r * Math.sin(am), -Math.sin(am) * sg, Math.cos(am) * sg, 4.5, c, 0.85 * al);
-        break;
-      }
-      // Einmündung: das Band reicht bis an das Band, auf das es seine Waren legt
-      const ext = b.join ? (T - bw) / 2 : 0;
-      const horiz = b.dir === 0 || b.dir === 2;
-      let [rx, ry, rw, rh] = horiz ? [px, cy - bw / 2, T, bw] : [cx - bw / 2, py, bw, T];
-      if (ext) {
-        if (b.dir === 0) rw += ext;
-        else if (b.dir === 2) (rx -= ext), (rw += ext);
-        else if (b.dir === 1) rh += ext;
-        else (ry -= ext), (rh += ext);
-      }
-      g.rect(rx, ry, rw, rh).fill({ color: 0x2c333b, alpha: al });
-      if (ware) g.rect(rx, ry, rw, rh).fill({ color: COL.items[ware], alpha: 0.3 });
-      if (horiz) g.moveTo(rx, ry).lineTo(rx + rw, ry).moveTo(rx, ry + bw).lineTo(rx + rw, ry + bw);
-      else g.moveTo(rx, ry).lineTo(rx, ry + rh).moveTo(rx + bw, ry).lineTo(rx + bw, ry + rh);
-      g.stroke({ color: c, width: 1, alpha: 0.6 * al });
-      arrow(g, cx, cy, b.dir, 4.5, c, 0.85 * al);
+      const gm = beltGeom(b);
+      const path = () => (gm.straight ? g.moveTo(gm.x0, gm.y0).lineTo(gm.x1, gm.y1) : g.moveTo(gm.x0, gm.y0).quadraticCurveTo(gm.cx, gm.cy, gm.x1, gm.y1));
+      path().stroke({ color: c, width: bw + 2, alpha: 0.6 * al });
+      path().stroke({ color: 0x2c333b, width: bw, alpha: al });
+      if (ware) path().stroke({ color: COL.items[ware], width: bw, alpha: 0.3 });
+      const [ax, ay, fx, fy] = beltAt(gm, 0.5);
+      arrowV(g, ax, ay, fx, fy, 4.5, c, 0.85 * al);
       break;
     }
     case 'tunnel':
-      g.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0x0d1013, alpha: al });
+      g.poly(hexPts(cx, cy, HR - 1.5)).fill({ color: 0x0d1013, alpha: al });
       // moveTo ist Pflicht: ohne Startpunkt beginnt Pixi den Bogen bei (0,0) und zieht eine Linie zur Kartenecke
       g.moveTo(cx - 8, cy + 4).arc(cx, cy + 4, 8, Math.PI, 0).stroke({ color: c, width: 3, alpha: al });
       arrow(g, cx, cy + 2, b.dir, 4, 0xffffff, 0.8 * al);
       break;
     case 'miner':
-      g.rect(px + 2, py + 2, T - 4, T - 4).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
-      g.moveTo(px + 6, py + 6).lineTo(px + T - 6, py + T - 6).moveTo(px + T - 6, py + 6).lineTo(px + 6, py + T - 6);
+      g.poly(hexPts(cx, cy, HR - 2)).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.moveTo(cx - 6, cy - 6).lineTo(cx + 6, cy + 6).moveTo(cx + 6, cy - 6).lineTo(cx - 6, cy + 6);
       g.stroke({ color: 0xd9dee5, width: 2, alpha: al });
       break;
     case 'splitter':
-      g.poly([cx, py + 2, px + T - 2, cy, cx, py + T - 2, px + 2, cy]).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      g.poly(hexPts(cx, cy, HR - 2)).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      for (let d = 0; d < 6; d += 2) g.moveTo(cx, cy).lineTo(cx + DV[d][0] * 8, cy + DV[d][1] * 8);
+      g.stroke({ color: 0xffffff, width: 1.5, alpha: 0.7 * al });
       g.circle(cx, cy, 3).fill({ color: 0xffffff, alpha: al });
       break;
     case 'tower': {
@@ -372,110 +487,108 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       if (on && !ghost) g.circle(cx, cy, 13).fill({ color: c, alpha: b.mult > 1 ? 0.45 : 0.22 });
       g.circle(cx, cy, 9).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 3, alpha: al });
       g.circle(cx, cy, 3.5).fill({ color: on ? fc : 0x555c66, alpha: al });
-      if (!ghost) wasteMark(g, px, py, w, h, b);
+      if (!ghost) wasteMark(g, b);
       break;
     }
     case 'siege': {
       // Belagerer: dunkles Gehäuse mit nach außen gerichteten Zacken
       const on = b.mult > 0;
       const fc = fuelColor(b.mult);
-      if (!ghost && b.build < 1) {
-        g.rect(px + 4, py + h - 6, w - 8, 3).fill({ color: 0x000000, alpha: 0.6 });
-        g.rect(px + 4, py + h - 6, (w - 8) * b.build, 3).fill(0xffffff);
-      }
-      if (on && !ghost) g.circle(cx, cy, w / 2 + 3).fill({ color: 0xff5a2a, alpha: 0.22 });
+      if (on && !ghost) footFill(g, b, { color: 0xff5a2a, alpha: 0.22 }, HR + 2);
+      footFill(g, b, { color: 0x262c33, alpha: al });
+      footOutline(g, b, { color: c, width: 2, alpha: al });
       const spikes: number[] = [];
+      const R0 = 15;
       for (let k = 0; k < 16; k++) {
-        const r = k % 2 ? w / 2 - 9 : w / 2 - 3;
+        const r = k % 2 ? R0 - 6 : R0;
         spikes.push(cx + r * Math.cos((k * Math.PI) / 8), cy + r * Math.sin((k * Math.PI) / 8));
       }
       g.poly(spikes).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 2, alpha: al });
       g.circle(cx, cy, 5).fill({ color: on ? fc : 0x555c66, alpha: al }).stroke({ color: 0xff5a2a, width: 1.5, alpha: al });
-      if (!ghost) wasteMark(g, px, py, w, h, b);
+      if (!ghost) {
+        buildBar(g, b, cx, bottom);
+        wasteMark(g, b);
+      }
       break;
     }
     case 'outpost':
     case 'beacon': {
       const on = b.mult > 0;
       const fc = fuelColor(b.mult);
-      if (!ghost && b.build < 1) {
-        g.rect(px + 4, py + h - 6, w - 8, 3).fill({ color: 0x000000, alpha: 0.6 });
-        g.rect(px + 4, py + h - 6, (w - 8) * b.build, 3).fill(0xffffff);
-      }
-      if (on && !ghost) g.roundRect(px - 2, py - 2, w + 4, h + 4, 8).fill({ color: c, alpha: b.mult > 1 ? 0.4 : 0.18 });
-      g.roundRect(px + 3, py + 3, w - 6, h - 6, 6).fill({ color: 0x2c333b, alpha: al }).stroke({ color: c, width: 2, alpha: al });
+      if (on && !ghost) footFill(g, b, { color: c, alpha: b.mult > 1 ? 0.4 : 0.18 }, HR + 2);
+      footFill(g, b, { color: 0x2c333b, alpha: al });
+      footOutline(g, b, { color: c, width: 2, alpha: al });
       if (b.kind === 'beacon') {
         g.star(cx, cy - 2, 8, 20, 9).fill({ color: on ? fc : 0x555c66, alpha: al });
         g.circle(cx, cy - 2, 6).fill({ color: 0x2c333b, alpha: al });
         g.circle(cx, cy - 2, 3).fill({ color: on ? 0xffffff : 0x777777, alpha: al });
       } else {
-        g.moveTo(cx - 5, py + h - 9).lineTo(cx - 5, py + 9).stroke({ color: 0xd9dee5, width: 2, alpha: al });
-        g.poly([cx - 5, py + 9, cx + 9, py + 13, cx - 5, py + 18]).fill({ color: on ? fc : 0x555c66, alpha: al });
+        g.moveTo(cx - 5, cy + 9).lineTo(cx - 5, cy - 9).stroke({ color: 0xd9dee5, width: 2, alpha: al });
+        g.poly([cx - 5, cy - 9, cx + 9, cy - 5, cx - 5, cy]).fill({ color: on ? fc : 0x555c66, alpha: al });
       }
-      if (!ghost) wasteMark(g, px, py, w, h, b);
+      if (!ghost) {
+        buildBar(g, b, cx, bottom);
+        wasteMark(g, b);
+      }
       break;
     }
     default: {
       // Verarbeitung: Grundfläche, Farbe des Produkts, Arbeitslicht
       const r = RECIPES[b.kind];
       if (!r) break;
-      g.roundRect(px + 2, py + 2, w - 4, h - 4, 4).fill({ color: RECIPE_COL[b.kind] ?? 0x3a3f46, alpha: al }).stroke({ color: c, width: 2, alpha: al });
-      g.rect(px + 5, py + 5, 6, 6).fill({ color: COL.items[r.output[0]], alpha: al });
-      g.circle(px + w - 8, py + 8, 3).fill({ color: b.timer > 0 ? 0xffd27a : 0x555c66, alpha: al });
+      footFill(g, b, { color: RECIPE_COL[b.kind] ?? 0x3a3f46, alpha: al });
+      footOutline(g, b, { color: c, width: 2, alpha: al });
+      g.rect(cx - 8, cy - 7, 7, 7).fill({ color: COL.items[r.output[0]], alpha: al });
+      g.circle(cx + 5, cy - 3.5, 3).fill({ color: b.timer > 0 ? 0xffd27a : 0x555c66, alpha: al });
       break;
     }
     case 'hq':
-      g.roundRect(px + 2, py + 2, w - 4, h - 4, 8).fill({ color: 0x262d35 }).stroke({ color: c, width: 4 });
+      footFill(g, b, { color: 0x262d35 });
+      footOutline(g, b, { color: c, width: 4 });
       g.star(cx, cy, 5, 18, 8).fill(c);
       break;
   }
   // Auslastungsbalken an der Oberkante: grün = ausgelastet, gelb = teilweise, rot = steht
   if (!ghost && b.busy !== undefined && b.kind !== 'hq') {
-    const bw = w - 6;
-    g.rect(px + 3, py + 1, bw, 3).fill({ color: 0x000000, alpha: 0.55 });
-    if (b.busy > 0) g.rect(px + 3, py + 1, (bw * Math.min(100, b.busy)) / 100, 3).fill(busyColor(b.busy));
+    const bw = Math.min(T * 1.4, (bcells(b).length > 1 ? 1.4 : 0.7) * T);
+    const y0 = top + HR * 0.5;
+    g.rect(cx - bw / 2, y0, bw, 3).fill({ color: 0x000000, alpha: 0.55 });
+    if (b.busy > 0) g.rect(cx - bw / 2, y0, (bw * Math.min(100, b.busy)) / 100, 3).fill(busyColor(b.busy));
   }
 }
-const BELT_W = 0.55; // Bandbreite relativ zur Kachel
-// Kurvenstück: Ware kommt über die Seite inSide herein und verlässt das Band in Richtung dir
-function curveGeom(b: any) {
-  const d = b.dir,
-    s = b.inSide;
-  if (s === undefined || s === (d + 2) % 4 || s === d) return null;
-  const px = b.x * T,
-    py = b.y * T;
-  const ox = px + T / 2 + ((DX[d] + DX[s]) * T) / 2,
-    oy = py + T / 2 + ((DY[d] + DY[s]) * T) / 2;
-  const a1 = Math.atan2(-DY[d], -DX[d]),
-    a2 = Math.atan2(-DY[s], -DX[s]);
-  let da = a2 - a1;
-  while (da > Math.PI) da -= 2 * Math.PI;
-  while (da <= -Math.PI) da += 2 * Math.PI;
-  return { ox, oy, r: T / 2, a1, da };
+/** Aufbau-Fortschritt eines Druckgebäudes als Balken unten */
+function buildBar(g: Graphics, b: any, cx: number, bottom: number) {
+  if (b.build >= 1) return;
+  const bw = T * 1.2;
+  g.rect(cx - bw / 2, bottom - HR * 0.5 - 4, bw, 3).fill({ color: 0x000000, alpha: 0.6 });
+  g.rect(cx - bw / 2, bottom - HR * 0.5 - 4, bw * b.build, 3).fill(0xffffff);
 }
 // Woher bekommt jedes Band seine Ware? Daraus folgen Kurven und Einmündungen.
 function linkBelts() {
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? null : occ[y * W + x] ? S.blds[occ[y * W + x] - 1] : null);
   const feeds = (n: any, b: any) => {
     if (!n || n.p !== b.p) return false;
-    if (n.kind === 'belt' || n.kind === 'tunnel') return n.x + DX[n.dir] === b.x && n.y + DY[n.dir] === b.y;
+    if (n.kind === 'belt' || n.kind === 'tunnel') {
+      const [tx, ty] = step(n.x, n.y, n.dir);
+      return tx === b.x && ty === b.y;
+    }
     return n.kind === 'miner' || n.kind === 'splitter' || !!RECIPES[n.kind];
   };
   for (const b of S.blds) {
     if (b.kind !== 'belt') continue;
-    const back = (b.dir + 2) % 4;
-    if (feeds(at(b.x + DX[back], b.y + DY[back]), b)) {
+    const back = opp(b.dir);
+    if (feeds(at(...step(b.x, b.y, back)), b)) {
       b.inSide = back;
       continue;
     }
-    const sides = [(b.dir + 1) % 4, (b.dir + 3) % 4].filter((sd) => feeds(at(b.x + DX[sd], b.y + DY[sd]), b));
+    const sides = [1, 2, 4, 5].map((k) => (b.dir + k) % 6).filter((sd) => feeds(at(...step(b.x, b.y, sd)), b));
     b.inSide = sides.length === 1 ? sides[0] : back;
   }
   for (const b of S.blds) {
     if (b.kind !== 'belt') continue;
-    const t = at(b.x + DX[b.dir], b.y + DY[b.dir]);
+    const t = at(...step(b.x, b.y, b.dir));
     // Einmündung: Ziel ist ein Band, das nicht von hier aus gerade oder als Kurve weiterläuft
-    b.join = !!t && t.kind === 'belt' && t.p === b.p && t.inSide !== (b.dir + 2) % 4;
+    b.join = !!t && t.kind === 'belt' && t.p === b.p && t.inSide !== opp(b.dir);
   }
 }
 const busyColor = (v: number) => (v >= 80 ? 0x5fd36a : v >= 30 ? 0xffc94d : 0xff6b6b);
@@ -523,7 +636,8 @@ function drawBuildings() {
       labels.set(b.id, t);
     }
     if (t.text !== name) t.text = name;
-    t.position.set((b.x + b.w / 2) * T, (b.y + b.h) * T - 3);
+    const [cx] = bcenter(b);
+    t.position.set(cx, bspan(b)[1] - HR * 0.45);
   }
   for (const [id, t] of labels)
     if (!seen.has(id)) {
@@ -536,15 +650,10 @@ function drawItems() {
   itemG.clear();
   for (const b of S.blds) {
     if (!b.item || (b.kind !== 'belt' && b.kind !== 'tunnel')) continue;
-    const t = b.prog / 1000 - 0.5;
-    let x = (b.x + 0.5 + DX[b.dir] * t) * T,
-      y = (b.y + 0.5 + DY[b.dir] * t) * T;
-    const cg = b.kind === 'belt' ? curveGeom(b) : null;
-    if (cg) {
-      const a = cg.a1 + cg.da * (t + 0.5);
-      x = cg.ox + cg.r * Math.cos(a);
-      y = cg.oy + cg.r * Math.sin(a);
-    }
+    const t = b.prog / 1000;
+    let x: number, y: number;
+    if (b.kind === 'belt') [x, y] = beltAt(beltGeom(b), t);
+    else (x = PX(b.x, b.y) + DV[b.dir][0] * (t - 0.5) * T), (y = PY(b.y) + DV[b.dir][1] * (t - 0.5) * T);
     itemG.circle(x, y, b.item === 4 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
   }
 }
@@ -561,14 +670,13 @@ function locked(kind: string) {
 }
 function canPlace(kind: Kind, x: number, y: number) {
   if (locked(kind)) return false;
-  const [w, h] = size(kind);
-  for (let yy = y; yy < y + h; yy++)
-    for (let xx = x; xx < x + w; xx++) {
-      if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
-      const ex = bAtTile(xx, yy);
-      if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && w === 1) && !(kind === 'splitter' && ex.kind === 'belt' && ex.p === ME())) return false;
-      if (S.owner[yy * W + xx] !== ME() + 1) return false;
-    }
+  const one = size(kind) === 1;
+  for (const [xx, yy] of cells(size(kind), x, y)) {
+    if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
+    const ex = bAtTile(xx, yy);
+    if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && one) && !(kind === 'splitter' && ex.kind === 'belt' && ex.p === ME())) return false;
+    if (S.owner[yy * W + xx] !== ME() + 1) return false;
+  }
   if (kind === 'miner') {
     const d = deposit[y * W + x];
     if (!d) return false;
@@ -577,51 +685,46 @@ function canPlace(kind: Kind, x: number, y: number) {
   }
   return true;
 }
-function anchor(kind: Kind, tx: number, ty: number): [number, number] {
-  const [w, h] = size(kind);
-  return [tx - Math.floor((w - 1) / 2), ty - Math.floor((h - 1) / 2)];
+/** Ankerkachel unter der Maus: die Blume (7 Kacheln) ist um den Anker zentriert, kleinere Formen hängen am Anker */
+function anchor(_kind: Kind, tx: number, ty: number): [number, number] {
+  return [tx, ty];
 }
-// Band-Weg über Wegpunkte (Start, Anker, Ziel): je Abschnitt erst die längere Achse, dann die kürzere
+// Band-Weg über Wegpunkte (Start, Anker, Ziel): je Abschnitt zwei Geraden in benachbarten Richtungen, die längere zuerst
 function beltPath(wp: [number, number][]): [number, number, number][] {
   const pts: [number, number][] = [wp[0]];
   for (let i = 1; i < wp.length; i++) {
     let [x, y] = wp[i - 1];
     const [bx, by] = wp[i];
-    const dx = bx - x,
-      dy = by - y;
-    const stepX = () => {
-      while (x !== bx) pts.push([(x += Math.sign(dx)), y]);
+    const [d1, a, d2, b] = splitDirs(toQ(bx, by) - toQ(x, y), by - y);
+    const run = (d: number, n: number) => {
+      for (let k = 0; k < n; k++) {
+        [x, y] = step(x, y, d);
+        pts.push([x, y]);
+      }
     };
-    const stepY = () => {
-      while (y !== by) pts.push([x, (y += Math.sign(dy))]);
-    };
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      stepX();
-      stepY();
-    } else {
-      stepY();
-      stepX();
-    }
+    if (a >= b) (run(d1, a), run(d2, b));
+    else (run(d2, b), run(d1, a));
   }
   if (pts.length === 1) return [[pts[0][0], pts[0][1], dir]];
   const out: [number, number, number][] = [];
   for (let i = 0; i < pts.length; i++) {
     const [px, py] = pts[i];
-    const [qx, qy] = i < pts.length - 1 ? pts[i + 1] : [px + (px - pts[i - 1][0]), py + (py - pts[i - 1][1])];
-    const d = DX.findIndex((v, k) => v === qx - px && DY[k] === qy - py);
+    const d = i < pts.length - 1 ? dirTo(px, py, pts[i + 1][0], pts[i + 1][1]) : out[i - 1][2];
     out.push([px, py, d]);
   }
   return out;
 }
 const route = (): [number, number][] => [dragStart!, ...anchors, hover!];
 
-/** Druckgebäude, deren Druck im eigenen Kernland verpufft: gestrichelter Rahmen und durchgestrichenes Symbol */
+/** Druckgebäude, deren Druck im eigenen Kernland verpufft: abgedunkelt und durchgestrichen */
 const isWaste = (b: any) => PRESSURE[b.kind] && b.eff !== undefined && b.eff >= 0 && b.eff < CONFIG.waste.below;
-function wasteMark(g: Graphics, px: number, py: number, w: number, h: number, b: any) {
+function wasteMark(g: Graphics, b: any) {
   if (!isWaste(b)) return;
-  g.rect(px + 1, py + 1, w - 2, h - 2).fill({ color: 0x000000, alpha: 0.35 });
-  g.moveTo(px + 3, py + h - 3).lineTo(px + w - 3, py + 3).stroke({ color: 0xffb020, width: 2.5, alpha: 0.95 });
-  g.circle(px + w - 5, py + 5, 4).fill(0xffb020);
+  footFill(g, b, { color: 0x000000, alpha: 0.35 }, HR - 1);
+  const [cx, cy] = bcenter(b);
+  const r = bcells(b).length > 1 ? T * 0.8 : T * 0.4;
+  g.moveTo(cx - r, cy + r * 0.8).lineTo(cx + r, cy - r * 0.8).stroke({ color: 0xffb020, width: 2.5, alpha: 0.95 });
+  g.circle(cx + r - 2, cy - r * 0.8 - 2, 4).fill(0xffb020);
 }
 
 function radiusOf(kind: Kind) {
@@ -635,37 +738,37 @@ function drawOverlay() {
   if (!S || !hover) return;
   const [tx, ty] = hover;
   if (tool && tool.id === 'remove') {
-    overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xff6b6b, width: 2 });
+    overlay.poly(hexPts(PX(tx, ty), PY(ty))).stroke({ color: 0xff6b6b, width: 2 });
   } else if (tool && tool.id === 'belt' && dragging && dragStart) {
     const path = beltPath(route());
     for (let k = 0; k < path.length; k++) {
       const [x, y, d] = path[k];
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      drawBuilding(overlay, { kind: 'belt', x, y, w: 1, h: 1, dir: d, p: ME(), inSide: k ? (path[k - 1][2] + 2) % 4 : undefined }, true, canPlace('belt', x, y));
+      drawBuilding(overlay, { kind: 'belt', x, y, n: 1, dir: d, p: ME(), inSide: k ? opp(path[k - 1][2]) : undefined }, true, canPlace('belt', x, y));
     }
-    for (const [ax, ay] of anchors)
-      overlay.circle((ax + 0.5) * T, (ay + 0.5) * T, T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
+    for (const [ax, ay] of anchors) overlay.circle(PX(ax, ay), PY(ay), T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
   } else if (tool) {
     const kind = tool.id as Kind;
     const [ax, ay] = anchor(kind, tx, ty);
-    const [w, h] = size(kind);
     const ok = canPlace(kind, ax, ay);
     const r = radiusOf(kind);
+    const gb = { kind, x: ax, y: ay, n: size(kind), dir, p: ME(), mult: 0 };
     if (r) {
       // Druck fällt exponentiell: Ringe bei 37 % (reach), 14 % (2x) und 5 % (3x)
-      for (let k = 3; k >= 1; k--)
-        overlay.circle((ax + w / 2) * T, (ay + h / 2) * T, k * r * T).fill({ color: COL.p0, alpha: 0.05 }).stroke({ color: COL.p0, width: 1.5, alpha: 0.7 / k });
+      const [cx, cy] = bcenter(gb);
+      for (let k = 3; k >= 1; k--) overlay.circle(cx, cy, k * r * T).fill({ color: COL.p0, alpha: 0.05 }).stroke({ color: COL.p0, width: 1.5, alpha: 0.7 / k });
     }
-    drawBuilding(overlay, { kind, x: ax, y: ay, w, h, dir, p: ME(), mult: 0 }, true, ok);
+    drawBuilding(overlay, gb, true, ok);
   } else {
     const b = bAtTile(tx, ty);
     if (b) {
       const r = radiusOf(b.kind);
       drawChain(b);
-      overlay.rect(b.x * T, b.y * T, b.w * T, b.h * T).stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
-      if (r) for (let k = 1; k <= 3; k++) overlay.circle((b.x + b.w / 2) * T, (b.y + b.h / 2) * T, k * r * T).stroke({ color: pc(b.p), width: 1.5, alpha: 0.7 / k });
-    } else overlay.rect(tx * T, ty * T, T, T).stroke({ color: 0xffffff, width: 1, alpha: 0.4 });
+      footOutline(overlay, b, { color: 0xffffff, width: 2, alpha: 0.8 });
+      const [cx, cy] = bcenter(b);
+      if (r) for (let k = 1; k <= 3; k++) overlay.circle(cx, cy, k * r * T).stroke({ color: pc(b.p), width: 1.5, alpha: 0.7 / k });
+    } else overlay.poly(hexPts(PX(tx, ty), PY(ty))).stroke({ color: 0xffffff, width: 1, alpha: 0.4 });
   }
 }
 
@@ -690,11 +793,11 @@ function buildFlow() {
   const outItem = (b: any) => (b.kind === 'miner' ? deposit[b.y * W + b.x] : RECIPES[b.kind]?.output[0] ?? 0);
   S.blds.forEach((b: any, i: number) => {
     if (b.kind === 'belt' || b.kind === 'tunnel') {
-      const j = at(b.x + DX[b.dir], b.y + DY[b.dir]);
+      const j = at(...step(b.x, b.y, b.dir));
       if (j >= 0 && S.blds[j].p === b.p) add(i, j);
       if (b.kind === 'tunnel')
         for (let k = 1; k <= CONFIG.tunnel.range + 1; k++) {
-          const t = at(b.x + DX[b.dir] * k, b.y + DY[b.dir] * k);
+          const t = at(...step(b.x, b.y, b.dir, k));
           if (t >= 0 && S.blds[t].kind === 'tunnel' && S.blds[t].dir === b.dir && S.blds[t].p === b.p) {
             add(i, t);
             break;
@@ -704,17 +807,18 @@ function buildFlow() {
     }
     if (b.kind === 'hq') return; // das Haupthaus gibt nichts ab
     const item = outItem(b);
-    for (let x = b.x - 1; x <= b.x + b.w; x++)
-      for (let y = b.y - 1; y <= b.y + b.h; y++) {
-        if ((x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) || ((x < b.x || x >= b.x + b.w) && (y < b.y || y >= b.y + b.h))) continue;
+    const own = bcells(b);
+    const seenN = new Set<number>();
+    for (const [x0, y0] of own)
+      for (let d = 0; d < 6; d++) {
+        const [x, y] = step(x0, y0, d);
         const j = at(x, y);
-        if (j < 0) continue;
+        if (j < 0 || j === i || seenN.has(j)) continue;
+        seenN.add(j);
         const t = S.blds[j];
         if (t.p !== b.p) continue;
         if (t.kind === 'belt' || t.kind === 'tunnel') {
-          const nx = t.x + DX[t.dir],
-            ny = t.y + DY[t.dir];
-          if (!(nx >= b.x && nx < b.x + b.w && ny >= b.y && ny < b.y + b.h)) add(i, j);
+          if (at(...step(t.x, t.y, t.dir)) !== i) add(i, j);
         } else if (item && RECIPES[t.kind] && RECIPES[t.kind].input[item]) add(i, j);
       }
   });
@@ -735,7 +839,7 @@ function drawChain(b: any) {
   if (down.size + up.size <= 2) return;
   // alles andere abdunkeln, Zulieferer cyan, Abnehmer gelb
   S.blds.forEach((o: any, k: number) => {
-    if (!down.has(k) && !up.has(k)) overlay.rect(o.x * T, o.y * T, o.w * T, o.h * T).fill({ color: 0x0b0e11, alpha: 0.6 });
+    if (!down.has(k) && !up.has(k)) footFill(overlay, o, { color: 0x0b0e11, alpha: 0.6 });
   });
   for (const [set, col] of [
     [up, 0x5fe1ff],
@@ -744,7 +848,7 @@ function drawChain(b: any) {
     for (const k of set) {
       if (k === i) continue;
       const o = S.blds[k];
-      overlay.rect(o.x * T + 1, o.y * T + 1, o.w * T - 2, o.h * T - 2).stroke({ color: col, width: o.kind === 'belt' ? 1.5 : 2.5, alpha: 0.9 });
+      footOutline(overlay, o, { color: col, width: o.kind === 'belt' ? 1.5 : 2.5, alpha: 0.9 }, HR - 1);
     }
 }
 
@@ -760,7 +864,7 @@ canvas.addEventListener('contextmenu', (e) => {
 function tileAt(e: PointerEvent | WheelEvent): [number, number] {
   const r = canvas.getBoundingClientRect();
   const p = world.toLocal({ x: e.clientX - r.left, y: e.clientY - r.top });
-  return [Math.floor(p.x / T), Math.floor(p.y / T)];
+  return pick(p.x, p.y);
 }
 let panning: { x: number; y: number; wx: number; wy: number } | null = null;
 let spaceDown = false;
@@ -874,7 +978,7 @@ window.addEventListener('keydown', (e) => {
   const t = watching() ? undefined : TOOLS.find((t) => t.key.toLowerCase() === k);
   if (t) selectTool(tool === t ? null : t);
   if (k === 'r') {
-    dir = (dir + (e.shiftKey ? 3 : 1)) & 3;
+    dir = (dir + (e.shiftKey ? 5 : 1)) % 6;
     drawOverlay();
   }
   if (k === 'escape' || k === 'q') selectTool(null);
@@ -1289,6 +1393,7 @@ worker.onmessage = (e: MessageEvent) => {
     W = m.w;
     H = m.h;
     deposit = m.deposit;
+    zoneOf = m.zoneOf;
     occ = new Int32Array(W * H);
     lastOwnerKey = '';
     for (const t of labels.values()) t.destroy();
@@ -1298,7 +1403,7 @@ worker.onmessage = (e: MessageEvent) => {
     S = m;
     occ.fill(0);
     S.blds.forEach((b: any, k: number) => {
-      for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) occ[yy * W + xx] = k + 1;
+      for (const [xx, yy] of bcells(b)) if (xx >= 0 && yy >= 0 && xx < W && yy < H) occ[yy * W + xx] = k + 1;
     });
     drawOwnership();
     const alive = new Set<number>();
@@ -1413,7 +1518,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.21';
+const VERSION = '0.22';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

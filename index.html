@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Automation-Battler Prototyp</title>
-<meta name="claude:search" content="Spielbarer Browser-Prototyp eines Automationsspiels: Man baut Bohrer, Schmelzen und Foerderbaender und liefert Barren an Druckgebäude, die Gebiet gegen einen KI-Gegner erobern. Dunkle Rasterkarte mit blauem und rotem Territorium, Werkzeugleiste unten und Tech-Panel rechts. Aehnlich einem Fabrikbau- und Territoriumsspiel.">
+<meta name="claude:search" content="Spielbarer Browser-Prototyp eines Automationsspiels: Man baut Bohrer, Schmelzen und Foerderbaender und liefert Barren an Druckgebäude, die Gebiet gegen einen KI-Gegner erobern. Dunkle Sechseckkarte mit blauem und rotem Territorium, Werkzeugleiste unten und Tech-Panel rechts. Aehnlich einem Fabrikbau- und Territoriumsspiel.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -166,7 +166,7 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
       <div class="flow"><b>Druck</b> Ausleger und Turm verbrennen Barren (×1), Stahl (×3) oder Brennstab (×6). Das Leuchtfeuer verbrennt Fokuskerne (×16).</div>
       <h3>So funktioniert Gebiet</h3>
       <ul>
-        <li>Jede Kachel hat einen Besitzanteil. Druck verschiebt ihn langsam. Erst ab 60 % wechselt die Kachel den Besitzer.</li>
+        <li>Die Karte besteht aus Sechsecken. Gebiet wird in Zonen aus sieben Sechsecken (eins mit seinen sechs Nachbarn) verrechnet. Jede Zone hat einen Besitzanteil, Druck verschiebt ihn langsam. Erst ab 60 % wechselt die Zone den Besitzer.</li>
         <li>Bauen darfst du nur auf eigenem Gebiet. Gebäude kosten nichts, gehen aber verloren, wenn ihr Boden kippt.</li>
         <li><b>Ausleger</b>: schwacher Druck, großer Radius, ab Start. <b>Turm</b>: starker Druck, kleiner Radius, ab Stufe 2. Konzentration oder breite Front?</li>
         <li>Druckgebäude bauen sich erst auf: Solange Brennstoff brennt, steigt ihr Druck über 30 s (Turm), 45 s (Ausleger) bzw. 60 s (Leuchtfeuer) von null auf voll. Ring bzw. Balken zeigen den Fortschritt.</li>
@@ -185,8 +185,8 @@ button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size
       </ul>
       <h3>Steuerung</h3>
       <ul>
-        <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
-        <li>Bänder: mit der Maus ziehen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
+        <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen (sechs Richtungen, <kbd>Umschalt</kbd>+<kbd>R</kbd> zurück), <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
+        <li>Bänder: mit der Maus ziehen, der Weg folgt höchstens zwei der sechs Richtungen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Tunnel: zwei Tunnel in gleicher Richtung setzen, dazwischen dürfen andere Bänder liegen.</li>
         <li>Zuschauen: oben „KI gegen KI“ wählen und für Blau und Rot je ein Verhalten (Normal, Aggressiv, Ökonom, Vorsichtig). Tempo bis 16×, Pause und Kamera funktionieren wie im Spiel.</li>
         <li>Verbrauch: Der Balken oben an jedem Gebäude zeigt die Auslastung (grün voll, gelb teilweise, rot steht). <kbd>V</kbd> blendet an allen Gebäuden den Verbrauch pro Minute ein. Beim Überfahren und im Panel „Ist-Verbrauch“ stehen die genauen Werte.</li>
         <li>Ausleger, Turm und Leuchtfeuer sind Endpunkte wie das Haupthaus: Sie werden nur beliefert und geben nichts weiter. Ist ihr Lager voll, staut sich das Band. Jedes Druckgebäude braucht also eine eigene Zuleitung, z.B. über einen Verteiler.</li>
