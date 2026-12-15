@@ -90,16 +90,21 @@ export const CONFIG = {
 
   // Tech-Pfade am Haupthaus: Kosten je Stufe als { Stoff: Menge }
   tech: {
-    tier2: { short: 'Stufe 2', name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
-    tier3: { short: 'Stufe 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
+    tier2: { short: 'St. 2', name: 'Stufe 2: Hochofen, Glashütte, Turm', costs: [{ [ITEM.barren]: 20 }] },
+    tier3: { short: 'St. 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
     belt: { short: 'Band', name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
-    miner: { short: 'Bohrer', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
+    miner: { short: 'Bohr.', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
     // Druckstärke hat keine Obergrenze: Stufe n (ab 0 gezählt) kostet step, danach je Stufe grow % mehr (ganzzahlig gerechnet).
     // Jede Stufe bringt gleich viel (+pressureTechBonus % vom Grunddruck), wird aber immer teurer: Früh lohnt Sparen sehr,
     // später kaum noch. Den Regler zur richtigen Zeit zurückzudrehen ist Teil der Entscheidung.
     // item BRENNWERT (0): jeder Brennstoff zählt mit seinem Druckfaktor (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16).
     // So zweigt der Regler auch Barren ab: Sparen kostet spürbar Druck an der Front, statt nur den Stahl-Überschuss zu nutzen.
     pressure: { short: 'Stärke', name: 'Druckstärke', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+    // Konter (Angriff > Durchbruch > Bollwerk > Angriff), Kosten wie Druckstärke:
+    // Bollwerk: jede Stufe hebt in deinem Gebiet eine Druckstärke-Stufe des Gegners auf. Macht selbst keinen Druck.
+    // Durchbruch: jede Stufe hebt eine Bollwerk-Stufe des Gegners auf. Nutzlos ohne eigene Druckstärke oder gegnerisches Bollwerk.
+    wall: { short: 'Bollw.', name: 'Bollwerk', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+    breach: { short: 'Durchb.', name: 'Durchbruch', costs: [], endless: { item: 0, step: 50, grow: 30 } },
   } as Record<string, { short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
   // Upgrades laufen automatisch voll. Jede Seite stellt je Upgrade-Kategorie einen Anteil ein (Regler 0-100 %, zusammen höchstens 100 %).
@@ -126,6 +131,7 @@ export const CONFIG = {
     maxRoute: 70, // längste Bandstrecke, die die KI plant
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
     upgradeShare: 50, // Summe der Upgrade-Regler in % (Band und Bohrer je 10, Rest Druckstärke); der Rest jeder Lieferung macht Druck
+    counterGap: 2, // ab so vielen Stufen Rückstand kontert die KI (Bollwerk gegen Druckstärke, Durchbruch gegen Bollwerk)
     siegeRatio: 1, // Stahl-Ketten: ein Belagerer je so viele andere Druckgebäude (0 = keine Belagerer)
   },
 
@@ -138,10 +144,11 @@ export const CONFIG = {
     ohneBelagerer: { name: 'Ohne Belagerer', siegeRatio: 0 },
     sparer: { name: 'Sparer', upgradeShare: 80 },
     druck: { name: 'Nur Druck', upgradeShare: 20 },
+    stur: { name: 'Ohne Konter', counterGap: 99 },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number; siegeRatio: number; upgradeShare: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; steelMinute: number; maxChainNodes: number; towerThreshold: number; siegeRatio: number; upgradeShare: number; counterGap: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };

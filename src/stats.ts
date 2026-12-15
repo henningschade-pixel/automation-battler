@@ -6,7 +6,7 @@ import type { SideStats, StatSample } from './sim/sim';
 
 const TPS = CONFIG.ticksPerSecond;
 const SIDE = ['#3aa0ff', '#ff5b45'];
-const CAT_COL: Record<string, string> = { tier2: '#9aa6b2', tier3: '#c78bff', belt: '#6fd0ff', miner: '#e3a15a', pressure: '#7fd38a', druck: '#ffb020' };
+const CAT_COL: Record<string, string> = { tier2: '#9aa6b2', tier3: '#c78bff', belt: '#6fd0ff', miner: '#e3a15a', pressure: '#7fd38a', wall: '#b8c4d0', breach: '#ff7ab0', druck: '#ffb020' };
 const TECHS = Object.keys(CONFIG.tech);
 
 const clock = (t: number) => {
@@ -112,8 +112,12 @@ export function renderStats(d: StatsData, names: string[]): string {
       <div class="kv hl"><span>Druck geopfert fürs Einlagern</span><b>${fmtN(forg)} Druck·min</b></div>
       <div class="kv hl"><span>Druck gewonnen durch Druckstärke</span><b>${fmtN(gain)} Druck·min</b></div>
       <div class="kv hl"><span>Rendite der Regler</span><b>${roi}</b></div>
+      ${st.wallBlocked || st.lostToWall ? `<div class="kv hl"><span>Bollwerk hob gegnerischen Druck auf</span><b>${fmtN(dmin(st.wallBlocked))} Druck·min</b></div>
+      <div class="kv"><span>Eigener Druck am gegnerischen Bollwerk verloren</span><b>${fmtN(dmin(st.lostToWall))} Druck·min</b></div>
+      <div class="kv hl"><span>Durchbruch holte davon zurück</span><b>${fmtN(dmin(st.breachRestored))} Druck·min</b></div>` : '<div class="kv"><span>Konter</span><b>keine gewirkt</b></div>'}
       <div class="kv"><span>Verbrannt</span><b>${items(st.burned)}</b></div>
-      <div class="kv"><span>In Upgrades abgezweigt</span><b>${items(st.diverted)}${divBy ? `<br><span class="note">${divBy}</span>` : ''}</b></div>
+      <div class="kv"><span>In Upgrades abgezweigt</span><b>${items(st.diverted)}</b></div>
+      ${divBy ? `<div class="note" style="text-align:right">${divBy}</div>` : ''}
       <div class="kv"><span>Ins Haupthaus geliefert</span><b>${items(st.toHq)}</b></div>
       <div class="lv">${lv || '<span class="note">keine Upgrades</span>'}</div>
     </div>`;
