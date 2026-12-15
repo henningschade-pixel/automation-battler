@@ -100,6 +100,7 @@ function snapshot() {
       y: b.y,
       n: b.n,
       dir: b.dir,
+      tap: b.tap,
       item: b.item,
       prog: b.prog,
       mult: b.mult,

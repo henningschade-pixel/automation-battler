@@ -52,7 +52,7 @@ const pressDesc = (k: string) => {
   return `${p.n} ${p.n === 1 ? 'Feld' : 'Felder'}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Verbrennt jede Edelsteinfarbe, Mischsteine zählen doppelt. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
 };
 const TOOLS: Tool[] = [
-  { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
+  { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem Band, legt sie die Waren darauf ab. Beginnt sie mitten auf einem Band, zweigt sie ab: Die Waren teilen sich abwechselnd auf. Am Ende einer Strecke wird das Band weitergeführt, ein Klick dreht es.' },
   { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
   { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.' },
   { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Farbvorkommen setzen. Gibt direkt an eine angrenzende Schleiferei oder auf Bänder ab.' },
@@ -410,9 +410,11 @@ function beltGeom(b: any) {
   const s = b.inSide ?? opp(b.dir);
   const bw = T * BELT_W;
   const ext = b.join ? T / 2 - bw / 2 : 0;
+  // Abzweig: beginnt am Rand des Bandes, von dem er abzweigt
+  const ext0 = b.tap >= 0 && s === b.tap ? T / 2 - bw / 2 : 0;
   return {
-    x0: cx + (DV[s][0] * T) / 2,
-    y0: cy + (DV[s][1] * T) / 2,
+    x0: cx + DV[s][0] * (T / 2 + ext0),
+    y0: cy + DV[s][1] * (T / 2 + ext0),
     cx,
     cy,
     x1: cx + DV[b.dir][0] * (T / 2 + ext),
@@ -531,6 +533,14 @@ function linkBelts() {
   for (const b of S.blds) {
     if (b.kind !== 'belt') continue;
     const back = opp(b.dir);
+    // Abzweig: kommt von der Seite des Bandes, von dem es abzweigt
+    if (b.tap >= 0) {
+      const src = at(...step(b.x, b.y, b.tap));
+      if (src && src.p === b.p && (src.kind === 'belt' || src.kind === 'tunnel')) {
+        b.inSide = b.tap;
+        continue;
+      }
+    }
     if (feeds(at(...step(b.x, b.y, back)), b)) {
       b.inSide = back;
       continue;
@@ -671,6 +681,15 @@ function beltPath(wp: [number, number][]): [number, number, number][] {
   return out;
 }
 const route = (): [number, number][] => [dragStart!, ...anchors, hover!];
+/** Beginnt der Zug auf einem eigenen Band (oder Tunnel), das schon irgendwohin liefert, zweigt die neue Strecke davon ab */
+function branchStart(path: [number, number, number][]) {
+  if (path.length < 2) return false;
+  const ex = bAtTile(path[0][0], path[0][1]);
+  if (!ex || ex.p !== ME() || (ex.kind !== 'belt' && ex.kind !== 'tunnel')) return false;
+  if (ex.kind === 'tunnel') return true;
+  const nx = bAtTile(...step(ex.x, ex.y, ex.dir));
+  return !!nx && nx.p === ME();
+}
 
 /** Druckgebäude, deren Druck im eigenen Kernland verpufft: abgedunkelt und durchgestrichen */
 const isWaste = (b: any) => PRESSURE[b.kind] && b.eff !== undefined && b.eff >= 0 && b.eff < CONFIG.waste.below;
@@ -701,7 +720,8 @@ function drawOverlay() {
       const [x, y, d] = path[k];
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      drawBuilding(overlay, { kind: 'belt', x, y, n: 1, dir: d, p: ME(), inSide: k ? opp(path[k - 1][2]) : undefined }, true, canPlace('belt', x, y));
+      if (k === 0 && branchStart(path)) continue;
+      drawBuilding(overlay, { kind: 'belt', x, y, n: 1, dir: d, p: ME(), inSide: k === 1 && branchStart(path) ? dirTo(x, y, path[0][0], path[0][1]) : k ? opp(path[k - 1][2]) : undefined }, true, canPlace('belt', x, y));
     }
     for (const [ax, ay] of anchors) overlay.circle(PX(ax, ay), PY(ay), T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
   } else if (tool) {
@@ -867,13 +887,16 @@ canvas.addEventListener('pointerleave', () => {
 const endDrag = () => {
   if (dragging && dragStart && hover) {
     const path = beltPath(route());
+    const branch = branchStart(path);
     for (let k = 0; k < path.length; k++) {
       const [x, y, d] = path[k];
-      // Vorhandene Bänder bleiben beim Ziehen unverändert (Einmündung, Kreuzung); nur am Startpunkt
-      // wird ein Band weitergeführt und dabei gedreht
+      // Vorhandene Bänder bleiben beim Ziehen unverändert (Einmündung, Kreuzung). Am Startpunkt wird ein Band, das ins
+      // Leere zeigt, weitergeführt und dabei gedreht; mitten in einer Strecke zweigt das neue Band dort ab.
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      send({ t: 'cmd', cmd: { t: 'place', p: ME(), kind: 'belt', x, y, dir: d } });
+      if (k === 0 && branch) continue;
+      const tap = k === 1 && branch ? dirTo(x, y, path[0][0], path[0][1]) : undefined;
+      send({ t: 'cmd', cmd: { t: 'place', p: ME(), kind: 'belt', x, y, dir: d, tap } });
     }
     if (path.length > 1) dir = path[path.length - 1][2];
   }
@@ -1346,7 +1369,7 @@ const CAT_NAME = (k: string) =>
   k === 'hq' ? 'Haupthaus' : RECIPES[k] ? 'Verarbeitung' : PRESSURE[k] ? 'Druck' : k === 'miner' ? 'Gewinnung' : k === 'remove' ? 'Werkzeug' : 'Logistik';
 const PURPOSE: Record<string, string> = {
   hq: 'Dein Herz. Fällt es, ist die Partie verloren. Lieferungen hierher gehen ins Lager für Upgrades.',
-  belt: 'Transportiert Waren. Ziehen legt eine Strecke.',
+  belt: 'Transportiert Waren. Ziehen legt eine Strecke. Auf ein Band ziehen führt zusammen, von einem Band wegziehen zweigt ab (abwechselnd).',
   tunnel: 'Führt ein Band bis zu 5 Felder unter anderen hindurch.',
   splitter: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder.',
   miner: 'Fördert das Vorkommen, auf dem er steht.',
@@ -1566,7 +1589,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.26';
+const VERSION = '0.27';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

@@ -5,7 +5,7 @@ import { rng } from './rng';
 export { rng };
 
 export type Cmd =
-  | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number }
+  | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number; tap?: number }
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; tech: string }
   | { t: 'alloc'; p: number; tech: string; v: number }; // Regler einer Upgrade-Kategorie in %
@@ -31,6 +31,7 @@ export interface B {
   build: number; // Aufbau-Fortschritt in Ticks (Druckgebäude)
   eff: number; // Wirkung in % (Druckgebäude): Anteil des Drucks, der nicht im eigenen Kernland verpufft; -1 = brennt nicht
   rr: number;
+  tap: number; // Band: Richtung zum Band, von dem es abzweigt (-1 = keins)
   dep: number;
   perim: number[] | null;
   tiles: number[]; // Kachelindizes des Gebäudes
@@ -329,6 +330,7 @@ export class Sim {
       build: 0,
       eff: -1,
       rr: 0,
+      tap: -1,
       dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
       perim: null,
       tiles,
@@ -397,6 +399,7 @@ export class Sim {
       const ex = this.at(c.x, c.y);
       if (ex && ex.p === c.p && ex.kind === c.kind && BELTLIKE(c.kind)) {
         ex.dir = c.dir;
+        if (c.kind === 'belt') this.setTap(ex, c.tap);
         this.version++;
         return;
       }
@@ -411,7 +414,8 @@ export class Sim {
         return;
       }
       if (!this.canPlace(c.p, c.kind, c.x, c.y)) return;
-      this.addBuilding(c.kind, c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+      const nb = this.addBuilding(c.kind, c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+      if (c.kind === 'belt') this.setTap(nb, c.tap);
     } else if (c.t === 'remove') {
       const b = this.at(c.x, c.y);
       if (b && b.p === c.p && b.kind !== 'hq') this.removeBuilding(b);
@@ -439,6 +443,16 @@ export class Sim {
   }
 
   // ---------- Upgrades (laufen über die Regler automatisch voll) ----------
+  /** Abzweig: Das Band nimmt Waren vom angrenzenden eigenen Band in Richtung tap (nicht von einem, das hineinzeigt) */
+  setTap(b: B, tap: number | undefined) {
+    b.tap = -1;
+    if (tap === undefined || tap === null || !(tap >= 0 && tap < 6)) return;
+    const t = (tap | 0) === tap ? tap : -1;
+    if (t < 0 || t === b.dir) return;
+    const src = this.at(...step(b.x, b.y, t));
+    if (src && src.p === b.p && BELTLIKE(src.kind)) b.tap = t;
+  }
+
   gated(p: number, tech: string) {
     const need = CONFIG.tech[tech]?.needs;
     return !!need && !this.players[p].tech[need];
@@ -551,7 +565,7 @@ export class Sim {
       add(this.owner[i]);
     }
     for (const b of this.buildings.values()) {
-      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff);
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff); add(b.tap); if (b.kind === 'belt') add(b.rr);
       for (const n of b.inv) add(n);
       add(b.outq.length);
     }
@@ -779,18 +793,46 @@ export class Sim {
         }
       }
     }
-    const t = this.at(...step(b.x, b.y, b.dir));
-    if (!t || t.p !== b.p) return;
+    // Ziele: das Feld in Laufrichtung und jedes Band, das hier abzweigt. Gibt es Abzweige, wechseln sich die Ziele
+    // reihum ab (wie ein Verteiler); ist ein Ziel voll, bekommt das nächste die Ware.
+    const fwd = this.at(...step(b.x, b.y, b.dir));
+    const outs: B[] = [];
+    if (fwd && fwd.p === b.p) outs.push(fwd);
+    if (b.kind === 'belt')
+      for (let d = 0; d < 6; d++) {
+        if (d === b.dir) continue;
+        const c = this.at(...step(b.x, b.y, d));
+        if (c && c.kind === 'belt' && c.p === b.p && c.tap === opp(d) && c !== fwd) outs.push(c);
+      }
+    const n = outs.length;
+    if (!n) return;
+    const start = n > 1 ? b.rr % n : 0;
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % n;
+      if (this.give(b, outs[i], outs[i] === fwd)) {
+        if (n > 1) b.rr = (i + 1) % n;
+        return;
+      }
+    }
+  }
+
+  /** Ware von Band b an t weitergeben (fwd: t liegt in Laufrichtung) */
+  give(b: B, t: B, fwd: boolean): boolean {
     if (BELTLIKE(t.kind)) {
-      if (t.item || t.dir === opp(b.dir)) return;
+      if (t.item || (fwd && t.dir === opp(b.dir))) return false;
       t.item = b.item;
       t.prog = 0;
       t.ft = false;
       t.mv = this.tick;
       b.item = 0;
-    } else if (this.accept(t, b.item)) {
-      b.item = 0;
+      return true;
     }
+    if (!fwd) return false;
+    if (this.accept(t, b.item)) {
+      b.item = 0;
+      return true;
+    }
+    return false;
   }
 
   pressureOf(b: B): [number, number] {

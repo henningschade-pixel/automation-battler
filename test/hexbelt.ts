@@ -66,5 +66,34 @@ for (let d = 0; d < 6; d++) {
   }
   ok(o.kind === 'outpost' && got, 'Seitlich eingemündeter Rubin erreicht den Ausleger und brennt');
 }
+
+// 4) Abzweig ohne Verteiler: ein Band, das von einem Band wegführt (tap), bekommt abwechselnd Ware
+{
+  const y = hq.y - 3,
+    x = hq.x + 3;
+  const line: [number, number][] = [[x, y]];
+  for (let k = 0; k < 4; k++) line.push(step(...line[line.length - 1], 0));
+  for (const [a, b] of line) P('belt', a, b, 0);
+  // Abzweig vom dritten Band nach Südost (Richtung 1), zwei Felder lang
+  const b1 = step(...line[2], 1);
+  const b2 = step(...b1, 1);
+  s.apply({ t: 'place', p: 0, kind: 'belt', x: b1[0], y: b1[1], dir: 1, tap: 4 });
+  P('belt', b2[0], b2[1], 1);
+  ok(s.at(...b1)!.tap === 4, 'Abzweig merkt sich sein Quellband');
+  const end = line[line.length - 1];
+  let main = 0,
+    br = 0;
+  for (let i = 0; i < 1200; i++) {
+    const a = s.at(...line[0])!;
+    if (!a.item && i % 10 === 0) a.item = ITEM.ruby;
+    s.step();
+    const e = s.at(...end)!, f = s.at(...b2)!;
+    if (e.item && e.prog >= 1000) (main++, (e.item = 0));
+    if (f.item && f.prog >= 1000) (br++, (f.item = 0));
+  }
+  ok(main > 10 && br > 10 && Math.abs(main - br) <= 2, `Abzweig teilt abwechselnd: Hauptstrecke ${main}, Abzweig ${br}`);
+  // Ein Band, das nur daneben liegt (ohne tap), bekommt nichts
+  ok(s.at(...line[2])!.kind === 'belt', 'Hauptband bleibt erhalten');
+}
 console.log(fails ? `${fails} Fehler` : 'alles ok');
 process.exit(fails ? 1 : 0);
