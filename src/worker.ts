@@ -98,8 +98,7 @@ function snapshot() {
       p: b.p,
       x: b.x,
       y: b.y,
-      w: b.w,
-      h: b.h,
+      n: b.n,
       dir: b.dir,
       item: b.item,
       prog: b.prog,
@@ -144,7 +143,7 @@ function snapshot() {
 }
 
 function init() {
-  postMessage({ t: 'init', w: sim.w, h: sim.h, deposit: sim.deposit.slice() });
+  postMessage({ t: 'init', w: sim.w, h: sim.h, deposit: sim.deposit.slice(), zoneOf: sim.zoneOf.slice() });
 }
 
 self.onmessage = (e: MessageEvent) => {

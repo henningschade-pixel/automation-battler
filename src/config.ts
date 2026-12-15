@@ -26,28 +26,28 @@ export const N_ITEMS = ITEMS.length;
 // ---------- Verarbeitung ----------
 // time: Taktzeit; input/output: Menge je Takt; tech: nötige Forschung zum Bauen
 export const RECIPES = {
-  smelter: { name: 'Schmelze', short: 'Schmelze', w: 2, h: 2, time: s(1), input: { [ITEM.ore]: 1 }, output: [ITEM.barren, 1], tech: '' },
-  mill: { name: 'Mühle', short: 'Mühle', w: 2, h: 1, time: s(2), input: { [ITEM.crystal]: 1 }, output: [ITEM.dust, 2], tech: '' },
-  coker: { name: 'Kokerei', short: 'Kokerei', w: 2, h: 2, time: s(2), input: { [ITEM.coal]: 2 }, output: [ITEM.coke, 1], tech: '' },
-  furnace: { name: 'Hochofen', short: 'Hochofen', w: 3, h: 2, time: s(3), input: { [ITEM.barren]: 2, [ITEM.coke]: 1 }, output: [ITEM.steel, 1], tech: 'tier2' },
-  glassworks: { name: 'Glashütte', short: 'Glas', w: 2, h: 2, time: s(3), input: { [ITEM.dust]: 3, [ITEM.coke]: 1 }, output: [ITEM.lens, 1], tech: 'tier2' },
-  enricher: { name: 'Anreicherung', short: 'Anreich.', w: 2, h: 3, time: s(4), input: { [ITEM.uranite]: 1, [ITEM.steel]: 1 }, output: [ITEM.rod, 1], tech: 'tier3' },
-  reactor: { name: 'Reaktorwerk', short: 'Reaktor', w: 3, h: 3, time: s(6), input: { [ITEM.lens]: 1, [ITEM.rod]: 1, [ITEM.barren]: 2 }, output: [ITEM.focus, 1], tech: 'tier3' },
-} as Record<string, { name: string; short: string; w: number; h: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
+  smelter: { name: 'Schmelze', short: 'Schmelze', n: 3, time: s(1), input: { [ITEM.ore]: 1 }, output: [ITEM.barren, 1], tech: '' },
+  mill: { name: 'Mühle', short: 'Mühle', n: 2, time: s(2), input: { [ITEM.crystal]: 1 }, output: [ITEM.dust, 2], tech: '' },
+  coker: { name: 'Kokerei', short: 'Kokerei', n: 3, time: s(2), input: { [ITEM.coal]: 2 }, output: [ITEM.coke, 1], tech: '' },
+  furnace: { name: 'Hochofen', short: 'Hochofen', n: 4, time: s(3), input: { [ITEM.barren]: 2, [ITEM.coke]: 1 }, output: [ITEM.steel, 1], tech: 'tier2' },
+  glassworks: { name: 'Glashütte', short: 'Glas', n: 3, time: s(3), input: { [ITEM.dust]: 3, [ITEM.coke]: 1 }, output: [ITEM.lens, 1], tech: 'tier2' },
+  enricher: { name: 'Anreicherung', short: 'Anreich.', n: 4, time: s(4), input: { [ITEM.uranite]: 1, [ITEM.steel]: 1 }, output: [ITEM.rod, 1], tech: 'tier3' },
+  reactor: { name: 'Reaktorwerk', short: 'Reaktor', n: 7, time: s(6), input: { [ITEM.lens]: 1, [ITEM.rod]: 1, [ITEM.barren]: 2 }, output: [ITEM.focus, 1], tech: 'tier3' },
+} as Record<string, { name: string; short: string; n: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
 
 // ---------- Druckgebäude ----------
 // strength = Druck in der Mitte (mal Druckfaktor des Brennstoffs). Er fällt mit der Entfernung d exponentiell ab: strength * exp(-d / reach).
 // reach = Kacheln, nach denen der Druck auf 37 % gesunken ist (nach 2*reach 14 %, nach 3*reach 5 %). Kein harter Rand mehr.
 // burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange Brennstoff brennt)
 export const PRESSURE = {
-  outpost: { name: 'Ausleger', w: 2, h: 2, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
-  tower: { name: 'Turm', w: 1, h: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
-  beacon: { name: 'Leuchtfeuer', w: 3, h: 3, strength: 8, reach: 9, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
+  outpost: { name: 'Ausleger', n: 3, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: '' },
+  tower: { name: 'Turm', n: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: [ITEM.barren, ITEM.steel, ITEM.rod], tech: 'tier2' },
+  beacon: { name: 'Leuchtfeuer', n: 7, strength: 8, reach: 9, burnTicks: s(6), cap: 2, buildTicks: s(60), fuels: [ITEM.focus], tech: 'tier3' },
   // Belagerer: zersetzt gegnerischen Besitzanteil bis auf null, nimmt aber nichts ein und schützt nichts.
   // Wirkt nur auf Zonen des Gegners: zieht dort den Besitzanteil unabhängig vom Gegendruck Richtung null und hebt
   // gegnerischen Verteidigungsdruck in Höhe seiner Stärke auf. Sparsam im Verbrauch, weil die Stahlversorgung knapp ist.
-  siege: { name: 'Belagerer', w: 2, h: 2, strength: 16, reach: 5, burnTicks: s(15), cap: 4, buildTicks: s(30), fuels: [ITEM.steel, ITEM.rod, ITEM.focus], tech: 'tier2', erode: true },
-} as Record<string, { name: string; w: number; h: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string; erode?: boolean }>;
+  siege: { name: 'Belagerer', n: 3, strength: 16, reach: 5, burnTicks: s(15), cap: 4, buildTicks: s(30), fuels: [ITEM.steel, ITEM.rod, ITEM.focus], tech: 'tier2', erode: true },
+} as Record<string, { name: string; n: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string; erode?: boolean }>;
 
 // Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
 export const MINING: Record<number, { time: number; tech: string }> = {
@@ -63,22 +63,24 @@ export const CONFIG = {
   matchMinutes: 0, // Zeitlimit in Minuten, danach entscheidet der Gebietsanteil; 0 = aus (Sieg nur über das Haupthaus)
   timeLimitOptions: [0, 15, 30, 45, 60], // Auswahl im Menü
 
+  // Sechseck-Karte: w Spalten, h Zeilen (Zeilenabstand 0,87 Kachelbreiten, also gleiche Fläche wie früher 132 x 78 Quadrate).
+  // h muss gerade sein: dann ist die Karte bei einer halben Drehung exakt gleich (beide Seiten fair).
   map: {
-    w: 132, // Vielfaches von territory.cell
-    h: 78,
+    w: 132,
+    h: 90,
   },
 
   territory: {
     max: 1000, // Besitzanteil einer Kachel läuft von -max (KI) bis +max (Spieler)
     critical: 600, // ab diesem Wert wechselt eine Zone den Besitzer
-    cell: 3, // Gebiet wird in Zonen von cell x cell Kacheln verrechnet (1 = jede Kachel einzeln)
-    startRadius: 11, // Startgebiet um das Haupthaus (Kacheln)
+    // Gebiet wird in Zonen aus 7 Sechsecken verrechnet (eine Kachel mit ihren 6 Nachbarn, "Blume")
+    startRadius: 11, // Startgebiet um das Haupthaus (Kachelbreiten)
     updateEvery: 5, // Druck wird alle N Ticks verrechnet
     defense: 75, // % des eigenen Drucks, der in eigenem Gebiet zählt (unter 100: Angriff im Vorteil, kein Dauer-Patt)
     gain: 1, // Besitzanteil pro Druckpunkt und Verrechnung (kleiner = träger)
   },
 
-  hq: { w: 3, h: 3, strength: 10, reach: 6 },
+  hq: { n: 7, strength: 10, reach: 6 }, // n = Zahl der Kacheln (Blume aus 7 Sechsecken)
 
   belt: {
     speed: 60, // Fortschritt pro Tick, 1000 = eine Kachel
@@ -160,11 +162,12 @@ export const isRecipe = (k: string) => k in RECIPES;
 export const isPressure = (k: string) => k in PRESSURE;
 export const BELTLIKE = (k: string) => k === 'belt' || k === 'tunnel';
 
-export function size(kind: Kind): [number, number] {
-  if (kind === 'hq') return [CONFIG.hq.w, CONFIG.hq.h];
-  if (RECIPES[kind]) return [RECIPES[kind].w, RECIPES[kind].h];
-  if (PRESSURE[kind]) return [PRESSURE[kind].w, PRESSURE[kind].h];
-  return [1, 1];
+/** Zahl der Kacheln eines Gebäudes (Form siehe hex.ts SHAPES) */
+export function size(kind: Kind): number {
+  if (kind === 'hq') return CONFIG.hq.n;
+  if (RECIPES[kind]) return RECIPES[kind].n;
+  if (PRESSURE[kind]) return PRESSURE[kind].n;
+  return 1;
 }
 /** Kostenschlüssel 0 = Brennwert: jeder Brennstoff zählt mit seinem Druckfaktor */
 export const BRENNWERT = 0;
@@ -195,5 +198,3 @@ export const KIND_NAME: Record<string, string> = {
   ...Object.fromEntries(Object.entries(PRESSURE).map(([k, r]) => [k, r.name])),
 };
 
-export const DX = [1, 0, -1, 0];
-export const DY = [0, 1, 0, -1];

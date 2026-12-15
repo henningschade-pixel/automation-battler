@@ -1,5 +1,6 @@
-import { BELTLIKE, BRENNWERT, CONFIG, DX, DY, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
+import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
 export { rng };
 
@@ -13,11 +14,10 @@ export interface B {
   id: number;
   kind: Kind;
   p: number; // 0 = Spieler, 1 = KI
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  dir: number;
+  x: number; // Ankerkachel (Spalte)
+  y: number; // Ankerkachel (Zeile)
+  n: number; // Zahl der Kacheln (Form: hex.ts SHAPES)
+  dir: number; // 0..5, siehe hex.ts
   item: number; // Band: transportiertes Item
   prog: number; // Band: Fortschritt 0..1000
   ft: boolean; // Tunnel: Item kam durch den Tunnel
@@ -32,6 +32,7 @@ export interface B {
   rr: number;
   dep: number;
   perim: number[] | null;
+  tiles: number[]; // Kachelindizes des Gebäudes
   // Messung über ein Fenster von CONFIG.statWindow Ticks: Verbrauch, Erzeugung, Auslastung
   use: number[]; // verbraucht im laufenden Fenster, je Stoff
   made: number[]; // erzeugt im laufenden Fenster, je Stoff
@@ -115,6 +116,11 @@ export class Sim {
   deposit: Uint8Array;
   v: Int16Array;
   owner: Uint8Array; // 0 neutral, 1 Spieler, 2 KI
+  // Gebietszonen: Blumen aus 7 Sechsecken. zoneOf je Kachel, je Zone Mittelpunkt in doppelten Koordinaten (X2 = 2q + r, Y = r)
+  zoneOf!: Int32Array;
+  zX2!: Int32Array;
+  zY!: Int32Array;
+  zTiles: number[][] = [];
   bAt: Int32Array;
   pp: Int32Array; // Druck Spieler (x10)
   pa: Int32Array; // Druck KI (x10)
@@ -180,82 +186,134 @@ export class Sim {
   // ---------- Karte ----------
   genMap() {
     const { w, h } = this;
+    // Mittellinie der Drehsymmetrie (in Kachelbreiten): Kachel (x, y) entspricht (w-1-x, h-1-y)
+    const mid = (w - 0.5) / 2;
     const blob = (cx: number, cy: number, r: number, type: number) => {
-      for (let y = Math.floor(cy - r); y <= cy + r; y++)
-        for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-          if (!this.inb(x, y) || x >= w / 2) continue;
-          const d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)); // sqrt ist in allen Browsern bitgleich, hypot nicht
+      for (let y = 0; y < h; y++) {
+        const yy = uy(y);
+        if (yy < cy - r - 1 || yy > cy + r + 1) continue;
+        for (let x = Math.max(0, Math.floor(cx - r - 1)); x <= Math.min(w - 1, cx + r + 1); x++) {
+          const xx = ux(x, y);
+          if (xx >= mid) continue;
+          const d = Math.sqrt((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy)); // sqrt ist in allen Browsern bitgleich, hypot nicht
           if (d <= r && (d < r - 1 || this.rand() < 0.6)) this.deposit[this.idx(x, y)] = type;
         }
+      }
     };
-    const C = CONFIG.territory.cell;
-    const hqY = Math.floor(h / 2 / C) * C; // Haupthaus liegt genau in einer Zone
-    const midY = hqY + 1;
-    // Lage der Vorkommen (linke Hälfte, wird gespiegelt). Zwischen Basis, Mitte und Front liegt viel Platz,
-    // damit Ketten und ihre Bänder als eigene Systeme erkennbar bleiben.
-    const cx = w / 2 - 0.5;
+    // Haupthaus: Mitte in Zeile h/2-1, Spalte so, dass seine Blume genau eine Gebietszone ist und die gedrehte Seite auch
+    const r0 = h / 2 - 1;
+    const A = w - 1 - (h - 2) / 2, // q + q' bei halber Drehung
+      B = h - 1; // r + r'
+    let x0 = 7;
+    while (((A + 3 * B - 2 * (toQ(x0, r0) + 3 * r0)) % 7 + 7) % 7 !== 0) x0++;
+    const K = ((-(toQ(x0, r0) + 3 * r0)) % 7 + 7) % 7;
+    this.makeZones(K);
+    const cx0 = ux(x0, r0),
+      midY = uy(r0);
+    // Lage der Vorkommen in Kachelbreiten relativ zum eigenen Haupthaus (linke Hälfte, die rechte ist gedreht).
+    // Zwischen Basis, Mitte und Front liegt viel Platz, damit Ketten und ihre Bänder als eigene Systeme erkennbar bleiben.
+    const X = (dx: number) => cx0 + dx;
     // eigene Basis: Erz nah am Haupthaus, weitere Erzfelder auf dem Weg nach vorn
-    blob(12, midY - 6, 2.0, ITEM.ore);
-    blob(12, midY + 6, 2.0, ITEM.ore);
-    blob(28, midY - 19, 2.6, ITEM.ore);
-    blob(28, midY + 19, 2.6, ITEM.ore);
-    blob(42, midY, 3.0, ITEM.ore);
-    blob(52, midY - 28, 2.2, ITEM.ore);
-    blob(52, midY + 28, 2.2, ITEM.ore);
+    blob(X(5), midY - 6, 2.0, ITEM.ore);
+    blob(X(5), midY + 6, 2.0, ITEM.ore);
+    blob(X(21), midY - 19, 2.6, ITEM.ore);
+    blob(X(21), midY + 19, 2.6, ITEM.ore);
+    blob(X(35), midY, 3.0, ITEM.ore);
+    blob(X(45), midY - 28, 2.2, ITEM.ore);
+    blob(X(45), midY + 28, 2.2, ITEM.ore);
     // Hinterland: Kohle und Kristall liegen hinter dem eigenen Haupthaus, jede Seite hat eigene Vorkommen.
     // Stahl und Linse entstehen also hinten und müssen per Band nach vorn an die Front.
-    blob(14, midY - 14, 2.4, ITEM.coal);
-    blob(14, midY + 14, 2.4, ITEM.coal);
+    blob(X(7), midY - 14, 2.4, ITEM.coal);
+    blob(X(7), midY + 14, 2.4, ITEM.coal);
     // etwas Erz direkt neben der Kohle: ein Stahlwerk im Hinterland kommt ohne lange Barren-Leitung aus
-    blob(21, midY - 19, 2.0, ITEM.ore);
-    blob(21, midY + 19, 2.0, ITEM.ore);
-    blob(9, midY - 26, 2.6, ITEM.crystal);
-    blob(9, midY + 26, 2.6, ITEM.crystal);
-    // umkämpft bleibt nur Stufe 3: Uranit im Zentrum und oben/unten auf der Mittellinie
-    blob(cx, midY, 3.0, ITEM.uranite);
-    blob(cx, 10, 2.6, ITEM.uranite);
-    blob(cx, h - 11, 2.6, ITEM.uranite);
-    // spiegeln
+    blob(X(14), midY - 19, 2.0, ITEM.ore);
+    blob(X(14), midY + 19, 2.0, ITEM.ore);
+    blob(X(2), midY - 26, 2.6, ITEM.crystal);
+    blob(X(2), midY + 26, 2.6, ITEM.crystal);
+    // umkämpft bleibt nur Stufe 3: Uranit im Zentrum und oben/unten auf der Mittellinie (die Blobs liegen über der
+    // Mittellinie und werden von der Drehung zur anderen Hälfte ergänzt)
+    blob(mid, uy(h - 1) / 2, 3.0, ITEM.uranite);
+    blob(mid, 9, 2.6, ITEM.uranite);
+    blob(mid, uy(h - 1) - 9, 2.6, ITEM.uranite);
+    // halbe Drehung
     for (let y = 0; y < h; y++)
-      for (let x = 0; x < w / 2; x++) this.deposit[this.idx(w - 1 - x, y)] = this.deposit[this.idx(x, y)];
+      for (let x = 0; x < w; x++) if (ux(x, y) > mid) this.deposit[this.idx(x, y)] = this.deposit[this.idx(w - 1 - x, h - 1 - y)];
 
     // Haupthäuser
     const pos = [
-      [2 * C, hqY],
-      [w - 2 * C - CONFIG.hq.w, hqY],
+      [x0, r0],
+      [w - 1 - x0, h - 1 - r0],
     ];
     for (let p = 0; p < 2; p++) {
       const [x, y] = pos[p];
-      for (let yy = y; yy < y + 3; yy++) for (let xx = x; xx < x + 3; xx++) this.deposit[this.idx(xx, yy)] = 0;
-      const cx = x + 1,
-        cy = y + 1;
+      for (const [xx, yy] of cells(CONFIG.hq.n, x, y)) this.deposit[this.idx(xx, yy)] = 0;
       const R = CONFIG.territory.startRadius;
-      for (let yy = 0; yy < h; yy++)
-        for (let xx = 0; xx < w; xx++) {
-          // Mittelpunkt der Zone entscheidet
-          const zx = Math.floor(xx / C) * C + (C - 1) / 2,
-            zy = Math.floor(yy / C) * C + (C - 1) / 2;
-          if (Math.sqrt((zx - cx) * (zx - cx) + (zy - cy) * (zy - cy)) <= R + 0.3) {
-            const i = this.idx(xx, yy);
+      const hX2 = 2 * toQ(x, y) + y;
+      const lim = 4 * (R + 0.3) * (R + 0.3);
+      for (let z = 0; z < this.zTiles.length; z++)
+        if (d2x4(this.zX2[z] - hX2, this.zY[z] - y) <= lim)
+          for (const i of this.zTiles[z]) {
             this.v[i] = p === 0 ? CONFIG.territory.max : -CONFIG.territory.max;
             this.owner[i] = p + 1;
           }
-        }
       this.hqId[p] = this.addBuilding('hq', p, x, y, 0).id;
     }
   }
 
+  /** Gebietszonen: jede Kachel gehört zur Blume um die Nachbarkachel (oder sich selbst) mit Farbe 0, Farbe = (q + 3r + K) mod 7.
+   *  Die sieben Kacheln einer Blume haben alle verschiedene Farben, also ist das eindeutig. */
+  makeZones(K: number) {
+    const { w, h } = this;
+    // Farbe -> axialer Schritt zur Mitte
+    const toC: [number, number][] = [[0, 0], [-1, 0], [1, -1], [0, -1], [0, 1], [-1, 1], [1, 0]];
+    this.zoneOf = new Int32Array(w * h);
+    const key = new Map<number, number>();
+    const zx: number[] = [],
+      zy: number[] = [];
+    this.zTiles = [];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const q = toQ(x, y);
+        const c = (((q + 3 * y + K) % 7) + 7) % 7;
+        const cq = q + toC[c][0],
+          cr = y + toC[c][1];
+        const k = (cr + 10) * 100000 + (cq + 10000);
+        let z = key.get(k);
+        if (z === undefined) {
+          z = zx.length;
+          key.set(k, z);
+          zx.push(2 * cq + cr);
+          zy.push(cr);
+          this.zTiles.push([]);
+        }
+        this.zoneOf[this.idx(x, y)] = z;
+        this.zTiles[z].push(this.idx(x, y));
+      }
+    this.zX2 = Int32Array.from(zx);
+    this.zY = Int32Array.from(zy);
+  }
+
   // ---------- Gebäude ----------
+  /** Kachelindizes eines Gebäudes; null, wenn eine Kachel außerhalb der Karte läge */
+  footprint(kind: Kind, x: number, y: number): number[] | null {
+    const out: number[] = [];
+    for (const [xx, yy] of cells(size(kind), x, y)) {
+      if (!this.inb(xx, yy)) return null;
+      out.push(this.idx(xx, yy));
+    }
+    return out;
+  }
+
   addBuilding(kind: Kind, p: number, x: number, y: number, dir: number): B {
-    const [w, h] = size(kind);
+    const n = size(kind);
+    const tiles = this.footprint(kind, x, y)!;
     const b: B = {
       id: this.nextId++,
       kind,
       p,
       x,
       y,
-      w,
-      h,
+      n,
       dir,
       item: 0,
       prog: 0,
@@ -271,6 +329,7 @@ export class Sim {
       rr: 0,
       dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
       perim: null,
+      tiles,
       use: new Array(N_ITEMS).fill(0),
       made: new Array(N_ITEMS).fill(0),
       busyT: 0,
@@ -279,34 +338,35 @@ export class Sim {
       busy: 0,
     };
     this.buildings.set(b.id, b);
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.bAt[this.idx(xx, yy)] = b.id;
-    this.invalidatePerims(x - 1, y - 1, w + 2, h + 2);
+    for (const i of tiles) this.bAt[i] = b.id;
     this.version++;
     return b;
   }
 
   removeBuilding(b: B) {
     this.buildings.delete(b.id);
-    for (let yy = b.y; yy < b.y + b.h; yy++)
-      for (let xx = b.x; xx < b.x + b.w; xx++) this.bAt[this.idx(xx, yy)] = 0;
+    for (const i of b.tiles) this.bAt[i] = 0;
     this.version++;
   }
 
-  invalidatePerims(_x: number, _y: number, _w: number, _h: number) {
-    // Perimeter enthalten nur Koordinaten, keine IDs: muessen nicht neu berechnet werden.
-  }
-
+  /** Nachbarkacheln eines Gebäudes (rundherum, jede einmal). Enthält nur Koordinaten, keine IDs: bleibt gültig. */
   perimeter(b: B): number[] {
     if (b.perim) return b.perim;
+    b.perim = this.around(b.tiles);
+    return b.perim;
+  }
+  around(tiles: number[]): number[] {
     const out: number[] = [];
-    const push = (x: number, y: number) => {
-      if (this.inb(x, y)) out.push(this.idx(x, y));
-    };
-    for (let x = b.x; x < b.x + b.w; x++) push(x, b.y - 1);
-    for (let y = b.y; y < b.y + b.h; y++) push(b.x + b.w, y);
-    for (let x = b.x + b.w - 1; x >= b.x; x--) push(x, b.y + b.h);
-    for (let y = b.y + b.h - 1; y >= b.y; y--) push(b.x - 1, y);
-    b.perim = out;
+    for (const i of tiles) {
+      const x = i % this.w,
+        y = (i - x) / this.w;
+      for (let d = 0; d < 6; d++) {
+        const [nx, ny] = step(x, y, d);
+        if (!this.inb(nx, ny)) continue;
+        const j = this.idx(nx, ny);
+        if (!tiles.includes(j) && !out.includes(j)) out.push(j);
+      }
+    }
     return out;
   }
 
@@ -314,14 +374,12 @@ export class Sim {
     if (kind === 'hq') return false;
     const need = techFor(kind);
     if (need && !this.players[p].tech[need]) return false;
-    const [w, h] = size(kind);
-    for (let yy = y; yy < y + h; yy++)
-      for (let xx = x; xx < x + w; xx++) {
-        if (!this.inb(xx, yy)) return false;
-        const i = this.idx(xx, yy);
-        if (this.bAt[i]) return false;
-        if (this.owner[i] !== p + 1) return false;
-      }
+    const fp = this.footprint(kind, x, y);
+    if (!fp) return false;
+    for (const i of fp) {
+      if (this.bAt[i]) return false;
+      if (this.owner[i] !== p + 1) return false;
+    }
     if (kind === 'miner') {
       const dep = this.deposit[this.idx(x, y)];
       if (!dep) return false;
@@ -346,12 +404,12 @@ export class Sim {
         if (this.owner[this.idx(c.x, c.y)] !== c.p + 1) return;
         const item = ex.item;
         this.removeBuilding(ex);
-        const sp = this.addBuilding('splitter', c.p, c.x, c.y, c.dir & 3);
+        const sp = this.addBuilding('splitter', c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
         if (item) sp.outq.push(item);
         return;
       }
       if (!this.canPlace(c.p, c.kind, c.x, c.y)) return;
-      this.addBuilding(c.kind, c.p, c.x, c.y, c.dir & 3);
+      this.addBuilding(c.kind, c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
     } else if (c.t === 'remove') {
       const b = this.at(c.x, c.y);
       if (b && b.p === c.p && b.kind !== 'hq') this.removeBuilding(b);
@@ -673,9 +731,8 @@ export class Sim {
       const ti = per[(b.rr + k) % n];
       const t = this.buildings.get(this.bAt[ti]);
       if (!t || t.p !== b.p || !BELTLIKE(t.kind) || t.item) continue;
-      const nx = t.x + DX[t.dir],
-        ny = t.y + DY[t.dir];
-      if (nx >= b.x && nx < b.x + b.w && ny >= b.y && ny < b.y + b.h) continue; // zeigt hinein
+      const [nx, ny] = step(t.x, t.y, t.dir);
+      if (this.inb(nx, ny) && this.bAt[this.idx(nx, ny)] === b.id) continue; // zeigt hinein
       t.item = item;
       t.prog = 0;
       t.ft = false;
@@ -691,11 +748,9 @@ export class Sim {
     const speed = CONFIG.belt.speed + CONFIG.belt.speedPerTech * this.players[b.p].tech.belt;
     if (b.prog < 1000) b.prog = Math.min(1000, b.prog + speed);
     if (b.prog < 1000) return;
-    const dx = DX[b.dir],
-      dy = DY[b.dir];
     if (b.kind === 'tunnel' && !b.ft) {
       for (let k = 1; k <= CONFIG.tunnel.range; k++) {
-        const t = this.at(b.x + dx * k, b.y + dy * k);
+        const t = this.at(...step(b.x, b.y, b.dir, k));
         if (t && t.kind === 'tunnel' && t.p === b.p && t.dir === b.dir) {
           if (!t.item && k > 1) {
             t.item = b.item;
@@ -710,10 +765,10 @@ export class Sim {
         }
       }
     }
-    const t = this.at(b.x + dx, b.y + dy);
+    const t = this.at(...step(b.x, b.y, b.dir));
     if (!t || t.p !== b.p) return;
     if (BELTLIKE(t.kind)) {
-      if (t.item || t.dir === ((b.dir + 2) & 3)) return;
+      if (t.item || t.dir === opp(b.dir)) return;
       t.item = b.item;
       t.prog = 0;
       t.ft = false;
@@ -737,30 +792,26 @@ export class Sim {
   }
 
   updateTerritory() {
-    const { w, h, pp, pa, ep, ea, v, owner } = this;
-    const C = CONFIG.territory.cell;
-    const cw = Math.ceil(w / C),
-      ch = Math.ceil(h / C);
-    const zp = new Int32Array(cw * ch),
-      za = new Int32Array(cw * ch),
-      xp = new Int32Array(cw * ch), // Zersetzung (Belagerer) je Seite
-      xa = new Int32Array(cw * ch);
-    // Druck eines Gebäudes auf alle Zonen verteilen: S * exp(-d / reach) (Tabelle in Q16)
+    const { pp, pa, ep, ea, v, owner, zX2, zY, zTiles } = this;
+    const NZ = zTiles.length;
+    const zp = new Int32Array(NZ),
+      za = new Int32Array(NZ),
+      xp = new Int32Array(NZ), // Zersetzung (Belagerer) je Seite
+      xa = new Int32Array(NZ);
+    // Druck eines Gebäudes auf alle Zonen verteilen: S * exp(-d / reach) (Tabelle in Q16).
+    // d = Abstand vom Schwerpunkt des Gebäudes zum Mittelpunkt der Zone in Kachelbreiten, ganzzahlig gerechnet in Zehnteln.
     const spread = (b: B, S: number, R: number, fn: (z: number, add: number) => void) => {
-      const cx2 = 2 * b.x + b.w,
-        cy2 = 2 * b.y + b.h;
+      const [sx, sy] = centroidN(b.n, b.x, b.y);
+      const nn = b.n * b.n;
       const tab = falloff(R);
       const n = tab.length;
-      for (let zy = 0; zy < ch; zy++)
-        for (let zx = 0; zx < cw; zx++) {
-          // Abstand zum Zonenmittelpunkt in halben Kacheln, dann in Zehntelkacheln
-          const ddx = zx * C * 2 + C - cx2,
-            ddy = zy * C * 2 + C - cy2;
-          const d10 = isqrt(25 * (ddx * ddx + ddy * ddy));
-          if (d10 >= n) continue;
-          const add = Math.trunc((S * tab[d10]) / 65536);
-          if (add) fn(zy * cw + zx, add);
-        }
+      for (let z = 0; z < NZ; z++) {
+        const q = d2x4(b.n * zX2[z] - sx, b.n * zY[z] - sy); // 4 * n^2 * d^2
+        const d10 = isqrt(Math.trunc((25 * q) / nn));
+        if (d10 >= n) continue;
+        const add = Math.trunc((S * tab[d10]) / 65536);
+        if (add) fn(z, add);
+      }
     };
     const act: [B, number, number][] = [];
     const press = [0, 0];
@@ -799,12 +850,11 @@ export class Sim {
         const erode = !!PRESSURE[b.kind].erode;
         spread(b, S, R, (z, add) => {
           tot += add;
-          const zx = z % cw,
-            zy = (z - zx) / cw;
-          const vv = sg * v[this.idx(zx * C, zy * C)];
+          const i0 = zTiles[z][0];
+          const vv = sg * v[i0];
           // Belagerer wirkt nur, wo der Besitzanteil noch auf der Seite des Gegners steht
           if (erode) {
-            if (vv <= 0 && owner[this.idx(zx * C, zy * C)] === 2 - b.p) use += add; // auch das Halten auf 0 zählt
+            if (vv <= 0 && owner[i0] === 2 - b.p) use += add; // auch das Halten auf 0 zählt
             return;
           }
           const u = vv < max ? 1000 : own[z] > 0 ? Math.min(1000, Math.trunc((en[z] * 1000) / own[z])) : en[z] > 0 ? 1000 : 0;
@@ -839,14 +889,13 @@ export class Sim {
       this.stats[1 - a].wallBlocked += (P - got) * ue;
       return got;
     };
-    for (let zy = 0; zy < ch; zy++)
-      for (let zx = 0; zx < cw; zx++) {
-        const z = zy * cw + zx;
-        const i0 = this.idx(zx * C, zy * C);
+    {
+      for (let z = 0; z < NZ; z++) {
+        const i0 = zTiles[z][0];
         // Druck wirkt überproportional (P^1,5, bei Druck 10 unverändert): Konzentration und Druckforschung setzen sich gegen
         // gleich viel, aber verteilten Gegendruck durch, statt in einem Patt zu enden
         // Verteidigung im eigenen Gebiet zählt nur zu defense % (Angriff hat Vorteil, Fronten bleiben in Bewegung)
-        const o0 = owner[this.idx(zx * C, zy * C)];
+        const o0 = owner[i0];
         const D = CONFIG.territory.defense;
         // Belagerer heben in gegnerischen Zonen auch den Verteidigungsdruck auf (nicht in eigenen Zonen: sie schützen nichts)
         const zpc = o0 === 2 ? counter(0, zp[z]) : zp[z];
@@ -872,9 +921,7 @@ export class Sim {
           o = 2;
           changed = true;
         }
-        for (let y = zy * C; y < Math.min(h, zy * C + C); y++)
-          for (let x = zx * C; x < Math.min(w, zx * C + C); x++) {
-            const i = y * w + x;
+        for (const i of zTiles[z]) {
             v[i] = nv;
             owner[i] = o;
             pp[i] = zp[z];
@@ -883,19 +930,11 @@ export class Sim {
             ea[i] = xa[z];
           }
       }
+    }
     if (!changed) return;
     // Gebäude auf verlorenem Gebiet gehen verloren
     const lost: B[] = [];
-    for (const b of this.buildings.values()) {
-      let ok = true;
-      for (let yy = b.y; yy < b.y + b.h && ok; yy++)
-        for (let xx = b.x; xx < b.x + b.w; xx++)
-          if (owner[this.idx(xx, yy)] !== b.p + 1) {
-            ok = false;
-            break;
-          }
-      if (!ok) lost.push(b);
-    }
+    for (const b of this.buildings.values()) if (b.tiles.some((i) => owner[i] !== b.p + 1)) lost.push(b);
     for (const b of lost) {
       this.removeBuilding(b);
       if (b.kind === 'hq') {
@@ -932,11 +971,10 @@ export class Sim {
     const hq = this.buildings.get(this.hqId[p]);
     if (!hq) return -CONFIG.territory.max;
     let m = CONFIG.territory.max;
-    for (let yy = hq.y; yy < hq.y + 3; yy++)
-      for (let xx = hq.x; xx < hq.x + 3; xx++) {
-        const val = this.v[this.idx(xx, yy)] * (p === 0 ? 1 : -1);
-        if (val < m) m = val;
-      }
+    for (const i of hq.tiles) {
+      const val = this.v[i] * (p === 0 ? 1 : -1);
+      if (val < m) m = val;
+    }
     return m;
   }
 }

@@ -1,4 +1,5 @@
-import { AIConfig, aiConfig, CONFIG, DX, DY, ITEM, Kind, PRESSURE, RECIPES, size } from '../config';
+import { AIConfig, aiConfig, CONFIG, ITEM, Kind, PRESSURE, RECIPES, size } from '../config';
+import { AQ, AR, centroidU, dirTo, fromQ, hexDist, opp, SHAPES, step, toQ, ux, uy } from '../hex';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
 
@@ -164,7 +165,7 @@ export class AI {
       for (let x = 0; x < s.w; x++) {
         const i = s.idx(x, y);
         if (s.deposit[i] !== dep || (own ? s.owner[i] !== this.me || s.bAt[i] : s.owner[i] === this.me)) continue;
-        const d = Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1);
+        const d = hexDist(x, y, hq.x, hq.y);
         if (d < best) {
           best = d;
           out = [x, y];
@@ -185,7 +186,7 @@ export class AI {
       for (let x = 0; x < s.w; x++) {
         const i = s.idx(x, y);
         if (s.deposit[i] !== dep || s.owner[i] === this.me) continue;
-        const d = Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1);
+        const d = hexDist(x, y, hq.x, hq.y);
         if (d < best) {
           best = d;
           tx = x;
@@ -214,17 +215,41 @@ export class AI {
     return !s.bAt[i] && s.owner[i] === this.me && !this.res.has(i);
   }
   fits(kind: Kind, x: number, y: number, avoidDeposit = true) {
-    const [w, h] = size(kind);
-    for (let yy = y; yy < y + h; yy++)
-      for (let xx = x; xx < x + w; xx++) {
-        if (!this.free(xx, yy)) return false;
-        if (avoidDeposit && this.sim.deposit[this.sim.idx(xx, yy)]) return false;
-      }
+    const s = this.sim;
+    const fp = s.footprint(kind, x, y);
+    if (!fp) return false;
+    for (const i of fp) {
+      if (s.bAt[i] || s.owner[i] !== this.me || this.res.has(i)) return false;
+      if (avoidDeposit && s.deposit[i]) return false;
+    }
     return true;
   }
   reserve(kind: Kind, x: number, y: number) {
-    const [w, h] = size(kind);
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.res.add(this.sim.idx(xx, yy));
+    for (const i of this.footprint(kind, x, y)) this.res.add(i);
+  }
+  /** Ankerstellen, an denen ein Gebäude dieser Art an die Kacheln tiles grenzt (ohne sie zu überdecken) */
+  anchorsAround(kind: Kind, tiles: number[]): [number, number][] {
+    const s = this.sim;
+    const out: [number, number][] = [];
+    const seen = new Set<number>();
+    const shape = SHAPES[size(kind)];
+    for (const t of s.around(tiles)) {
+      const tx = t % s.w,
+        ty = (t - tx) / s.w;
+      const tq = toQ(tx, ty);
+      for (const [dq, dr] of shape) {
+        const ay = ty - dr,
+          ax = fromQ(tq - dq, ay);
+        if (!s.inb(ax, ay)) continue;
+        const k = s.idx(ax, ay);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const fp = s.footprint(kind, ax, ay);
+        if (!fp || fp.some((i) => tiles.includes(i))) continue;
+        out.push([ax, ay]);
+      }
+    }
+    return out;
   }
   place(cmds: Cmd[], kind: Kind, x: number, y: number, dir = 0) {
     cmds.push({ t: 'place', p: this.p, kind, x, y, dir });
@@ -266,8 +291,8 @@ export class AI {
       for (let x = 0; x < s.w; x++)
         if (s.deposit[s.idx(x, y)] === ITEM.ore && this.free(x, y))
           ores.push([
-            near ? Math.abs(x - near[0]) + Math.abs(y - near[1])
-            : this.clusters.length >= 3 && foe ? Math.abs(x - foe.x - 1) + Math.abs(y - foe.y - 1) : Math.abs(x - hq.x - 1) + Math.abs(y - hq.y - 1),
+            near ? hexDist(x, y, near[0], near[1])
+            : this.clusters.length >= 3 && foe ? hexDist(x, y, foe.x, foe.y) : hexDist(x, y, hq.x, hq.y),
             x,
             y,
           ]);
@@ -287,10 +312,7 @@ export class AI {
   }
 
   adjacentSpot(kind: Kind, x: number, y: number, allowDeposit = false): [number, number] | null {
-    const [w, h] = size(kind);
-    const opts: [number, number][] = [];
-    for (let k = 0; k < h; k++) opts.push([x + 1, y - k], [x - w, y - k]);
-    for (let k = 0; k < w; k++) opts.push([x - k, y + 1], [x - k, y - h]);
+    const opts = this.anchorsAround(kind, [this.sim.idx(x, y)]);
     for (const [ox, oy] of opts) if (this.fits(kind, ox, oy)) return [ox, oy];
     if (allowDeposit) for (const [ox, oy] of opts) if (this.fits(kind, ox, oy, false)) return [ox, oy];
     return null;
@@ -298,23 +320,20 @@ export class AI {
 
   addMiners(cmds: Cmd[], x: number, y: number, kind: Kind, dep: number, max: number) {
     const s = this.sim;
-    const [w, h] = size(kind);
     let n = 0;
-    for (let yy = y - 1; yy <= y + h && n < max; yy++)
-      for (let xx = x - 1; xx <= x + w && n < max; xx++) {
-        const edge = (yy === y - 1 || yy === y + h) !== (xx === x - 1 || xx === x + w);
-        if (!edge || !this.free(xx, yy) || s.deposit[s.idx(xx, yy)] !== dep) continue;
-        this.place(cmds, 'miner', xx, yy);
-        n++;
-      }
+    for (const i of s.around(this.footprint(kind, x, y))) {
+      if (n >= max) break;
+      const xx = i % s.w,
+        yy = (i - xx) / s.w;
+      if (!this.free(xx, yy) || s.deposit[i] !== dep) continue;
+      this.place(cmds, 'miner', xx, yy);
+      n++;
+    }
   }
 
-  // Freier Platz für ein Gebäude, das an ein Rechteck grenzt
-  spotAround(kind: Kind, rx: number, ry: number, rw: number, rh: number): [number, number] | null {
-    const [w, h] = size(kind);
-    const opts: [number, number][] = [];
-    for (let x = rx - w + 1; x < rx + rw; x++) opts.push([x, ry - h], [x, ry + rh]);
-    for (let y = ry - h + 1; y < ry + rh; y++) opts.push([rx - w, y], [rx + rw, y]);
+  // Freier Platz für ein Gebäude, das an ein anderes (Art und Anker) grenzt
+  spotAround(kind: Kind, okind: Kind, ox0: number, oy0: number): [number, number] | null {
+    const opts = this.anchorsAround(kind, this.footprint(okind, ox0, oy0));
     for (const [ox, oy] of opts) if (this.fits(kind, ox, oy)) return [ox, oy];
     for (const [ox, oy] of opts) if (this.fits(kind, ox, oy, false)) return [ox, oy];
     return null;
@@ -331,14 +350,14 @@ export class AI {
         if (!ck) continue;
         this.reserve('miner', x, y);
         this.reserve('coker', ck[0], ck[1]);
-        const fu = this.spotAround('furnace', ck[0], ck[1], 2, 2);
+        const fu = this.spotAround('furnace', 'coker', ck[0], ck[1]);
         if (!fu) {
           this.res.clear();
           continue;
         }
         const fur = { x: fu[0], y: fu[1], kind: 'furnace' as Kind };
         // nicht direkt neben eine Schmelze: die gäbe ihre Barren nur noch direkt hierher statt aufs Band zu ihrem eigenen Ziel
-        if (this.touches(fu[0], fu[1], 3, 2, (b) => b.kind === 'smelter' || b.kind === 'furnace')) {
+        if (this.touches('furnace', fu[0], fu[1], (b) => b.kind === 'smelter' || b.kind === 'furnace')) {
           this.res.clear();
           continue;
         }
@@ -346,7 +365,7 @@ export class AI {
         let route: number[] | null = null;
         // Barren von der nächstgelegenen Schmelze oder einem Druckgebäude der Front (reicht Überschuss weiter)
         // zuerst direkt von einer Schmelze, sonst von einem Druckgebäude der Front (reicht Überschuss weiter)
-        const dist = (a: Pos) => Math.abs(a.x - x) + Math.abs(a.y - y);
+        const dist = (a: Pos) => hexDist(a.x, a.y, x, y);
         const nodes: Pos[] = [];
         for (const c of this.chains) if (!c.kern) for (const n of c.nodes) if (n.kind !== 'hq') nodes.push(n);
         // Druckgebäude sind Endpunkte und geben nichts weiter: Barren nur direkt von einer Schmelze
@@ -395,10 +414,10 @@ export class AI {
     const goal = target ? { x: target[0], y: target[1] } : foe;
     if (target) tailPos = c.src;
     if (goal && c.purpose === 'front') {
-      let best = target ? Math.abs(c.src.x - goal.x) + Math.abs(c.src.y - goal.y) : Infinity;
+      let best = target ? hexDist(c.src.x, c.src.y, goal.x, goal.y) : Infinity;
       for (const n of c.nodes) {
         if (n.kind === 'hq' || !this.bAt(n)) continue;
-        const d = Math.abs(n.x - goal.x) + Math.abs(n.y - goal.y);
+        const d = hexDist(n.x, n.y, goal.x, goal.y);
         if (d < best) {
           best = d;
           tailPos = n;
@@ -423,15 +442,16 @@ export class AI {
     if (!target && c.kern && s.players[this.p].tech.tier2 && this.cfg.siegeRatio > 0 && sieges * this.cfg.siegeRatio <= others && this.placeSiege(c, feed, cmds))
       return true;
     const enemy = this.hq(1 - this.p);
-    const ex = target ? target[0] : enemy ? enemy.x + 1 : s.w / 2,
-      ey = target ? target[1] : enemy ? enemy.y + 1 : s.h / 2;
-    const tcx = tail.x + tail.w / 2,
-      tcy = tail.y + tail.h / 2;
+    const ex = target ? ux(target[0], target[1]) : enemy ? ux(enemy.x, enemy.y) : s.w / 2,
+      ey = target ? uy(target[1]) : enemy ? uy(enemy.y) : uy(s.h) / 2;
+    const [tcx, tcy] = centroidU(tail.n, tail.x, tail.y);
     const cands: [number, number, number, Kind][] = [];
     const enemyP = this.p === 1 ? s.pp : s.pa;
     for (let y = 0; y < s.h; y++)
       for (let x = 0; x < s.w; x++) {
-        const d = Math.hypot(x - tcx, y - tcy);
+        const px = ux(x, y),
+          py = uy(y);
+        const d = Math.sqrt((px - tcx) * (px - tcx) + (py - tcy) * (py - tcy));
         if (d < 4 || d > 10) continue;
         const i = s.idx(x, y);
         const kind: Kind = target || !s.players[this.p].tech.tier2
@@ -446,7 +466,7 @@ export class AI {
           for (let xx = x - 5; xx <= x + 5; xx++)
             if (s.inb(xx, yy) && s.deposit[s.idx(xx, yy)] > ITEM.ore && s.owner[s.idx(xx, yy)] !== this.me)
               crystal++;
-        const score = -Math.hypot(x - ex, y - ey) * 1.5 + border * 1.2 + crystal * 0.8 + this.rand() * 4;
+        const score = -Math.sqrt((px - ex) * (px - ex) + (py - ey) * (py - ey)) * 1.5 + border * 1.2 + crystal * 0.8 + this.rand() * 4;
         cands.push([score, x, y, kind]);
       }
     cands.sort((a, b) => b[0] - a[0]);
@@ -474,12 +494,11 @@ export class AI {
     const foeOwner = 2 - this.p;
     const ero = this.p === 0 ? s.ep : s.ea;
     const maxLen = Math.round(this.cfg.maxRoute * 1.6);
-    const fx = feed.x + feed.w / 2,
-      fy = feed.y + feed.h / 2;
+    const [fx, fy] = centroidU(feed.n, feed.x, feed.y);
     const cands: [number, number, number][] = [];
     for (let y = 0; y < s.h - 1; y++)
       for (let x = 0; x < s.w - 1; x++) {
-        const dist = Math.abs(x - fx) + Math.abs(y - fy);
+        const dist = Math.abs(ux(x, y) - fx) + Math.abs(uy(y) - fy);
         if (dist > maxLen * 0.8 || dist < 6) continue;
         if (!this.fits('siege', x, y)) continue;
         let foeLand = 0;
@@ -509,70 +528,65 @@ export class AI {
     return false;
   }
 
-  footprint(kind: Kind, x: number, y: number) {
-    const [w, h] = size(kind);
-    const out: number[] = [];
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) out.push(this.sim.idx(xx, yy));
-    return out;
+  footprint(kind: Kind, x: number, y: number): number[] {
+    return this.sim.footprint(kind, x, y) ?? [];
   }
 
-  // Breitensuche ueber freie eigene Kacheln von einem Gebaeude zum Zielrechteck
-  route(from: { x: number; y: number; w?: number; h?: number; kind: Kind }, to: Pos, maxLen = this.cfg.maxRoute): number[] | null {
+  // Breitensuche ueber freie eigene Kacheln von einem Gebaeude zu einer Kachel neben dem Ziel
+  route(from: Pos, to: Pos, maxLen = this.cfg.maxRoute): number[] | null {
     const s = this.sim;
-    const [fw, fh] = size(from.kind);
-    const [tw, th] = size(to.kind);
-    const adj = (x: number, y: number, w: number, h: number, px: number, py: number) =>
-      (px >= x && px < x + w && (py === y - 1 || py === y + h)) || (py >= y && py < y + h && (px === x - 1 || px === x + w));
+    const fromT = new Set(this.footprint(from.kind, from.x, from.y));
+    const toT = new Set(this.footprint(to.kind, to.x, to.y));
+    const toAdj = new Set(s.around([...toT]));
     const prev = new Int32Array(s.w * s.h).fill(-2);
     const queue: number[] = [];
     const fromB = s.at(from.x, from.y),
       toB = s.at(to.x, to.y);
     // Kein Band direkt neben fremden Erzeugern (Bohrer, Verarbeitung): die legen sonst ihre Ware darauf und verstopfen die Leitung
     const nearProducer = (x: number, y: number) => {
-      for (let d = 0; d < 4; d++) {
-        const b = s.at(x + DX[d], y + DY[d]);
+      for (let d = 0; d < 6; d++) {
+        const b = s.at(...step(x, y, d));
         if (b && b.p === this.p && b !== fromB && b !== toB && (b.kind === 'miner' || RECIPES[b.kind])) return true;
       }
       return false;
     };
-    for (let y = from.y - 1; y <= from.y + fh; y++)
-      for (let x = from.x - 1; x <= from.x + fw; x++)
-        if (adj(from.x, from.y, fw, fh, x, y) && this.free(x, y) && s.deposit[s.idx(x, y)] <= ITEM.ore && !nearProducer(x, y)) {
-          prev[s.idx(x, y)] = -1;
-          queue.push(s.idx(x, y));
-        }
+    for (const i of s.around([...fromT])) {
+      const x = i % s.w,
+        y = (i - x) / s.w;
+      if (this.free(x, y) && s.deposit[i] <= ITEM.ore && !nearProducer(x, y)) {
+        prev[i] = -1;
+        queue.push(i);
+      }
+    }
     let head = 0;
     while (head < queue.length) {
       const i = queue[head++];
       const x = i % s.w,
         y = (i - x) / s.w;
-      if (adj(to.x, to.y, tw, th, x, y)) {
+      if (toAdj.has(i)) {
         const path: number[] = [];
         for (let c = i; c !== -1; c = prev[c]) path.push(c);
         path.reverse();
         return path.length <= maxLen ? path : null;
       }
-      for (let d = 0; d < 4; d++) {
-        const nx = x + DX[d],
-          ny = y + DY[d];
+      for (let d = 0; d < 6; d++) {
+        const [nx, ny] = step(x, y, d);
         if (!this.free(nx, ny)) {
           // Hindernis (z. B. fremdes Band): mit einem Tunnel darunter durch. Eingang hier, Ausgang k Kacheln weiter,
           // danach geht es geradeaus weiter. So bleiben Haupthaus und Hinterland erreichbar, auch wenn Bänder sie umschließen.
           if (prev[i] === -2 || (prev[i] >= 0 && !this.tunnelOk(prev[i], i))) continue;
-          if (nx >= from.x && nx < from.x + fw && ny >= from.y && ny < from.y + fh) continue; // zeigt in die Quelle
+          if (s.inb(nx, ny) && fromT.has(s.idx(nx, ny))) continue; // zeigt in die Quelle
           if (this.tunnelClash(x, y, d)) continue;
           for (let k = 2; k <= CONFIG.tunnel.range; k++) {
-            const jx = x + DX[d] * k,
-              jy = y + DY[d] * k;
+            const [jx, jy] = step(x, y, d, k);
             if (!s.inb(jx, jy)) break;
-            const mid = s.at(jx - DX[d], jy - DY[d]);
+            const mid = s.at(...step(x, y, d, k - 1));
             if (mid && mid.kind === 'tunnel' && mid.p === this.p && mid.dir === d) break; // fremder Tunnel gleicher Richtung fängt ab
-            const ax = jx + DX[d],
-              ay = jy + DY[d];
+            const [ax, ay] = step(jx, jy, d);
             const j = s.idx(jx, jy);
             if (!this.free(jx, jy) || s.deposit[j] > ITEM.ore || prev[j] !== -2 || this.tunnelClash(jx, jy, d, k) || nearProducer(jx, jy)) continue;
-            const intoTarget = ax >= to.x && ax < to.x + tw && ay >= to.y && ay < to.y + th;
-            if (!intoTarget && adj(to.x, to.y, tw, th, jx, jy)) continue; // Ausgang liefe am Ziel vorbei: Ziel würde darauf abladen
+            const intoTarget = s.inb(ax, ay) && toT.has(s.idx(ax, ay));
+            if (!intoTarget && toAdj.has(j)) continue; // Ausgang liefe am Ziel vorbei: Ziel würde darauf abladen
             if (intoTarget) {
               // Ausgang mündet direkt ins Ziel
               prev[j] = i;
@@ -596,15 +610,13 @@ export class AI {
     return null;
   }
 
-  /** Grenzt ein eigenes Gebäude, das cond erfüllt, an das Rechteck? */
-  touches(x: number, y: number, w: number, h: number, cond: (b: B) => boolean) {
+  /** Grenzt ein eigenes Gebäude, das cond erfüllt, an das Gebäude (Art, Anker)? */
+  touches(kind: Kind, x: number, y: number, cond: (b: B) => boolean) {
     const s = this.sim;
-    for (let yy = y - 1; yy <= y + h; yy++)
-      for (let xx = x - 1; xx <= x + w; xx++) {
-        if ((yy === y - 1 || yy === y + h) === (xx === x - 1 || xx === x + w)) continue; // nur Kanten, keine Ecken
-        const b = s.at(xx, yy);
-        if (b && b.p === this.p && cond(b)) return true;
-      }
+    for (const i of s.around(this.footprint(kind, x, y))) {
+      const b = s.buildings.get(s.bAt[i]);
+      if (b && b.p === this.p && cond(b)) return true;
+    }
     return false;
   }
 
@@ -614,7 +626,7 @@ export class AI {
     const s = this.sim;
     for (let k = 1; k <= CONFIG.tunnel.range; k++) {
       if (k === skip) continue;
-      const t = s.at(x - DX[d] * k, y - DY[d] * k);
+      const t = s.at(...step(x, y, opp(d), k));
       if (t && t.kind === 'tunnel' && t.p === this.p && t.dir === d) return true;
     }
     return false;
@@ -623,30 +635,39 @@ export class AI {
   /** Ist a -> b ein normaler Bandschritt (benachbart)? Ein Tunnelausgang darf nicht gleich wieder Eingang sein. */
   tunnelOk(a: number, b: number) {
     const w = this.sim.w;
-    return Math.abs((a % w) - (b % w)) + Math.abs(Math.floor(a / w) - Math.floor(b / w)) === 1;
+    return dirTo(a % w, Math.floor(a / w), b % w, Math.floor(b / w)) >= 0;
+  }
+
+  /** Richtung einer geraden Linie von a nach b (auch über mehrere Kacheln, für Tunnel) */
+  lineDir(a: number, b: number) {
+    const w = this.sim.w;
+    const ax = a % w,
+      ay = Math.floor(a / w),
+      bx = b % w,
+      by = Math.floor(b / w);
+    const dq = toQ(bx, by) - toQ(ax, ay),
+      dr = by - ay;
+    const k = hexDist(ax, ay, bx, by);
+    for (let d = 0; d < 6; d++) if (AQ[d] * k === dq && AR[d] * k === dr) return d;
+    return 0;
   }
 
   emitRoute(cmds: Cmd[], path: number[], to: Pos) {
     const s = this.sim;
-    const [tw, th] = size(to.kind);
-    const step = (a: number, b: number) => (b === undefined ? -1 : this.tunnelOk(a, b) ? 0 : 1); // 0 Band, 1 Tunnel
+    const toT = this.footprint(to.kind, to.x, to.y);
+    const jump = (a: number, b: number) => (b === undefined ? -1 : this.tunnelOk(a, b) ? 0 : 1); // 0 Band, 1 Tunnel
     for (let k = 0; k < path.length; k++) {
       const x = path[k] % s.w,
         y = (path[k] - x) / s.w;
       let dir = 0;
       // Tunnel: Eingang vor einem Sprung, Ausgang danach
-      const tunnel = (k < path.length - 1 && step(path[k], path[k + 1]) === 1) || (k > 0 && step(path[k - 1], path[k]) === 1);
-      if (k < path.length - 1) {
-        const nx = path[k + 1] % s.w,
-          ny = (path[k + 1] - nx) / s.w;
-        dir = DX.findIndex((dx, d) => Math.sign(dx) === Math.sign(nx - x) && Math.sign(DY[d]) === Math.sign(ny - y));
-      } else {
-        for (let d = 0; d < 4; d++) {
-          const nx = x + DX[d],
-            ny = y + DY[d];
-          if (nx >= to.x && nx < to.x + tw && ny >= to.y && ny < to.y + th) dir = d;
+      const tunnel = (k < path.length - 1 && jump(path[k], path[k + 1]) === 1) || (k > 0 && jump(path[k - 1], path[k]) === 1);
+      if (k < path.length - 1) dir = this.lineDir(path[k], path[k + 1]);
+      else
+        for (let d = 0; d < 6; d++) {
+          const [nx, ny] = step(x, y, d);
+          if (s.inb(nx, ny) && toT.includes(s.idx(nx, ny))) dir = d;
         }
-      }
       this.place(cmds, tunnel ? 'tunnel' : 'belt', x, y, dir);
     }
   }
