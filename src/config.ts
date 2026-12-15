@@ -94,9 +94,13 @@ export const CONFIG = {
     tier3: { short: 'Stufe 3', name: 'Stufe 3: Uranit, Reaktor, Leuchtfeuer', costs: [{ [ITEM.barren]: 40, [ITEM.steel]: 30 }], needs: 'tier2' },
     belt: { short: 'Band', name: 'Bandtempo', costs: [{ [ITEM.barren]: 15 }, { [ITEM.barren]: 40, [ITEM.steel]: 25 }, { [ITEM.steel]: 60, [ITEM.lens]: 20 }] },
     miner: { short: 'Bohrer', name: 'Bohrertempo', costs: [{ [ITEM.barren]: 20 }, { [ITEM.barren]: 50, [ITEM.steel]: 25 }, { [ITEM.steel]: 70, [ITEM.lens]: 20 }] },
-    // Druckstärke hat keine Obergrenze: nach den festen Stufen kostet Stufe n (ab 0 gezählt) endless.step * (n + 1) Stück endless.item
-    pressure: { short: 'Stärke', name: 'Druckstärke', costs: [{ [ITEM.steel]: 15 }, { [ITEM.steel]: 40 }], endless: { item: ITEM.steel, step: 20 } },
-  } as Record<string, { short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number } }>,
+    // Druckstärke hat keine Obergrenze: Stufe n (ab 0 gezählt) kostet step, danach je Stufe grow % mehr (ganzzahlig gerechnet).
+    // Jede Stufe bringt gleich viel (+pressureTechBonus % vom Grunddruck), wird aber immer teurer: Früh lohnt Sparen sehr,
+    // später kaum noch. Den Regler zur richtigen Zeit zurückzudrehen ist Teil der Entscheidung.
+    // item BRENNWERT (0): jeder Brennstoff zählt mit seinem Druckfaktor (Barren 1, Stahl 3, Brennstab 6, Fokuskern 16).
+    // So zweigt der Regler auch Barren ab: Sparen kostet spürbar Druck an der Front, statt nur den Stahl-Überschuss zu nutzen.
+    pressure: { short: 'Stärke', name: 'Druckstärke', costs: [], endless: { item: 0, step: 50, grow: 30 } },
+  } as Record<string, { short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
   // Upgrades laufen automatisch voll. Jede Seite stellt je Upgrade-Kategorie einen Anteil ein (Regler 0-100 %, zusammen höchstens 100 %).
   // - Lieferungen an Druckgebäude: Von jedem Stück geht im Mittel dieser Anteil in die Kategorie (sofern sie das Stück
@@ -155,12 +159,20 @@ export function size(kind: Kind): [number, number] {
   if (PRESSURE[kind]) return [PRESSURE[kind].w, PRESSURE[kind].h];
   return [1, 1];
 }
+/** Kostenschlüssel 0 = Brennwert: jeder Brennstoff zählt mit seinem Druckfaktor */
+export const BRENNWERT = 0;
+export const costName = (k: number) => (k === BRENNWERT ? 'Brennwert' : ITEM_NAME[k]);
 /** Kosten der Stufe lvl (ab 0) einer Upgrade-Kategorie; undefined = keine weitere Stufe */
 export function techCost(tech: string, lvl: number): Record<number, number> | undefined {
   const def = CONFIG.tech[tech];
   if (!def) return undefined;
   if (lvl < def.costs.length) return def.costs[lvl];
-  if (def.endless) return { [def.endless.item]: def.endless.step * (lvl + 1) };
+  if (def.endless) {
+    const n = lvl - def.costs.length;
+    let c = def.endless.step * 1000; // ganzzahlig, damit alle Rechner exakt dasselbe ergeben
+    for (let i = 0; i < n; i++) c = Math.trunc((c * (100 + def.endless.grow)) / 100);
+    return { [def.endless.item]: Math.round(c / 1000) };
+  }
   return undefined;
 }
 export function techFor(kind: Kind): string {

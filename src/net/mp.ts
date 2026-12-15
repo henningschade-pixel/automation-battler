@@ -221,7 +221,7 @@ export function mpFromWorker(m: any): boolean {
 
 /** Eingaben des lokalen Spielers. Gibt true zurück, wenn sie ans Netz gehen statt direkt an den Worker. */
 export function mpLocal(m: any): boolean {
-  if (!MP || MP.host || !MP.started) return false;
+  if (!MP || MP.host || !MP.started || m.t === 'stats') return false; // Auswertung rechnet jeder Rechner selbst
   if (m.t === 'cmd') emit('cmd', { cmd: m.cmd });
   else if (m.t === 'pause') emit('ctl', { t: 'pause' });
   else if (m.t === 'speed') emit('ctl', { t: 'speed', v: m.v });
