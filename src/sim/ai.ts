@@ -56,6 +56,7 @@ export class AI {
     // Kann die KI diese Ware ins Haupthaus bringen? Einzelsteine immer (eigenes Nest), Misch-/Prismasteine nur aus einem Werk
     const supplies = (item: number) => !!AI.REF[ITEMS[item].mask] || this.chains.some((c) => outOf(c) === item && this.bAt(c.src));
     const costOk = (t: string) => {
+      if (this.cfg.skip?.includes(t)) return false;
       const c = techCost(t, ps.tech[t]);
       if (!c || sim.gated(this.p, t)) return false;
       return Object.keys(c).every((k) => +k === 0 || supplies(+k));
@@ -173,7 +174,7 @@ export class AI {
   /** Reihenfolge der Farben für das nächste Nest: zuerst die Farbe, die die stärkste Gegnerfarbe schlägt */
   colorOrder(): number[] {
     const beat: Record<number, number> = { [R]: Bl, [G]: R, [Bl]: G }; // Farbe, die c schlägt
-    const all = [R, G, Bl];
+    const all = this.cfg.palette ?? [R, G, Bl];
     if (this.cfg.counter) {
       const fc = this.foeColors();
       const top = [...all].sort((a, b) => fc[b] - fc[a] || a - b)[0];
@@ -593,6 +594,12 @@ export class AI {
               if (mid && mid.kind === 'tunnel' && mid.p === this.p && mid.dir === d) break; // fremder Tunnel gleicher Richtung fängt ab
               const [ax, ay] = step(jx, jy, d);
               const j = s.idx(jx, jy);
+              let under = true; // Weg unter der Erde muss frei sein
+              for (let q = 1; q < k; q++) {
+                const u = s.idx(...step(x, y, d, q));
+                if (s.uAt[u] || s.isShaft(u)) under = false;
+              }
+              if (!under) continue;
               const cj = c + k + TUNNEL_COST;
               if (!this.free(jx, jy) || s.deposit[j] > 99 || done[j] || dist[j] <= cj || this.tunnelClash(jx, jy, d, k) || nearProducer(jx, jy)) continue;
               const intoTarget = s.inb(ax, ay) && toT.has(s.idx(ax, ay));
@@ -673,21 +680,34 @@ export class AI {
   emitRoute(cmds: Cmd[], path: number[], to: Pos) {
     const s = this.sim;
     const toT = this.footprint(to.kind, to.x, to.y);
-    const jump = (a: number, b: number) => (b === undefined ? -1 : this.tunnelOk(a, b) ? 0 : 1); // 0 Band, 1 Tunnel
+    const jump = (a: number, b: number) => (b === undefined ? -1 : this.tunnelOk(a, b) ? 0 : 1); // 0 Band, 1 Untergrund
+    const dirAt = (k: number) => {
+      const x = path[k] % s.w,
+        y = (path[k] - x) / s.w;
+      if (k < path.length - 1) return jump(path[k], path[k + 1]) === 1 ? this.lineDir(path[k], path[k + 1]) : this.lineDir(path[k], path[k + 1]);
+      if (k > 0 && jump(path[k - 1], path[k]) === 1) return this.lineDir(path[k - 1], path[k]); // Ausstieg behält die Richtung
+      let dir = 0;
+      for (let d = 0; d < 6; d++) {
+        const [nx, ny] = step(x, y, d);
+        if (s.inb(nx, ny) && toT.includes(s.idx(nx, ny))) dir = d;
+      }
+      return dir;
+    };
     for (let k = 0; k < path.length; k++) {
       const x = path[k] % s.w,
         y = (path[k] - x) / s.w;
-      let dir = 0;
-      // Tunnel: Eingang vor einem Sprung, Ausgang danach
-      const tunnel = (k < path.length - 1 && jump(path[k], path[k + 1]) === 1) || (k > 0 && jump(path[k - 1], path[k]) === 1);
-      if (k < path.length - 1) dir = this.lineDir(path[k], path[k + 1]);
-      else if (tunnel) dir = this.lineDir(path[k - 1], path[k]); // Tunnelausgang behält die Richtung des Eingangs
-      else
-        for (let d = 0; d < 6; d++) {
-          const [nx, ny] = step(x, y, d);
-          if (s.inb(nx, ny) && toT.includes(s.idx(nx, ny))) dir = d;
-        }
-      this.place(cmds, tunnel ? 'tunnel' : 'belt', x, y, dir);
+      if (k < path.length - 1 && jump(path[k], path[k + 1]) === 1) {
+        // Einstieg hier, Ausstieg auf dem nächsten Feld des Weges: unter der Erde verbunden
+        const x1 = path[k + 1] % s.w,
+          y1 = (path[k + 1] - x1) / s.w;
+        cmds.push({ t: 'dig', p: this.p, x0: x, y0: y, x1, y1, dir: dirAt(k + 1) });
+        this.reserve('belt', x, y);
+        this.reserve('belt', x1, y1);
+        k++;
+        continue;
+      }
+      this.place(cmds, 'belt', x, y, dirAt(k));
     }
   }
+
 }

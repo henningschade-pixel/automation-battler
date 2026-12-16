@@ -111,7 +111,9 @@ export const CONFIG = {
     speed: 60, // Fortschritt pro Tick, 1000 = eine Kachel
     speedPerTech: 30,
   },
-  tunnel: { range: 5 }, // max. Abstand zwischen Tunnel-Eingang und -Ausgang
+  // Untergrund: Ein- und Ausstieg sind über eine eigene Ebene verbunden (Weg wird automatisch gesucht, kein Kreuzen).
+  // range: Abstand, bis zu dem die KI gerade Strecken unterquert; maxLen: längster Untergrundweg in Feldern
+  tunnel: { range: 5, maxLen: 40 },
   minerTechBonus: 25, // % schneller pro Tech-Stufe
   powerTechBonus: 20, // % mehr Grunddruck je Stufe Druckstärke
   feedTechBonus: 25, // % längere Brenndauer je angeliefertem Stein, je Stufe Eingangsmultiplikator
@@ -172,10 +174,17 @@ export const CONFIG = {
     farbblind: { name: 'Farbblind', counter: 0 },
     ohneMischung: { name: 'Ohne Mischwaren', mixMinute: 999, prismMinute: 999 },
     ohnePrisma: { name: 'Ohne Prisma', prismMinute: 999 },
+    // Testprofile für Balancing-Serien: nur eine Farbe an der Front, bzw. eine Upgrade-Achse auslassen
+    nurRot: { name: 'Nur Rot', palette: [R], counter: 0 },
+    nurGruen: { name: 'Nur Grün', palette: [G], counter: 0 },
+    nurBlau: { name: 'Nur Blau', palette: [Bl], counter: 0 },
+    ohneDruck: { name: 'Ohne Druckstärke', skip: ['power'] },
+    ohneTempo: { name: 'Ohne Band/Bohrer', skip: ['belt', 'miner'] },
+    ohneEingang: { name: 'Ohne Eingang', skip: ['feed'] },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number; prismMinute: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number; prismMinute: number; palette?: number[]; skip?: string[] };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };
@@ -235,7 +244,7 @@ export const FILTER_ITEMS = ['ruby', 'emerald', 'sapphire', 'amber', 'amethyst',
 export const KIND_NAME: Record<string, string> = {
   hq: 'Haupthaus',
   belt: 'Band',
-  tunnel: 'Tunnel',
+  tunnel: 'Untergrund',
   splitter: 'Verteiler',
   filter: 'Filter',
   trash: 'Müllschlucker',

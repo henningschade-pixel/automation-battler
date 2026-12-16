@@ -30,20 +30,31 @@ for (let d = 0; d < 6; d++) {
   s.apply({ t: 'remove', p: 0, x: x1, y: y1 });
 }
 
-// 2) Tunnel unterquert ein Querband
+// 2) Untergrund unterquert ein Querband: Einstieg, Weg unter der Erde, Ausstieg
 {
   const y = hq.y + 6,
     x = hq.x - 3;
-  P('tunnel', x, y, 0);
   const [mx, my] = step(x, y, 0);
   P('belt', mx, my, 1); // Querband in der Mitte
   const [ex, ey] = step(x, y, 0, 3);
-  P('tunnel', ex, ey, 0);
+  s.apply({ t: 'dig', p: 0, x0: x, y0: y, x1: ex, y1: ey, dir: 0 });
   const t = s.at(x, y)!;
+  ok(t.kind === 'tunnel' && t.uin && t.link === s.at(ex, ey)!.id && t.upath.length === 2, `Einstieg und Ausstieg verbunden, Weg ${t.upath.length} Felder`);
   t.item = ITEM.amber;
-  run(30);
-  ok(s.at(ex, ey)!.item === ITEM.amber || s.at(...step(ex, ey, 0))?.item === ITEM.amber, 'Tunnel bringt Bernstein unter dem Querband hindurch');
+  t.prog = 1000;
+  run(80);
+  ok(s.at(ex, ey)!.item === ITEM.amber || s.at(...step(ex, ey, 0))?.item === ITEM.amber, 'Untergrund bringt Bernstein unter dem Querband hindurch');
   ok(s.at(mx, my)!.item !== ITEM.amber, 'Querband bekommt nichts ab');
+  // Zweiter Untergrund darf den ersten nicht kreuzen: er muss ausweichen oder scheitert
+  const [ax, ay] = step(mx, my, 4, 2);
+  const [bx, by] = step(mx, my, 1, 2);
+  s.apply({ t: 'dig', p: 0, x0: ax, y0: ay, x1: bx, y1: by, dir: 1 });
+  const e2 = s.at(ax, ay);
+  ok(!e2 || !e2.upath.some((i) => t.upath.includes(i)), 'Zweiter Untergrund kreuzt den ersten nicht');
+  const before = s.count(0, 'belt');
+  s.apply({ t: 'remove', p: 0, x: ex, y: ey });
+  ok(!s.at(x, y) && s.uAt[t.upath[0]] === 0, 'Ausstieg abreißen entfernt Einstieg und Weg');
+  ok(s.count(0, 'belt') === before - 4, 'Untergrundlänge zählt zum Transport-Limit');
 }
 
 // 3) Einmündung von der Seite und Lieferung an einen Ausleger

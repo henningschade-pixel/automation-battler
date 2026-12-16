@@ -53,7 +53,7 @@ const pressDesc = (k: string) => {
 };
 const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem Band, legt sie die Waren darauf ab. Beginnt sie mitten auf einem Band, zweigt sie ab: Die Waren teilen sich abwechselnd auf. Am Ende einer Strecke wird das Band weitergeführt, ein Klick dreht es.' },
-  { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
+  { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Erst Einstieg, dann Ausstieg anklicken (R dreht die Ausgangsrichtung). Der Weg unter der Erde wird automatisch gelegt, kreuzt keinen anderen und zählt zum Transport-Limit. U blendet den Untergrund ein.' },
   { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.' },
   { id: 'filter', key: 'G', group: 'Logistik', desc: 'Auf ein Band setzen: Die eingestellte Ware läuft geradeaus weiter, alles andere geht zur Seite, am liebsten in einen Müllschlucker. Erneut anklicken wechselt die Ware.' },
   { id: 'trash', key: 'Y', group: 'Logistik', desc: 'Vernichtet alles, was hineinläuft. Neben einen Filter oder ans Ende eines Bandes setzen.' },
@@ -171,6 +171,9 @@ const buildG = new Graphics();
 const labelG = new Container();
 const itemG = new Graphics();
 const overlay = new Graphics();
+const underG = new Graphics(); // Untergrund-Ebene, nur eingeblendet sichtbar
+let showUnder = false;
+let digStart: [number, number] | null = null; // erster Klick des Untergrund-Werkzeugs (Einstieg)
 
 function setupWorld() {
   world.removeChildren();
@@ -187,7 +190,7 @@ function setupWorld() {
   terrainTex = app.renderer.generateTexture({ target: terrain, resolution: Math.min(2, 4096 / WPX()), frame: new Rectangle(0, 0, WPX(), HPX()) });
   terrain.clear();
   terrainSprite = new Sprite(terrainTex!);
-  world.addChild(terrainSprite, ownSprite, borders, buildG, labelG, itemG, overlay);
+  world.addChild(terrainSprite, ownSprite, borders, underG, buildG, labelG, itemG, overlay);
   fit();
 }
 
@@ -459,9 +462,10 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       break;
     }
     case 'tunnel':
-      // Tunnel bewusst unauffällig: kleiner dunkler Bogen, damit er das Bild nicht dominiert
-      g.circle(cx, cy, HR * 0.55).fill({ color: 0x0d1013, alpha: 0.8 * al }).stroke({ color: c, width: 1.2, alpha: 0.6 * al });
+      // Ein- und Ausstieg: dunkler Schacht; der Ausstieg zeigt seine Ausgangsrichtung
+      g.circle(cx, cy, HR * 0.6).fill({ color: 0x0d1013, alpha: 0.85 * al }).stroke({ color: c, width: 1.5, alpha: 0.8 * al });
       glyph(g, 'tunnel', cx, cy, HR * 0.42, 0x9aa6b2, 0.9 * al);
+      if (!b.uin) arrowV(g, cx + DV[b.dir][0] * HR * 0.7, cy + DV[b.dir][1] * HR * 0.7, DV[b.dir][0], DV[b.dir][1], 4, 0xb8c2cc, 0.8 * al);
       break;
     case 'miner': {
       // Gewinnung: Farbe des Vorkommens, Bohrer-Symbol
@@ -597,8 +601,34 @@ const useSum = (b: any) => (b.use ?? []).reduce((a: number, n: number) => a + n,
 let showUse = false;
 
 const labels = new Map<number, Text>();
+/** Mittelpunkte eines Untergrundweges vom Einstieg über die Felder unter der Erde zum Ausstieg */
+function underPts(e: any): [number, number][] {
+  const x = S.blds.find((o: any) => o.id === e.link);
+  const pts: [number, number][] = [[PX(e.x, e.y), PY(e.y)]];
+  for (const i of e.upath ?? []) pts.push([PX(i % W, Math.floor(i / W)), PY(Math.floor(i / W))]);
+  if (x) pts.push([PX(x.x, x.y), PY(x.y)]);
+  return pts;
+}
+function drawUnder() {
+  underG.clear();
+  underG.visible = showUnder;
+  if (!showUnder) return;
+  // Boden abdunkeln, Wege unter der Erde als gestrichelte Linien in Spielerfarbe
+  underG.rect(0, 0, WPX(), HPX()).fill({ color: 0x05070a, alpha: 0.55 });
+  for (const b of S.blds) {
+    if (b.kind !== 'tunnel' || !b.uin || !b.link) continue;
+    if (!watching() && b.p !== ME() && MP) continue; // online: gegnerischer Untergrund bleibt verborgen
+    const pts = underPts(b);
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const [ax, ay] = pts[k],
+        [bx, by] = pts[k + 1];
+      underG.moveTo(ax, ay).lineTo(bx, by).stroke({ color: pc(b.p), width: T * 0.32, alpha: 0.75 });
+    }
+  }
+}
 function drawBuildings() {
   buildG.clear();
+  drawUnder();
   // Namensschilder nur nah herangezoomt (oder mit Verbrauchsanzeige): aus der Ferne sprechen die Symbole
   labelG.visible = showUse || world.scale.x >= 0.9;
   const seen = new Set<number>();
@@ -637,7 +667,7 @@ function drawItems() {
     const t = b.prog / 1000;
     let x: number, y: number;
     if (b.kind === 'belt') [x, y] = beltAt(beltGeom(b), t);
-    else (x = PX(b.x, b.y) + DV[b.dir][0] * (t - 0.5) * T), (y = PY(b.y) + DV[b.dir][1] * (t - 0.5) * T);
+    else (x = PX(b.x, b.y) + DV[b.dir][0] * (t * 0.5) * T), (y = PY(b.y) + DV[b.dir][1] * (t * 0.5) * T);
     itemG.circle(x, y, ITEMS[b.item].fuel > 2 ? 6 : ITEMS[b.item].mask && ITEMS[b.item].fuel > 1 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
   }
 }
@@ -739,6 +769,26 @@ function drawOverlay() {
   overlay.clear();
   if (!S || !hover) return;
   const [tx, ty] = hover;
+  // Zeigen auf einen Ein- oder Ausstieg: Verbindung zum Gegenstück als Linie
+  const hb = bAtTile(tx, ty);
+  if (hb && hb.kind === 'tunnel' && hb.link && (watching() || hb.p === ME() || !MP)) {
+    const e = hb.uin ? hb : S.blds.find((o: any) => o.id === hb.link);
+    if (e) {
+      const pts = underPts(e);
+      for (let k = 0; k + 1 < pts.length; k++) overlay.moveTo(pts[k][0], pts[k][1]).lineTo(pts[k + 1][0], pts[k + 1][1]).stroke({ color: 0xffe08a, width: 3, alpha: 0.9 });
+    }
+  }
+  if (tool && tool.id === 'tunnel') {
+    // Untergrund-Werkzeug: Einstieg gesetzt? Dann Linie zum möglichen Ausstieg
+    const ok = canPlace('belt', tx, ty) || !!(digStart && digStart[0] === tx && digStart[1] === ty);
+    if (digStart) {
+      const [sx, sy] = digStart;
+      overlay.moveTo(PX(sx, sy), PY(sy)).lineTo(PX(tx, ty), PY(ty)).stroke({ color: 0x9dff9d, width: 2, alpha: 0.7 });
+      drawBuilding(overlay, { kind: 'tunnel', x: sx, y: sy, n: 1, dir, p: ME(), uin: true }, true, true);
+      drawBuilding(overlay, { kind: 'tunnel', x: tx, y: ty, n: 1, dir, p: ME(), uin: false }, true, ok);
+    } else drawBuilding(overlay, { kind: 'tunnel', x: tx, y: ty, n: 1, dir, p: ME(), uin: true }, true, ok);
+    return;
+  }
   if (tool && tool.id === 'remove') {
     overlay.poly(hexPts(PX(tx, ty), PY(ty))).stroke({ color: 0xff6b6b, width: 2 });
   } else if (tool && tool.id === 'belt' && dragging && dragStart) {
@@ -798,14 +848,10 @@ function buildFlow() {
     if (b.kind === 'belt' || b.kind === 'tunnel') {
       const j = at(...step(b.x, b.y, b.dir));
       if (j >= 0 && S.blds[j].p === b.p) add(i, j);
-      if (b.kind === 'tunnel')
-        for (let k = 1; k <= CONFIG.tunnel.range + 1; k++) {
-          const t = at(...step(b.x, b.y, b.dir, k));
-          if (t >= 0 && S.blds[t].kind === 'tunnel' && S.blds[t].dir === b.dir && S.blds[t].p === b.p) {
-            add(i, t);
-            break;
-          }
-        }
+      if (b.kind === 'tunnel' && b.uin && b.link) {
+        const t = S.blds.findIndex((o: any) => o.id === b.link);
+        if (t >= 0) add(i, t);
+      }
       return;
     }
     if (b.kind === 'hq') return; // das Haupthaus gibt nichts ab
@@ -886,6 +932,15 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (!tool) return;
+  if (tool.id === 'tunnel') {
+    if (!digStart) digStart = t;
+    else {
+      if (digStart[0] !== t[0] || digStart[1] !== t[1]) send({ t: 'cmd', cmd: { t: 'dig', p: ME(), x0: digStart[0], y0: digStart[1], x1: t[0], y1: t[1], dir } });
+      digStart = null;
+    }
+    drawOverlay();
+    return;
+  }
   if (tool.id === 'belt') {
     dragging = true;
     dragStart = t;
@@ -987,7 +1042,13 @@ window.addEventListener('keydown', (e) => {
     dir = (dir + (e.shiftKey ? 5 : 1)) % 6;
     drawOverlay();
   }
+  if (k === 'escape' && digStart) {
+    digStart = null;
+    drawOverlay();
+    return;
+  }
   if (k === 'escape' || k === 'q') selectTool(null);
+  if (k === 'u') toggleUnder();
   if (k === 'p') send({ t: 'pause' });
   if (k === 'f') fit();
   if (k === 'v') {
@@ -1057,6 +1118,7 @@ toolbar.addEventListener('click', (e) => {
 });
 function selectTool(t: Tool | null) {
   tool = t;
+  digStart = null;
   for (const b of toolbar.querySelectorAll('button')) b.classList.toggle('on', !!t && b.dataset.id === t.id);
   canvas.style.cursor = t ? 'crosshair' : 'grab';
   updateInfo();
@@ -1129,6 +1191,12 @@ $('again').addEventListener('click', restart);
 $('helpbtn').addEventListener('click', () => ($('help').hidden = false));
 $('helpclose').addEventListener('click', () => ($('help').hidden = true));
 $('fit').addEventListener('click', fit);
+function toggleUnder() {
+  showUnder = !showUnder;
+  $('underbtn').classList.toggle('on', showUnder);
+  if (S) drawBuildings();
+}
+$('underbtn').addEventListener('click', toggleUnder);
 $('usebtn').addEventListener('click', () => {
   showUse = !showUse;
   $('usebtn').classList.toggle('on', showUse);
@@ -1619,7 +1687,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.29';
+const VERSION = '0.30';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
