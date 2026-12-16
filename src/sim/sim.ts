@@ -1,4 +1,4 @@
-import { BELTLIKE, BRENNWERT, CONFIG, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, FILTER_ITEMS, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
@@ -47,6 +47,7 @@ export interface B {
 /** Statistik je Seite für die Auswertung nach der Partie. Wird nur gezählt, beeinflusst die Partie nicht. */
 export interface SideStats {
   burned: number[]; // verbrannte Stücke je Stoff
+  trashed: number[]; // im Müllschlucker vernichtet, je Stoff
   diverted: number[]; // an Druckgebäuden in Upgrades abgezweigte Stücke je Stoff
   toHq: number[]; // ins Haupthaus geliefert je Stoff
   divertedBy: Record<string, number>; // abgezweigte Stücke je Kategorie
@@ -147,7 +148,7 @@ export class Sim {
   events: string[] = [];
 
   timeLimit: number; // Minuten, 0 = ohne Zeitlimit
-  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0, wallBlocked: 0, lostToWall: 0, breachRestored: 0 }));
+  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), trashed: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0, wallBlocked: 0, lostToWall: 0, breachRestored: 0 }));
   samples: StatSample[] = [];
   pressNow = [0, 0];
   static SAMPLE = 600; // alle 30 s ein Messpunkt
@@ -405,16 +406,25 @@ export class Sim {
       }
       // Verteiler direkt auf ein eigenes Band setzen: das Band wird an dieser Stelle ersetzt, die Ware darauf bleibt erhalten.
       // Zu- und Ablauf bleiben, weil Bänder, die hineinzeigen, liefern und wegführende Bänder beliefert werden.
-      if (ex && c.kind === 'splitter' && ex.kind === 'belt' && ex.p === c.p && ex.x === c.x && ex.y === c.y) {
+      // Filter: erneut anklicken wechselt die Ware, die geradeaus durchgelassen wird
+      if (ex && c.kind === 'filter' && ex.kind === 'filter' && ex.p === c.p) {
+        const i = FILTER_ITEMS.indexOf(ex.dep);
+        ex.dep = FILTER_ITEMS[(i + 1) % FILTER_ITEMS.length];
+        this.version++;
+        return;
+      }
+      if (ex && (c.kind === 'splitter' || c.kind === 'filter') && ex.kind === 'belt' && ex.p === c.p && ex.x === c.x && ex.y === c.y) {
         if (this.owner[this.idx(c.x, c.y)] !== c.p + 1) return;
         const item = ex.item;
         this.removeBuilding(ex);
-        const sp = this.addBuilding('splitter', c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+        const sp = this.addBuilding(c.kind, c.p, c.x, c.y, c.kind === 'filter' ? ex.dir : (((c.dir | 0) % 6) + 6) % 6);
+        if (c.kind === 'filter') sp.dep = FILTER_ITEMS[0];
         if (item) sp.outq.push(item);
         return;
       }
       if (!this.canPlace(c.p, c.kind, c.x, c.y)) return;
       const nb = this.addBuilding(c.kind, c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+      if (c.kind === 'filter') nb.dep = FILTER_ITEMS[0];
       if (c.kind === 'belt') this.setTap(nb, c.tap);
     } else if (c.t === 'remove') {
       const b = this.at(c.x, c.y);
@@ -565,7 +575,7 @@ export class Sim {
       add(this.owner[i]);
     }
     for (const b of this.buildings.values()) {
-      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff); add(b.tap); if (b.kind === 'belt') add(b.rr);
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff); add(b.tap); if (b.kind === 'belt') add(b.rr); if (b.kind === 'filter') add(b.dep);
       for (const n of b.inv) add(n);
       add(b.outq.length);
     }
@@ -654,6 +664,16 @@ export class Sim {
       b.use[item]++;
       return true;
     }
+    if (b.kind === 'trash') {
+      // Müllschlucker: nimmt alles an und vernichtet es
+      b.use[item]++;
+      this.stats[b.p].trashed[item]++;
+      return true;
+    }
+    if (b.kind === 'filter' && b.outq.length < 1) {
+      b.outq.push(item);
+      return true;
+    }
     if (b.kind === 'splitter' && b.outq.length < 2) {
       b.outq.push(item);
       return true;
@@ -736,6 +756,7 @@ export class Sim {
 
   tryOutput(b: B) {
     const item = b.outq[0];
+    if (b.kind === 'filter') return this.filterOut(b, item);
     const per = this.perimeter(b);
     const n = per.length;
     const producer = b.kind === 'miner' || !!RECIPES[b.kind];
@@ -769,6 +790,41 @@ export class Sim {
       b.rr = (b.rr + k + 1) % n;
       return;
     }
+  }
+
+  /** Filter: die eingestellte Ware läuft geradeaus weiter, alles andere zur Seite (Müllschlucker zuerst, sonst wegführende Bänder) */
+  filterOut(b: B, item: number) {
+    const put = (t: B | null | undefined, fwd: boolean) => {
+      if (!t || t.p !== b.p || t === b) return false;
+      if (BELTLIKE(t.kind)) {
+        if (t.item) return false;
+        const [nx, ny] = step(t.x, t.y, t.dir);
+        if (this.inb(nx, ny) && this.bAt[this.idx(nx, ny)] === b.id) return false; // zeigt hinein
+        t.item = item;
+        t.prog = 0;
+        t.ft = false;
+        t.mv = this.tick;
+        return true;
+      }
+      if (!fwd && t.kind !== 'trash') return false;
+      return this.accept(t, item);
+    };
+    if (item === b.dep || !b.dep) {
+      if (put(this.at(...step(b.x, b.y, b.dir)), true)) b.outq.shift();
+      return;
+    }
+    const sides: B[] = [];
+    for (let d = 0; d < 6; d++) {
+      if (d === b.dir) continue;
+      const t = this.at(...step(b.x, b.y, d));
+      if (t && t.p === b.p) sides.push(t);
+    }
+    sides.sort((a, c) => (a.kind === 'trash' ? 0 : 1) - (c.kind === 'trash' ? 0 : 1));
+    for (const t of sides)
+      if (put(t, false)) {
+        b.outq.shift();
+        return;
+      }
   }
 
   updateBelt(b: B) {

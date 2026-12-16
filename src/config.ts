@@ -27,7 +27,8 @@ export const ITEM = Object.fromEntries(ITEMS.map((it, i) => [it.key, i])) as Rec
 export const ITEM_NAME = ITEMS.map((it) => it.name);
 export const N_ITEMS = ITEMS.length;
 /** Farbkreislauf: Faktor in Promille, mit dem Druck der Farbe x gegen Druck der Farbe y wirkt */
-export const COLOR_ADV = { win: 1500, lose: 667 };
+// Henning 2026-12-16: Die unterlegene Farbe zählt gegen die überlegene gar nicht, gleiche Farben stehen 50:50.
+export const COLOR_ADV = { win: 1000, lose: 0 };
 const BEATS: Record<number, number> = { [Bl]: R, [R]: G, [G]: Bl }; // x schlägt BEATS[x]
 export function colorFactor(x: number, y: number) {
   if (BEATS[x] === y) return COLOR_ADV.win;
@@ -36,15 +37,18 @@ export function colorFactor(x: number, y: number) {
 }
 const bits = (m: number) => [R, G, Bl].filter((c) => m & c);
 /** Faktor einer (Misch-)Farbe m gegen eine (Misch-)Farbe n: der Angreifer nimmt seine beste Farbe,
- *  gegen eine Mischfarbe gilt deren beste Verteidigung (beide Farben zugleich) */
+ *  gegen eine Mischfarbe gilt deren beste Verteidigung (beide Farben zugleich). 0 = zählt gar nicht. */
 export function maskFactor(m: number, n: number) {
-  let best = 0;
+  if (!m || !n || m === n) return 1000; // gleiche (Misch-)Farbe: 50:50
+  // Prisma (alle Farben) lässt sich nicht auskontern, schaltet aber auch keine Farbe aus: gegen Prisma zählt jede Farbe voll
+  if (n === (R | G | Bl)) return 1000;
+  let best = -1;
   for (const x of bits(m)) {
     let worst = Infinity;
     for (const y of bits(n)) worst = Math.min(worst, colorFactor(x, y));
     if (worst > best) best = worst;
   }
-  return best || 1000;
+  return best;
 }
 export const COLOR_NAME: Record<number, string> = { [R]: 'Rot', [G]: 'Grün', [Bl]: 'Blau', [R | G]: 'Gelb', [R | Bl]: 'Violett', [G | Bl]: 'Türkis', [R | G | Bl]: 'Alle' };
 
@@ -198,11 +202,15 @@ export const FRONT_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t]
 export function techFor(kind: Kind): string {
   return RECIPES[kind]?.tech || PRESSURE[kind]?.tech || '';
 }
+/** Reihenfolge, in der ein Filter beim erneuten Anklicken seine Ware wechselt */
+export const FILTER_ITEMS = ['ruby', 'emerald', 'sapphire', 'amber', 'amethyst', 'turquoise', 'prism', 'rubyOre', 'emeraldOre', 'sapphireOre'].map((k) => ITEM[k]);
 export const KIND_NAME: Record<string, string> = {
   hq: 'Haupthaus',
   belt: 'Band',
   tunnel: 'Tunnel',
   splitter: 'Verteiler',
+  filter: 'Filter',
+  trash: 'Müllschlucker',
   miner: 'Bohrer',
   ...Object.fromEntries(Object.entries(RECIPES).map(([k, r]) => [k, r.name])),
   ...Object.fromEntries(Object.entries(PRESSURE).map(([k, r]) => [k, r.name])),

@@ -95,5 +95,35 @@ for (let d = 0; d < 6; d++) {
   // Ein Band, das nur daneben liegt (ohne tap), bekommt nichts
   ok(s.at(...line[2])!.kind === 'belt', 'Hauptband bleibt erhalten');
 }
+
+// 5) Filter mit Müllschlucker: eingestellte Ware läuft weiter, Fremdes landet im Müll statt das Band zu verstopfen
+{
+  const y = hq.y + 8,
+    x = hq.x + 4;
+  const a = [x, y] as [number, number];
+  const f = step(...a, 0);
+  const c = step(...f, 0);
+  const o = step(...c, 0);
+  P('belt', a[0], a[1], 0);
+  P('belt', f[0], f[1], 0);
+  P('filter', f[0], f[1], 0); // auf das Band gesetzt
+  P('belt', c[0], c[1], 0);
+  P('outpost', o[0], o[1]);
+  const tr = step(...f, 2);
+  P('trash', tr[0], tr[1]);
+  ok(s.at(...f)!.kind === 'filter' && s.at(...f)!.dep === ITEM.ruby, 'Filter steht auf dem Band und lässt Rubin durch');
+  let k = 0;
+  for (let i = 0; i < 600; i++) {
+    const b = s.at(...a)!;
+    if (!b.item && i % 12 === 0) b.item = k++ % 2 ? ITEM.ruby : ITEM.rubyOre;
+    s.step();
+  }
+  const tb = s.at(...tr)!;
+  ok(s.stats[0].trashed[ITEM.rubyOre] > 15, `Rubinerz landet im Müllschlucker (${s.stats[0].trashed[ITEM.rubyOre]})`);
+  ok(s.stats[0].trashed[ITEM.ruby] === 0 && (s.at(...o)!.mult > 0 || s.at(...o)!.inv[ITEM.ruby] > 0), 'Rubin erreicht den Ausleger');
+  void tb;
+  s.apply({ t: 'place', p: 0, kind: 'filter', x: f[0], y: f[1], dir: 0 });
+  ok(s.at(...f)!.dep === ITEM.emerald, 'Erneut anklicken wechselt auf Smaragd');
+}
 console.log(fails ? `${fails} Fehler` : 'alles ok');
 process.exit(fails ? 1 : 0);

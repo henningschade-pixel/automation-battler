@@ -55,6 +55,8 @@ const TOOLS: Tool[] = [
   { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem Band, legt sie die Waren darauf ab. Beginnt sie mitten auf einem Band, zweigt sie ab: Die Waren teilen sich abwechselnd auf. Am Ende einer Strecke wird das Band weitergeführt, ein Klick dreht es.' },
   { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
   { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.' },
+  { id: 'filter', key: 'G', group: 'Logistik', desc: 'Auf ein Band setzen: Die eingestellte Ware läuft geradeaus weiter, alles andere geht zur Seite, am liebsten in einen Müllschlucker. Erneut anklicken wechselt die Ware.' },
+  { id: 'trash', key: 'Y', group: 'Logistik', desc: 'Vernichtet alles, was hineinläuft. Neben einen Filter oder ans Ende eines Bandes setzen.' },
   { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Farbvorkommen setzen. Gibt direkt an eine angrenzende Schleiferei oder auf Bänder ab.' },
   { id: 'refR', key: '5', group: 'Schleifen', desc: recipeDesc('refR') },
   { id: 'refG', key: '6', group: 'Schleifen', desc: recipeDesc('refG') },
@@ -98,6 +100,10 @@ function rates(kind: string): string {
     }
     case 'splitter':
       return 'verteilt abwechselnd';
+    case 'filter':
+      return 'sortiert aus';
+    case 'trash':
+      return 'vernichtet';
     case 'hq':
       return `Druck ${CONFIG.hq.strength} · Reichweite ${CONFIG.hq.reach} · nimmt alle veredelten Stoffe für Forschung`;
   }
@@ -468,6 +474,18 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
       g.poly(hexPts(cx, cy, HR - 2)).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 1.5, alpha: al });
       glyph(g, 'splitter', cx, cy, HR * 0.6, 0xffffff, 0.85 * al);
       break;
+    case 'filter': {
+      // Fläche in der Farbe der durchgelassenen Ware, Pfeil in Laufrichtung
+      const fc = !ghost && b.dep ? COL.items[b.dep] : 0x8a95a1;
+      g.poly(hexPts(cx, cy, HR - 2)).fill({ color: mix(fc, 0x1b2026, 0.35), alpha: al }).stroke({ color: c, width: 1.5, alpha: al });
+      glyph(g, 'filter', cx, cy, HR * 0.6, 0xffffff, 0.9 * al);
+      arrowV(g, cx + DV[b.dir][0] * HR * 0.55, cy + DV[b.dir][1] * HR * 0.55, DV[b.dir][0], DV[b.dir][1], 4, 0xffffff, 0.8 * al);
+      break;
+    }
+    case 'trash':
+      g.poly(hexPts(cx, cy, HR - 2)).fill({ color: 0x2a2124, alpha: al }).stroke({ color: c, width: 1.5, alpha: al });
+      glyph(g, 'trash', cx, cy, HR * 0.6, 0xff8a7a, 0.9 * al);
+      break;
     case 'tower':
     case 'outpost': {
       // Druck: kräftig in Spielerfarbe, weißes Symbol. Ohne Brennstoff oder im Aufbau blass.
@@ -528,7 +546,7 @@ function linkBelts() {
       const [tx, ty] = step(n.x, n.y, n.dir);
       return tx === b.x && ty === b.y;
     }
-    return n.kind === 'miner' || n.kind === 'splitter' || !!RECIPES[n.kind];
+    return n.kind === 'miner' || n.kind === 'splitter' || n.kind === 'filter' || !!RECIPES[n.kind];
   };
   for (const b of S.blds) {
     if (b.kind !== 'belt') continue;
@@ -640,7 +658,7 @@ function canPlace(kind: Kind, x: number, y: number) {
   for (const [xx, yy] of cells(size(kind), x, y)) {
     if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
     const ex = bAtTile(xx, yy);
-    if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && one) && !(kind === 'splitter' && ex.kind === 'belt' && ex.p === ME())) return false;
+    if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && one) && !((kind === 'splitter' || kind === 'filter') && ex.kind === 'belt' && ex.p === ME()) && !(kind === 'filter' && ex.kind === 'filter' && ex.p === ME())) return false;
     if (S.owner[yy * W + xx] !== ME() + 1) return false;
   }
   if (kind === 'miner') {
@@ -1362,7 +1380,7 @@ function toast(txt: string) {
 /** Farbkreislauf als kleine Grafik: Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau */
 function cycleHtml() {
   const d = (k: number) => `<i class="dot" style="background:${hex(ITEMS[k].color)}"></i>`;
-  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Vorteil ×1,5 · Nachteil ×0,67 im Druck gegen Druck derselben Zone. ${d(ITEM.prism)}Prisma (Stufe 3) zählt als alle Farben.</small></div>`;
+  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Trifft in einer Zone Druck auf Druck, zählt die unterlegene Farbe gar nicht, gleiche Farben stehen 50:50. Mischsteine wirken mit beiden Farben. ${d(ITEM.prism)}Prisma (Stufe 3) wird nie ausgekontert.</small></div>`;
 }
 // ---------- Infokarte: zeigt beim Bauen und beim Zeigen auf ein Gebäude nur, was für dieses Gebäude zählt ----------
 const CAT_NAME = (k: string) =>
@@ -1382,7 +1400,7 @@ const kv = (k: string, v: string) => `<div class="kv2"><span>${k}</span><b>${v}<
 function cardHtml(kind: string, b?: any): string {
   const owner = b ? (watching() || pvp() ? NAME()[b.p] : b.p === ME() ? 'deins' : 'Gegner') : '';
   let h = `<div class="ch"><img src="${iconURL(kind, b ? b.p : ME())}" alt=""><div><b>${kind === 'remove' ? 'Abreißen' : KIND_NAME[kind as Kind]}</b><small>${CAT_NAME(kind)}${owner ? ` · ${owner}` : ''}</small></div></div>`;
-  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind === 'mixRGB' ? `Verbindet alle drei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: dreifacher Druck, jeder einzelnen Farbe überlegen.` : kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
+  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind === 'mixRGB' ? `Verbindet alle drei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: dreifacher Druck, wird nie ausgekontert.` : kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
   const r = RECIPES[kind],
     pr = PRESSURE[kind];
   const tech = S ? S.players[b ? b.p : ME()].tech : { pressure: 0, miner: 0 };
@@ -1405,6 +1423,7 @@ function cardHtml(kind: string, b?: any): string {
   } else if (kind === 'belt' || kind === 'tunnel') h += kv('Durchsatz', rates('belt'));
   if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst ${techFor(kind) === 'tier3' ? 'Stufe 3' : 'Stufe 2'} im Haupthaus erforschen</div>`;
   if (b && b.busy !== undefined && kind !== 'hq') {
+    if (kind === 'filter' && b.dep) h += `<div class="chips"><span><i class="dot" style="background:${hex(ITEMS[b.dep].color)}"></i>${ITEM_NAME[b.dep]} läuft geradeaus</span></div>`;
     const st = RECIPES[kind] ? (b.timer > 0 ? 'arbeitet' : 'wartet auf Waren') : pr ? (b.mult > 0 ? `brennt ${ITEMS.find((x) => x.fuel === b.mult)?.name ?? ''}` : 'ohne Brennstoff') : '';
     h += `<div class="busy"><span>Auslastung${st ? ` · ${st}` : ''}</span><b>${b.busy}%</b><div class="bar"><i style="width:${Math.min(100, b.busy)}%;background:${hex(busyColor(b.busy))}"></i></div></div>`;
   }
@@ -1589,7 +1608,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.27';
+const VERSION = '0.28';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
