@@ -236,7 +236,7 @@ export class Sim {
       OB = ITEM.sapphireOre;
     blob(X(2), midY - 8, 2.0, OR);
     blob(X(7), midY, 1.6, OG);
-    blob(X(2), midY + 8, 2.0, OB);
+    blob(X(2), midY + 7, 2.0, OB); // Saphir ein Feld näher am Haupthaus (Balancing 0.31: Blau war am schwächsten)
     // Mittelfeld der eigenen Hälfte: je ein mittleres Feld
     blob(X(18), midY - 18, 2.4, OG);
     blob(X(18), midY + 18, 2.4, OR);

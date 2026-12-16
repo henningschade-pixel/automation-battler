@@ -131,12 +131,12 @@ export const CONFIG = {
     towerCap: { where: 'hq', short: 'Turm', name: 'Turm-Limit', needs: 'tier2', costs: [20, 35, 50, 70, 90, 120].map((n) => ({ [ITEM.sapphire]: n })) },
     transCap: { where: 'hq', short: 'Transp.', name: 'Transport-Limit', costs: [10, 20, 35, 50, 70, 90, 115, 140, 170].map((n) => ({ [ITEM.emerald]: n })) },
     // Produktion: bezahlt mit Mischsteinen (ab Stufe 2)
-    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', needs: 'tier2', costs: [{ [ITEM.amber]: 10 }, { [ITEM.amethyst]: 25 }, { [ITEM.turquoise]: 50 }] },
-    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', needs: 'tier2', costs: [{ [ITEM.turquoise]: 10 }, { [ITEM.amber]: 25 }, { [ITEM.amethyst]: 50 }] },
+    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', needs: 'tier2', costs: [{ [ITEM.amber]: 5 }, { [ITEM.amethyst]: 10 }, { [ITEM.turquoise]: 20 }] },
+    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', needs: 'tier2', costs: [{ [ITEM.turquoise]: 5 }, { [ITEM.amber]: 10 }, { [ITEM.amethyst]: 20 }] },
     // Druckverbesserung: ebenfalls Stufe 2, bezahlt mit Mischsteinen, je Stufe +20 % Grunddruck
-    power: { where: 'hq', short: 'Druck', name: 'Druckstärke', needs: 'tier2', costs: [15, 25, 35, 50, 70, 90].map((n, i) => ({ [[ITEM.amber, ITEM.amethyst, ITEM.turquoise][i % 3]]: n })) },
+    power: { where: 'hq', short: 'Druck', name: 'Druckstärke', needs: 'tier2', costs: [5, 10, 20, 40, 80, 160].map((n, i) => ({ [[ITEM.amber, ITEM.amethyst, ITEM.turquoise][i % 3]]: n })) },
     // Prisma (Stufe 3): Eingangsmultiplikator, jeder angelieferte Stein brennt je Stufe 25 % länger (ohne Deckel)
-    feed: { where: 'hq', short: 'Eing.', name: 'Eingangsmultiplikator', needs: 'tier3', costs: [], endless: { item: ITEM.prism, step: 10, grow: 40 } },
+    feed: { where: 'hq', short: 'Eing.', name: 'Eingangsmultiplikator', needs: 'tier3', costs: [], endless: { item: ITEM.prism, step: 5, grow: 100 } },
   } as Record<string, { where: 'hq' | 'front'; short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
   // Front-Regler (nur Kategorien mit where 'front'): Jede Seite stellt je Kategorie einen Anteil ein (0-100 %, zusammen
@@ -225,7 +225,7 @@ export const FRONT_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t]
 export const CAPS: Record<string, { tech: string; max: number[] }> = {
   outpost: { tech: 'outCap', max: [1, 3, 5, 7, 10, 13, 16, 20, 24, 28, 34] },
   tower: { tech: 'towerCap', max: [2, 4, 6, 9, 12, 15, 20] },
-  transport: { tech: 'transCap', max: [150, 250, 400, 600, 850, 1150, 1500, 1900, 2400, 3000] },
+  transport: { tech: 'transCap', max: [250, 350, 500, 700, 950, 1250, 1600, 2000, 2500, 3100] },
 };
 /** Gebäudearten, die zum Transport-Limit zählen */
 export const TRANSPORT = ['belt', 'tunnel', 'splitter', 'filter', 'trash'];
