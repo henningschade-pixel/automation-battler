@@ -1,11 +1,12 @@
 import { BELTLIKE, BRENNWERT, CONFIG, FILTER_ITEMS, capGroup, capOf, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
-import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
+import { cells, centroidN, d2x4, dirTo, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
 export { rng };
 
 export type Cmd =
   | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number; tap?: number }
+  | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number } // Untergrund: Einstieg (x0,y0) -> Ausstieg (x1,y1), Ausgang in dir
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; tech: string }
   | { t: 'alloc'; p: number; tech: string; v: number }; // Regler einer Upgrade-Kategorie in %
@@ -32,6 +33,10 @@ export interface B {
   eff: number; // Wirkung in % (Druckgebäude): Anteil des Drucks, der nicht im eigenen Kernland verpufft; -1 = brennt nicht
   rr: number;
   tap: number; // Band: Richtung zum Band, von dem es abzweigt (-1 = keins)
+  link: number; // Untergrund: Gegenstück (Ein- bzw. Ausstieg), 0 = keins
+  uin: boolean; // Untergrund: true = Einstieg
+  upath: number[]; // Untergrund (nur Einstieg): Felder des Weges unter der Erde, ohne Ein- und Ausstieg
+  uq: number[]; // Untergrund (nur Einstieg): Waren unterwegs, je zwei Einträge [Ware, Ankunftstick]
   dep: number;
   perim: number[] | null;
   tiles: number[]; // Kachelindizes des Gebäudes
@@ -129,6 +134,7 @@ export class Sim {
   zY!: Int32Array;
   zTiles: number[][] = [];
   bAt: Int32Array;
+  uAt: Int32Array; // Untergrund-Ebene: Einstieg-ID, deren Weg hier verläuft (0 = frei)
   pp: Int32Array; // Druck Spieler (x10)
   pa: Int32Array; // Druck KI (x10)
   ep: Int32Array; // vorherrschende Farbe (Maske) des Drucks von Blau je Kachel (Anzeige)
@@ -161,6 +167,7 @@ export class Sim {
     this.v = new Int16Array(n);
     this.owner = new Uint8Array(n);
     this.bAt = new Int32Array(n);
+    this.uAt = new Int32Array(n);
     this.pp = new Int32Array(n);
     this.pa = new Int32Array(n);
     this.ep = new Int32Array(n);
@@ -332,6 +339,10 @@ export class Sim {
       eff: -1,
       rr: 0,
       tap: -1,
+      link: 0,
+      uin: false,
+      upath: [],
+      uq: [],
       dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
       perim: null,
       tiles,
@@ -351,7 +362,81 @@ export class Sim {
   removeBuilding(b: B) {
     this.buildings.delete(b.id);
     for (const i of b.tiles) this.bAt[i] = 0;
+    if (b.kind === 'tunnel' && b.link) {
+      // Ein- und Ausstieg gehören zusammen: beide verschwinden, der Weg unter der Erde wird frei
+      const o = this.buildings.get(b.link);
+      const ent = b.uin ? b : o;
+      if (ent) for (const i of ent.upath) if (this.uAt[i] === ent.id) this.uAt[i] = 0;
+      if (o && o.link === b.id) {
+        o.link = 0;
+        this.removeBuilding(o);
+      }
+    }
     this.version++;
+  }
+
+  /** Untergrundweg zwischen zwei Feldern (ohne die Endpunkte), kürzester freier Weg auf der Untergrund-Ebene, oder null */
+  underPath(a: number, b: number, maxLen = CONFIG.tunnel.maxLen): number[] | null {
+    if (a === b) return null;
+    const prev = new Map<number, number>([[a, -1]]);
+    let front = [a];
+    for (let d = 0; d <= maxLen && front.length; d++) {
+      const next: number[] = [];
+      for (const i of front) {
+        const x = i % this.w,
+          y = (i - x) / this.w;
+        for (let k = 0; k < 6; k++) {
+          const [nx, ny] = step(x, y, k);
+          if (!this.inb(nx, ny)) continue;
+          const j = this.idx(nx, ny);
+          if (prev.has(j)) continue;
+          if (j === b) {
+            const path: number[] = [];
+            for (let q = i; q !== a; q = prev.get(q)!) path.push(q);
+            return path.reverse();
+          }
+          if (this.uAt[j] || this.isShaft(j)) continue;
+          prev.set(j, i);
+          next.push(j);
+        }
+      }
+      front = next;
+    }
+    return null;
+  }
+  /** Steht hier ein Ein- oder Ausstieg? (Schächte blockieren den Untergrund) */
+  isShaft(i: number) {
+    const b = this.buildings.get(this.bAt[i]);
+    return !!b && b.kind === 'tunnel';
+  }
+  /** Untergrundlänge einer Seite (zählt zum Transport-Limit) */
+  underLen(p: number) {
+    let n = 0;
+    for (const b of this.buildings.values()) if (b.p === p && b.kind === 'tunnel' && b.uin) n += b.upath.length;
+    return n;
+  }
+
+  /** Untergrund graben: Einstieg und Ausstieg setzen und verbinden. Liefert true bei Erfolg. */
+  dig(p: number, x0: number, y0: number, x1: number, y1: number, dir: number): boolean {
+    if (!this.inb(x0, y0) || !this.inb(x1, y1)) return false;
+    const a = this.idx(x0, y0),
+      e = this.idx(x1, y1);
+    if (a === e || this.bAt[a] || this.bAt[e] || this.uAt[a] || this.uAt[e]) return false;
+    if (this.owner[a] !== p + 1 || this.owner[e] !== p + 1) return false;
+    const path = this.underPath(a, e);
+    if (!path) return false;
+    if (this.count(p, 'tunnel') + 2 + path.length > capOf('tunnel', this.players[p].tech)) return false;
+    const d = (((dir | 0) % 6) + 6) % 6;
+    const first = path.length ? path[0] : e;
+    const inDir = dirTo(x0, y0, first % this.w, Math.floor(first / this.w));
+    const ent = this.addBuilding('tunnel', p, x0, y0, inDir);
+    const ex = this.addBuilding('tunnel', p, x1, y1, d);
+    ent.uin = true;
+    ent.link = ex.id;
+    ex.link = ent.id;
+    ent.upath = path;
+    for (const i of path) this.uAt[i] = ent.id;
+    return true;
   }
 
   /** Nachbarkacheln eines Gebäudes (rundherum, jede einmal). Enthält nur Koordinaten, keine IDs: bleibt gültig. */
@@ -385,7 +470,7 @@ export class Sim {
   count(p: number, kind: Kind) {
     const g = capGroup(kind);
     let n = 0;
-    for (const b of this.buildings.values()) if (b.p === p && capGroup(b.kind) === g) n++;
+    for (const b of this.buildings.values()) if (b.p === p && capGroup(b.kind) === g) n += 1 + (b.uin ? b.upath.length : 0);
     return n;
   }
 
@@ -411,7 +496,17 @@ export class Sim {
 
   // ---------- Befehle (gemeinsame API fuer Spieler und KI) ----------
   apply(c: Cmd) {
+    if (c.t === 'dig') {
+      this.dig(c.p, c.x0, c.y0, c.x1, c.y1, c.dir);
+      return;
+    }
     if (c.t === 'place') {
+      if (c.kind === 'tunnel') {
+        // nur die Laufrichtung eines Ausstiegs lässt sich per place drehen; neue Schächte entstehen über dig
+        const ex = this.at(c.x, c.y);
+        if (ex && ex.p === c.p && ex.kind === 'tunnel' && !ex.uin) (ex.dir = (((c.dir | 0) % 6) + 6) % 6), this.version++;
+        return;
+      }
       const ex = this.at(c.x, c.y);
       if (ex && ex.p === c.p && ex.kind === c.kind && BELTLIKE(c.kind)) {
         ex.dir = c.dir;
@@ -590,7 +685,7 @@ export class Sim {
       add(this.owner[i]);
     }
     for (const b of this.buildings.values()) {
-      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff); add(b.tap); if (b.kind === 'belt') add(b.rr); if (b.kind === 'filter') add(b.dep);
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff); add(b.tap); if (b.kind === 'belt') add(b.rr); if (b.kind === 'filter') add(b.dep); if (b.kind === 'tunnel') { add(b.link); add(b.upath.length); for (const v of b.uq) add(v); }
       for (const n of b.inv) add(n);
       add(b.outq.length);
     }
@@ -843,25 +938,32 @@ export class Sim {
   }
 
   updateBelt(b: B) {
+    // Ausstieg holt die vorderste Ware aus dem Untergrund, sobald sie angekommen ist
+    if (b.kind === 'tunnel' && !b.uin && b.link && !b.item) {
+      const e = this.buildings.get(b.link);
+      if (e && e.uq.length && e.uq[1] <= this.tick) {
+        b.item = e.uq[0];
+        e.uq.splice(0, 2);
+        b.prog = 0;
+        b.ft = true;
+        b.mv = this.tick;
+      }
+    }
     if (!b.item || b.mv === this.tick) return;
     const speed = CONFIG.belt.speed + CONFIG.belt.speedPerTech * this.players[b.p].tech.belt;
     if (b.prog < 1000) b.prog = Math.min(1000, b.prog + speed);
     if (b.prog < 1000) return;
-    if (b.kind === 'tunnel' && !b.ft) {
-      for (let k = 1; k <= CONFIG.tunnel.range; k++) {
-        const t = this.at(...step(b.x, b.y, b.dir, k));
-        if (t && t.kind === 'tunnel' && t.p === b.p && t.dir === b.dir) {
-          if (!t.item && k > 1) {
-            t.item = b.item;
-            t.prog = 0;
-            t.ft = true;
-            t.mv = this.tick;
-            b.item = 0;
-            return;
-          }
-          if (k > 1) return;
-          break; // direkt angrenzender Tunnel: wie Band behandeln
-        }
+    if (b.kind === 'tunnel') {
+      // Einstieg: Ware geht unter die Erde und braucht für den Weg so lange wie auf einem Band derselben Länge
+      if (!b.uin) {
+        if (!b.link) return; // Ausstieg ohne Einstieg
+      } else {
+        if (!b.link) return;
+        const len = b.upath.length + 1;
+        if (b.uq.length / 2 >= len) return; // Untergrund voll
+        b.uq.push(b.item, this.tick + Math.ceil((len * 1000) / speed));
+        b.item = 0;
+        return;
       }
     }
     // Ziele: das Feld in Laufrichtung und jedes Band, das hier abzweigt. Gibt es Abzweige, wechseln sich die Ziele
