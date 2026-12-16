@@ -4,6 +4,7 @@ import { step } from '../src/hex';
 import { Sim } from '../src/sim/sim';
 const s = new Sim(1, [null, null]);
 s.players[0].tech.tier2 = 1;
+s.players[0].tech.outCap = 5; // mehrere Ausleger erlauben
 const hq = s.buildings.get(s.hqId[0])!;
 const P = (kind: string, x: number, y: number, dir = 0) => s.apply({ t: 'place', p: 0, kind, x, y, dir });
 let fails = 0;
@@ -65,6 +66,77 @@ for (let d = 0; d < 6; d++) {
     if (o.mult > 0 || o.inv[ITEM.ruby] > 0) got = true;
   }
   ok(o.kind === 'outpost' && got, 'Seitlich eingemündeter Rubin erreicht den Ausleger und brennt');
+}
+
+// 4) Abzweig ohne Verteiler: ein Band, das von einem Band wegführt (tap), bekommt abwechselnd Ware
+{
+  const y = hq.y - 3,
+    x = hq.x + 3;
+  const line: [number, number][] = [[x, y]];
+  for (let k = 0; k < 4; k++) line.push(step(...line[line.length - 1], 0));
+  for (const [a, b] of line) P('belt', a, b, 0);
+  // Abzweig vom dritten Band nach Südost (Richtung 1), zwei Felder lang
+  const b1 = step(...line[2], 1);
+  const b2 = step(...b1, 1);
+  s.apply({ t: 'place', p: 0, kind: 'belt', x: b1[0], y: b1[1], dir: 1, tap: 4 });
+  P('belt', b2[0], b2[1], 1);
+  ok(s.at(...b1)!.tap === 4, 'Abzweig merkt sich sein Quellband');
+  const end = line[line.length - 1];
+  let main = 0,
+    br = 0;
+  for (let i = 0; i < 1200; i++) {
+    const a = s.at(...line[0])!;
+    if (!a.item && i % 10 === 0) a.item = ITEM.ruby;
+    s.step();
+    const e = s.at(...end)!, f = s.at(...b2)!;
+    if (e.item && e.prog >= 1000) (main++, (e.item = 0));
+    if (f.item && f.prog >= 1000) (br++, (f.item = 0));
+  }
+  ok(main > 10 && br > 10 && Math.abs(main - br) <= 2, `Abzweig teilt abwechselnd: Hauptstrecke ${main}, Abzweig ${br}`);
+  // Ein Band, das nur daneben liegt (ohne tap), bekommt nichts
+  ok(s.at(...line[2])!.kind === 'belt', 'Hauptband bleibt erhalten');
+}
+
+// 5) Filter mit Müllschlucker: eingestellte Ware läuft weiter, Fremdes landet im Müll statt das Band zu verstopfen
+{
+  const y = hq.y + 8,
+    x = hq.x + 4;
+  const a = [x, y] as [number, number];
+  const f = step(...a, 0);
+  const c = step(...f, 0);
+  const o = step(...c, 0);
+  P('belt', a[0], a[1], 0);
+  P('belt', f[0], f[1], 0);
+  P('filter', f[0], f[1], 0); // auf das Band gesetzt
+  P('belt', c[0], c[1], 0);
+  P('outpost', o[0], o[1]);
+  const tr = step(...f, 2);
+  P('trash', tr[0], tr[1]);
+  ok(s.at(...f)!.kind === 'filter' && s.at(...f)!.dep === ITEM.ruby, 'Filter steht auf dem Band und lässt Rubin durch');
+  let k = 0;
+  for (let i = 0; i < 600; i++) {
+    const b = s.at(...a)!;
+    if (!b.item && i % 12 === 0) b.item = k++ % 2 ? ITEM.ruby : ITEM.rubyOre;
+    s.step();
+  }
+  const tb = s.at(...tr)!;
+  ok(s.stats[0].trashed[ITEM.rubyOre] > 15, `Rubinerz landet im Müllschlucker (${s.stats[0].trashed[ITEM.rubyOre]})`);
+  ok(s.stats[0].trashed[ITEM.ruby] === 0 && (s.at(...o)!.mult > 0 || s.at(...o)!.inv[ITEM.ruby] > 0), 'Rubin erreicht den Ausleger');
+  void tb;
+  s.apply({ t: 'place', p: 0, kind: 'filter', x: f[0], y: f[1], dir: 0 });
+  ok(s.at(...f)!.dep === ITEM.emerald, 'Erneut anklicken wechselt auf Smaragd');
+}
+
+// 6) Gebäude-Limit: ohne Forschung nur so viele Ausleger, wie das Limit erlaubt
+{
+  const t = new Sim(1, [null, null]);
+  const h = t.buildings.get(t.hqId[0])!;
+  let n = 0;
+  for (let k = 0; k < 4; k++) {
+    t.apply({ t: 'place', p: 0, kind: 'outpost', x: h.x - 5 + 3 * k, y: h.y + 5, dir: 0 });
+  }
+  for (const b of t.buildings.values()) if (b.p === 0 && b.kind === 'outpost') n++;
+  ok(n === 1, `Ohne Forschung nur ein Ausleger (${n})`);
 }
 console.log(fails ? `${fails} Fehler` : 'alles ok');
 process.exit(fails ? 1 : 0);

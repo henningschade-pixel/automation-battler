@@ -21,12 +21,14 @@ export const ITEMS = [
   { key: 'amber', name: 'Bernstein', color: 0xffd23f, fuel: 2, raw: false, mask: R | G }, // 7 (Rot + Grün)
   { key: 'amethyst', name: 'Amethyst', color: 0xc070ff, fuel: 2, raw: false, mask: R | Bl }, // 8 (Rot + Blau)
   { key: 'turquoise', name: 'Türkis', color: 0x2fe6d6, fuel: 2, raw: false, mask: G | Bl }, // 9 (Grün + Blau)
+  { key: 'prism', name: 'Prisma', color: 0xf4f0ff, fuel: 3, raw: false, mask: R | G | Bl }, // 10 (alle drei Farben, Stufe 3)
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => [it.key, i])) as Record<string, number>;
 export const ITEM_NAME = ITEMS.map((it) => it.name);
 export const N_ITEMS = ITEMS.length;
 /** Farbkreislauf: Faktor in Promille, mit dem Druck der Farbe x gegen Druck der Farbe y wirkt */
-export const COLOR_ADV = { win: 1500, lose: 667 };
+// Henning 2026-12-16: Die unterlegene Farbe zählt gegen die überlegene gar nicht, gleiche Farben stehen 50:50.
+export const COLOR_ADV = { win: 1000, lose: 0 };
 const BEATS: Record<number, number> = { [Bl]: R, [R]: G, [G]: Bl }; // x schlägt BEATS[x]
 export function colorFactor(x: number, y: number) {
   if (BEATS[x] === y) return COLOR_ADV.win;
@@ -35,17 +37,20 @@ export function colorFactor(x: number, y: number) {
 }
 const bits = (m: number) => [R, G, Bl].filter((c) => m & c);
 /** Faktor einer (Misch-)Farbe m gegen eine (Misch-)Farbe n: der Angreifer nimmt seine beste Farbe,
- *  gegen eine Mischfarbe gilt deren beste Verteidigung (beide Farben zugleich) */
+ *  gegen eine Mischfarbe gilt deren beste Verteidigung (beide Farben zugleich). 0 = zählt gar nicht. */
 export function maskFactor(m: number, n: number) {
-  let best = 0;
+  if (!m || !n || m === n) return 1000; // gleiche (Misch-)Farbe: 50:50
+  // Prisma (alle Farben) lässt sich nicht auskontern, schaltet aber auch keine Farbe aus: gegen Prisma zählt jede Farbe voll
+  if (n === (R | G | Bl)) return 1000;
+  let best = -1;
   for (const x of bits(m)) {
     let worst = Infinity;
     for (const y of bits(n)) worst = Math.min(worst, colorFactor(x, y));
     if (worst > best) best = worst;
   }
-  return best || 1000;
+  return best;
 }
-export const COLOR_NAME: Record<number, string> = { [R]: 'Rot', [G]: 'Grün', [Bl]: 'Blau', [R | G]: 'Gelb', [R | Bl]: 'Violett', [G | Bl]: 'Türkis' };
+export const COLOR_NAME: Record<number, string> = { [R]: 'Rot', [G]: 'Grün', [Bl]: 'Blau', [R | G]: 'Gelb', [R | Bl]: 'Violett', [G | Bl]: 'Türkis', [R | G | Bl]: 'Alle' };
 
 // ---------- Verarbeitung ----------
 // time: Taktzeit; input/output: Menge je Takt; tech: nötige Forschung zum Bauen
@@ -56,14 +61,15 @@ export const RECIPES = {
   mixRG: { name: 'Bernsteinwerk', short: 'Bernstein', n: 4, time: s(2), input: { [ITEM.ruby]: 1, [ITEM.emerald]: 1 }, output: [ITEM.amber, 1], tech: 'tier2' },
   mixRB: { name: 'Amethystwerk', short: 'Amethyst', n: 4, time: s(2), input: { [ITEM.ruby]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.amethyst, 1], tech: 'tier2' },
   mixGB: { name: 'Türkiswerk', short: 'Türkis', n: 4, time: s(2), input: { [ITEM.emerald]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.turquoise, 1], tech: 'tier2' },
+  mixRGB: { name: 'Prismenwerk', short: 'Prisma', n: 4, time: s(3), input: { [ITEM.ruby]: 1, [ITEM.emerald]: 1, [ITEM.sapphire]: 1 }, output: [ITEM.prism, 1], tech: 'tier3' },
 } as Record<string, { name: string; short: string; n: number; time: number; input: Record<number, number>; output: number[]; tech: string }>;
 
 // ---------- Druckgebäude ----------
 // Druckgebäude sind gleich stark, egal welche Farbe sie verbrennen; die Farbe entscheidet, wie stark ihr Druck gegen den
-// Druck des Gegners in derselben Zone wirkt (Farbkreislauf). Mischwaren haben doppelten Grunddruck.
+// Druck des Gegners in derselben Zone wirkt (Farbkreislauf). Mischwaren haben doppelten Grunddruck, Prisma (alle drei Farben) dreifachen.
 // strength = Druck in der Mitte je Grunddruck. Er fällt mit der Entfernung d exponentiell ab: strength * exp(-d / reach).
 // burnTicks: Brenndauer je Stück; buildTicks: Aufbauzeit, in der der Druck von 0 auf voll hochfährt (nur solange etwas brennt)
-const GEMS = [ITEM.amber, ITEM.amethyst, ITEM.turquoise, ITEM.ruby, ITEM.emerald, ITEM.sapphire];
+const GEMS = [ITEM.prism, ITEM.amber, ITEM.amethyst, ITEM.turquoise, ITEM.ruby, ITEM.emerald, ITEM.sapphire];
 export const PRESSURE = {
   outpost: { name: 'Ausleger', n: 3, strength: 8, reach: 7, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: GEMS, tech: '' },
   tower: { name: 'Turm', n: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: GEMS, tech: 'tier2' },
@@ -107,14 +113,28 @@ export const CONFIG = {
   },
   tunnel: { range: 5 }, // max. Abstand zwischen Tunnel-Eingang und -Ausgang
   minerTechBonus: 25, // % schneller pro Tech-Stufe
+  powerTechBonus: 20, // % mehr Grunddruck je Stufe Druckstärke
+  feedTechBonus: 25, // % längere Brenndauer je angeliefertem Stein, je Stufe Eingangsmultiplikator
 
   // Upgrades. where 'hq': Forschung im Haupthaus, gezielt gewählt und aus dem Haupthaus-Lager bezahlt.
   // where 'front': Front-Regler, gespeist aus einem Anteil jeder Lieferung an Druckgebäude.
   // Kosten je Stufe als { Stoff: Menge }
   tech: {
     tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Mischwerke und Turm', costs: [{ 0: 20 }] },
-    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', costs: [{ 0: 15 }, { 0: 60 }, { 0: 150 }] },
-    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', costs: [{ 0: 20 }, { 0: 70 }, { 0: 170 }] },
+    tier3: { where: 'hq', short: 'St. 3', name: 'Stufe 3: Prismenwerk (alle Farben)', costs: [{ 0: 60 }], needs: 'tier2' },
+    // Henning 2026-12-16: Grundfarben erhöhen Gebäude-Limits, Mischsteine die Produktion, Prisma den Druck.
+    // Gebäude-Limits, je Grundfarbe eine Linie: Ausleger (Rubin, ab 1), Türme (Saphir, ab 2),
+    // Transport (Smaragd: Bänder, Tunnel, Verteiler, Filter, Müllschlucker zusammen, in großen Schritten)
+    outCap: { where: 'hq', short: 'Ausl.', name: 'Ausleger-Limit', costs: [8, 15, 25, 40, 55, 70, 90, 110, 130, 160].map((n) => ({ [ITEM.ruby]: n })) },
+    towerCap: { where: 'hq', short: 'Turm', name: 'Turm-Limit', needs: 'tier2', costs: [20, 35, 50, 70, 90, 120].map((n) => ({ [ITEM.sapphire]: n })) },
+    transCap: { where: 'hq', short: 'Transp.', name: 'Transport-Limit', costs: [10, 20, 35, 50, 70, 90, 115, 140, 170].map((n) => ({ [ITEM.emerald]: n })) },
+    // Produktion: bezahlt mit Mischsteinen (ab Stufe 2)
+    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', needs: 'tier2', costs: [{ [ITEM.amber]: 10 }, { [ITEM.amethyst]: 25 }, { [ITEM.turquoise]: 50 }] },
+    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', needs: 'tier2', costs: [{ [ITEM.turquoise]: 10 }, { [ITEM.amber]: 25 }, { [ITEM.amethyst]: 50 }] },
+    // Druckverbesserung: ebenfalls Stufe 2, bezahlt mit Mischsteinen, je Stufe +20 % Grunddruck
+    power: { where: 'hq', short: 'Druck', name: 'Druckstärke', needs: 'tier2', costs: [15, 25, 35, 50, 70, 90].map((n, i) => ({ [[ITEM.amber, ITEM.amethyst, ITEM.turquoise][i % 3]]: n })) },
+    // Prisma (Stufe 3): Eingangsmultiplikator, jeder angelieferte Stein brennt je Stufe 25 % länger (ohne Deckel)
+    feed: { where: 'hq', short: 'Eing.', name: 'Eingangsmultiplikator', needs: 'tier3', costs: [], endless: { item: ITEM.prism, step: 10, grow: 40 } },
   } as Record<string, { where: 'hq' | 'front'; short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
   // Front-Regler (nur Kategorien mit where 'front'): Jede Seite stellt je Kategorie einen Anteil ein (0-100 %, zusammen
@@ -140,6 +160,7 @@ export const CONFIG = {
     towerThreshold: 60, // ab diesem Gegnerdruck baut die KI eher Türme
     counter: 1, // 1 = die KI wählt für neue Nester die Farbe, die den Druck des Gegners schlägt; 0 = zufällige Farbe
     mixMinute: 8, // ab wann die KI Mischwerke baut (nach Stufe 2)
+    prismMinute: 14, // ab wann die KI Stufe 3 erforscht und Prismenwerke baut
   },
 
   // KI-Verhaltensprofile: überschreiben einzelne Werte aus ai (für KI-gegen-KI und Balancing-Beobachtung)
@@ -149,11 +170,12 @@ export const CONFIG = {
     oekonom: { name: 'Ökonom', clusterMinutes: [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 17, 20], maxChainNodes: 2, towerThreshold: 90, mixMinute: 5 },
     vorsichtig: { name: 'Vorsichtig', thinkInterval: 80, clusterMinutes: [0, 3, 7, 12, 18], maxChainNodes: 2 },
     farbblind: { name: 'Farbblind', counter: 0 },
-    ohneMischung: { name: 'Ohne Mischwaren', mixMinute: 999 },
+    ohneMischung: { name: 'Ohne Mischwaren', mixMinute: 999, prismMinute: 999 },
+    ohnePrisma: { name: 'Ohne Prisma', prismMinute: 999 },
   } as Record<string, { name: string } & Partial<AIConfig>>,
 };
 
-export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number };
+export type AIConfig = { maxRoute: number; thinkInterval: number; clusterMinutes: number[]; maxChainNodes: number; towerThreshold: number; counter: number; mixMinute: number; prismMinute: number };
 export function aiConfig(profile: string): AIConfig {
   const { name: _n, ...o } = CONFIG.aiProfiles[profile] ?? { name: '' };
   return { ...CONFIG.ai, ...o };
@@ -190,14 +212,33 @@ export function techCost(tech: string, lvl: number): Record<number, number> | un
 }
 export const HQ_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t].where === 'hq');
 export const FRONT_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t].where === 'front');
+/** Höchstzahl je Druckgebäude: Stufe der Limit-Forschung -> erlaubte Anzahl (Index = Stufe) */
+export const CAPS: Record<string, { tech: string; max: number[] }> = {
+  outpost: { tech: 'outCap', max: [1, 3, 5, 7, 10, 13, 16, 20, 24, 28, 34] },
+  tower: { tech: 'towerCap', max: [2, 4, 6, 9, 12, 15, 20] },
+  transport: { tech: 'transCap', max: [150, 250, 400, 600, 850, 1150, 1500, 1900, 2400, 3000] },
+};
+/** Gebäudearten, die zum Transport-Limit zählen */
+export const TRANSPORT = ['belt', 'tunnel', 'splitter', 'filter', 'trash'];
+/** Limit-Gruppe einer Gebäudeart (Transportteile teilen sich ein Limit) */
+export const capGroup = (kind: Kind) => (TRANSPORT.includes(kind) ? 'transport' : kind);
+export function capOf(kind: Kind, tech: Record<string, number>): number {
+  const c = CAPS[capGroup(kind)];
+  if (!c) return Infinity;
+  return c.max[Math.min(tech[c.tech] ?? 0, c.max.length - 1)];
+}
 export function techFor(kind: Kind): string {
   return RECIPES[kind]?.tech || PRESSURE[kind]?.tech || '';
 }
+/** Reihenfolge, in der ein Filter beim erneuten Anklicken seine Ware wechselt */
+export const FILTER_ITEMS = ['ruby', 'emerald', 'sapphire', 'amber', 'amethyst', 'turquoise', 'prism', 'rubyOre', 'emeraldOre', 'sapphireOre'].map((k) => ITEM[k]);
 export const KIND_NAME: Record<string, string> = {
   hq: 'Haupthaus',
   belt: 'Band',
   tunnel: 'Tunnel',
   splitter: 'Verteiler',
+  filter: 'Filter',
+  trash: 'Müllschlucker',
   miner: 'Bohrer',
   ...Object.fromEntries(Object.entries(RECIPES).map(([k, r]) => [k, r.name])),
   ...Object.fromEntries(Object.entries(PRESSURE).map(([k, r]) => [k, r.name])),

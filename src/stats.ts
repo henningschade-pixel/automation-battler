@@ -6,7 +6,7 @@ import type { SideStats, StatSample } from './sim/sim';
 
 const TPS = CONFIG.ticksPerSecond;
 const SIDE = ['#3aa0ff', '#ff5b45'];
-const CAT_COL: Record<string, string> = { tier2: '#9aa6b2', tier3: '#c78bff', belt: '#6fd0ff', miner: '#e3a15a', pressure: '#7fd38a', wall: '#b8c4d0', breach: '#ff7ab0', druck: '#ffb020' };
+const CAT_COL: Record<string, string> = { outCap: '#ff6b6b', towerCap: '#4a8dff', transCap: '#3ee06c', power: '#ffd23f', feed: '#f4f0ff', tier2: '#9aa6b2', tier3: '#c78bff', belt: '#6fd0ff', miner: '#e3a15a', pressure: '#7fd38a', wall: '#b8c4d0', breach: '#ff7ab0', druck: '#ffb020' };
 const TECHS = Object.keys(CONFIG.tech);
 
 const clock = (t: number) => {

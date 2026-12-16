@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
+import { CAPS, capGroup, capOf, CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
 import { renderStats } from './stats';
 import { CanvasPen, glyph, mix } from './glyphs';
@@ -52,9 +52,11 @@ const pressDesc = (k: string) => {
   return `${p.n} ${p.n === 1 ? 'Feld' : 'Felder'}. Druck ${p.strength}, Reichweite ${p.reach} (fällt exponentiell: nach ${p.reach} Kacheln 37 %, nach ${3 * p.reach} noch 5 %). Verbrennt jede Edelsteinfarbe, Mischsteine zählen doppelt. Endpunkt: wird nur beliefert und gibt nichts weiter.`;
 };
 const TOOLS: Tool[] = [
-  { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem anderen Band, legt sie die Waren darauf ab. Am Startpunkt wird ein Band weitergeführt, ein Klick dreht es.' },
+  { id: 'belt', key: '1', group: 'Logistik', desc: 'Ziehen, um eine Bandstrecke zu legen. Endet sie an einem Band, legt sie die Waren darauf ab. Beginnt sie mitten auf einem Band, zweigt sie ab: Die Waren teilen sich abwechselnd auf. Am Ende einer Strecke wird das Band weitergeführt, ein Klick dreht es.' },
   { id: 'tunnel', key: '2', group: 'Logistik', desc: 'Eingang und Ausgang in gleicher Richtung setzen (max. 5 Kacheln). Kreuzt andere Bänder.' },
   { id: 'splitter', key: '3', group: 'Logistik', desc: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.' },
+  { id: 'filter', key: 'G', group: 'Logistik', desc: 'Auf ein Band setzen: Die eingestellte Ware läuft geradeaus weiter, alles andere geht zur Seite, am liebsten in einen Müllschlucker. Erneut anklicken wechselt die Ware.' },
+  { id: 'trash', key: 'Y', group: 'Logistik', desc: 'Vernichtet alles, was hineinläuft. Neben einen Filter oder ans Ende eines Bandes setzen.' },
   { id: 'miner', key: '4', group: 'Gewinnung', desc: 'Auf ein Farbvorkommen setzen. Gibt direkt an eine angrenzende Schleiferei oder auf Bänder ab.' },
   { id: 'refR', key: '5', group: 'Schleifen', desc: recipeDesc('refR') },
   { id: 'refG', key: '6', group: 'Schleifen', desc: recipeDesc('refG') },
@@ -62,6 +64,7 @@ const TOOLS: Tool[] = [
   { id: 'mixRG', key: '8', group: 'Mischen', desc: recipeDesc('mixRG') },
   { id: 'mixRB', key: '9', group: 'Mischen', desc: recipeDesc('mixRB') },
   { id: 'mixGB', key: '0', group: 'Mischen', desc: recipeDesc('mixGB') },
+  { id: 'mixRGB', key: 'M', group: 'Mischen', desc: recipeDesc('mixRGB') },
   { id: 'outpost', key: 'Z', group: 'Druck', desc: 'Wenig Druck auf großer Fläche. ' + pressDesc('outpost') },
   { id: 'tower', key: 'T', group: 'Druck', desc: 'Hoher Druck auf kleiner Fläche. ' + pressDesc('tower') },
   { id: 'remove', key: 'X', group: '', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
@@ -97,6 +100,10 @@ function rates(kind: string): string {
     }
     case 'splitter':
       return 'verteilt abwechselnd';
+    case 'filter':
+      return 'sortiert aus';
+    case 'trash':
+      return 'vernichtet';
     case 'hq':
       return `Druck ${CONFIG.hq.strength} · Reichweite ${CONFIG.hq.reach} · nimmt alle veredelten Stoffe für Forschung`;
   }
@@ -409,9 +416,11 @@ function beltGeom(b: any) {
   const s = b.inSide ?? opp(b.dir);
   const bw = T * BELT_W;
   const ext = b.join ? T / 2 - bw / 2 : 0;
+  // Abzweig: beginnt am Rand des Bandes, von dem er abzweigt
+  const ext0 = b.tap >= 0 && s === b.tap ? T / 2 - bw / 2 : 0;
   return {
-    x0: cx + (DV[s][0] * T) / 2,
-    y0: cy + (DV[s][1] * T) / 2,
+    x0: cx + DV[s][0] * (T / 2 + ext0),
+    y0: cy + DV[s][1] * (T / 2 + ext0),
     cx,
     cy,
     x1: cx + DV[b.dir][0] * (T / 2 + ext),
@@ -464,6 +473,18 @@ function drawBuilding(g: Graphics, b: any, ghost = false, valid = true) {
     case 'splitter':
       g.poly(hexPts(cx, cy, HR - 2)).fill({ color: 0x39424c, alpha: al }).stroke({ color: c, width: 1.5, alpha: al });
       glyph(g, 'splitter', cx, cy, HR * 0.6, 0xffffff, 0.85 * al);
+      break;
+    case 'filter': {
+      // Fläche in der Farbe der durchgelassenen Ware, Pfeil in Laufrichtung
+      const fc = !ghost && b.dep ? COL.items[b.dep] : 0x8a95a1;
+      g.poly(hexPts(cx, cy, HR - 2)).fill({ color: mix(fc, 0x1b2026, 0.35), alpha: al }).stroke({ color: c, width: 1.5, alpha: al });
+      glyph(g, 'filter', cx, cy, HR * 0.6, 0xffffff, 0.9 * al);
+      arrowV(g, cx + DV[b.dir][0] * HR * 0.55, cy + DV[b.dir][1] * HR * 0.55, DV[b.dir][0], DV[b.dir][1], 4, 0xffffff, 0.8 * al);
+      break;
+    }
+    case 'trash':
+      g.poly(hexPts(cx, cy, HR - 2)).fill({ color: 0x2a2124, alpha: al }).stroke({ color: c, width: 1.5, alpha: al });
+      glyph(g, 'trash', cx, cy, HR * 0.6, 0xff8a7a, 0.9 * al);
       break;
     case 'tower':
     case 'outpost': {
@@ -525,11 +546,19 @@ function linkBelts() {
       const [tx, ty] = step(n.x, n.y, n.dir);
       return tx === b.x && ty === b.y;
     }
-    return n.kind === 'miner' || n.kind === 'splitter' || !!RECIPES[n.kind];
+    return n.kind === 'miner' || n.kind === 'splitter' || n.kind === 'filter' || !!RECIPES[n.kind];
   };
   for (const b of S.blds) {
     if (b.kind !== 'belt') continue;
     const back = opp(b.dir);
+    // Abzweig: kommt von der Seite des Bandes, von dem es abzweigt
+    if (b.tap >= 0) {
+      const src = at(...step(b.x, b.y, b.tap));
+      if (src && src.p === b.p && (src.kind === 'belt' || src.kind === 'tunnel')) {
+        b.inSide = b.tap;
+        continue;
+      }
+    }
     if (feeds(at(...step(b.x, b.y, back)), b)) {
       b.inSide = back;
       continue;
@@ -609,7 +638,7 @@ function drawItems() {
     let x: number, y: number;
     if (b.kind === 'belt') [x, y] = beltAt(beltGeom(b), t);
     else (x = PX(b.x, b.y) + DV[b.dir][0] * (t - 0.5) * T), (y = PY(b.y) + DV[b.dir][1] * (t - 0.5) * T);
-    itemG.circle(x, y, ITEMS[b.item].mask && ITEMS[b.item].fuel > 1 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
+    itemG.circle(x, y, ITEMS[b.item].fuel > 2 ? 6 : ITEMS[b.item].mask && ITEMS[b.item].fuel > 1 ? 5 : 4).fill(COL.items[b.item]).stroke({ color: 0x000000, width: 1, alpha: 0.5 });
   }
 }
 
@@ -619,17 +648,26 @@ function bAtTile(x: number, y: number) {
   const i = occ[y * W + x];
   return i ? S.blds[i - 1] : null;
 }
+/** Zahl eigener Gebäude einer Art (für Gebäude-Limits) */
+function countOwn(kind: string) {
+  if (!S) return 0;
+  let n = 0;
+  const g = capGroup(kind);
+  for (const b of S.blds) if (b.p === ME() && capGroup(b.kind) === g) n++;
+  return n;
+}
+const atCap = (kind: string) => !!CAPS[capGroup(kind)] && !!S && countOwn(kind) >= capOf(kind, S.players[ME()].tech);
 function locked(kind: string) {
   const need = techFor(kind);
   return !!need && !!S && !S.players[ME()].tech[need];
 }
 function canPlace(kind: Kind, x: number, y: number) {
-  if (locked(kind)) return false;
+  if (locked(kind) || atCap(kind)) return false;
   const one = size(kind) === 1;
   for (const [xx, yy] of cells(size(kind), x, y)) {
     if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
     const ex = bAtTile(xx, yy);
-    if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && one) && !(kind === 'splitter' && ex.kind === 'belt' && ex.p === ME())) return false;
+    if (ex && !((kind === 'belt' || kind === 'tunnel') && ex.kind === kind && ex.p === ME() && one) && !((kind === 'splitter' || kind === 'filter') && ex.kind === 'belt' && ex.p === ME()) && !(kind === 'filter' && ex.kind === 'filter' && ex.p === ME())) return false;
     if (S.owner[yy * W + xx] !== ME() + 1) return false;
   }
   if (kind === 'miner') {
@@ -670,6 +708,15 @@ function beltPath(wp: [number, number][]): [number, number, number][] {
   return out;
 }
 const route = (): [number, number][] => [dragStart!, ...anchors, hover!];
+/** Beginnt der Zug auf einem eigenen Band (oder Tunnel), das schon irgendwohin liefert, zweigt die neue Strecke davon ab */
+function branchStart(path: [number, number, number][]) {
+  if (path.length < 2) return false;
+  const ex = bAtTile(path[0][0], path[0][1]);
+  if (!ex || ex.p !== ME() || (ex.kind !== 'belt' && ex.kind !== 'tunnel')) return false;
+  if (ex.kind === 'tunnel') return true;
+  const nx = bAtTile(...step(ex.x, ex.y, ex.dir));
+  return !!nx && nx.p === ME();
+}
 
 /** Druckgebäude, deren Druck im eigenen Kernland verpufft: abgedunkelt und durchgestrichen */
 const isWaste = (b: any) => PRESSURE[b.kind] && b.eff !== undefined && b.eff >= 0 && b.eff < CONFIG.waste.below;
@@ -700,7 +747,8 @@ function drawOverlay() {
       const [x, y, d] = path[k];
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      drawBuilding(overlay, { kind: 'belt', x, y, n: 1, dir: d, p: ME(), inSide: k ? opp(path[k - 1][2]) : undefined }, true, canPlace('belt', x, y));
+      if (k === 0 && branchStart(path)) continue;
+      drawBuilding(overlay, { kind: 'belt', x, y, n: 1, dir: d, p: ME(), inSide: k === 1 && branchStart(path) ? dirTo(x, y, path[0][0], path[0][1]) : k ? opp(path[k - 1][2]) : undefined }, true, canPlace('belt', x, y));
     }
     for (const [ax, ay] of anchors) overlay.circle(PX(ax, ay), PY(ay), T * 0.28).fill({ color: 0xffd34d, alpha: 0.9 }).stroke({ color: 0x000000, width: 1.5 });
   } else if (tool) {
@@ -866,13 +914,16 @@ canvas.addEventListener('pointerleave', () => {
 const endDrag = () => {
   if (dragging && dragStart && hover) {
     const path = beltPath(route());
+    const branch = branchStart(path);
     for (let k = 0; k < path.length; k++) {
       const [x, y, d] = path[k];
-      // Vorhandene Bänder bleiben beim Ziehen unverändert (Einmündung, Kreuzung); nur am Startpunkt
-      // wird ein Band weitergeführt und dabei gedreht
+      // Vorhandene Bänder bleiben beim Ziehen unverändert (Einmündung, Kreuzung). Am Startpunkt wird ein Band, das ins
+      // Leere zeigt, weitergeführt und dabei gedreht; mitten in einer Strecke zweigt das neue Band dort ab.
       const ex = bAtTile(x, y);
       if (k > 0 && ex && ex.kind === 'belt') continue;
-      send({ t: 'cmd', cmd: { t: 'place', p: ME(), kind: 'belt', x, y, dir: d } });
+      if (k === 0 && branch) continue;
+      const tap = k === 1 && branch ? dirTo(x, y, path[0][0], path[0][1]) : undefined;
+      send({ t: 'cmd', cmd: { t: 'place', p: ME(), kind: 'belt', x, y, dir: d, tap } });
     }
     if (path.length > 1) dir = path[path.length - 1][2];
   }
@@ -1190,7 +1241,7 @@ function updateResearch() {
       const def = CONFIG.tech[t];
       const lvl = me.tech[t];
       const cost = techCost(t, lvl);
-      const multi = def.costs.length > 1;
+      const multi = def.costs.length > 1 || !!def.endless;
       const title = `${def.name.split(':')[0]}${multi && cost ? ` ${lvl + 1}` : ''}`;
       if (!cost) {
         html += `<div class="rs done"><b>${title}</b><span>✓</span></div>`;
@@ -1264,9 +1315,10 @@ function updateHud() {
   for (const b of toolbar.querySelectorAll<HTMLButtonElement>('button')) {
     const lk = locked(b.dataset.id!);
     b.classList.toggle('locked', lk);
-    if (lk) b.dataset.lock = 'Stufe 2';
+    if (lk) b.dataset.lock = techFor(b.dataset.id!) === 'tier3' ? 'Stufe 3' : 'Stufe 2';
     const r = b.querySelector<HTMLElement>('.rate')!;
-    const txt = shortRate(b.dataset.id!);
+    const cid = b.dataset.id!;
+    const txt = CAPS[capGroup(cid)] ? [`${countOwn(cid)}/${capOf(cid, S.players[ME()].tech)}`, shortRate(cid)].filter(Boolean).join(' · ') : shortRate(cid);
     if (r.textContent !== txt) r.textContent = txt;
     const full = `${KIND_NAME[b.dataset.id as Kind] ?? 'Abreißen'} (Taste ${TOOLS.find((t) => t.id === b.dataset.id)!.key})`;
     if (b.title !== full) b.title = full;
@@ -1338,14 +1390,14 @@ function toast(txt: string) {
 /** Farbkreislauf als kleine Grafik: Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau */
 function cycleHtml() {
   const d = (k: number) => `<i class="dot" style="background:${hex(ITEMS[k].color)}"></i>`;
-  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Vorteil ×1,5 · Nachteil ×0,67 im Druck gegen Druck derselben Zone</small></div>`;
+  return `<div class="cycle">${d(ITEM.sapphire)}Blau <em>schlägt</em> ${d(ITEM.ruby)}Rot <em>schlägt</em> ${d(ITEM.emerald)}Grün <em>schlägt</em> ${d(ITEM.sapphire)}Blau <small>Trifft in einer Zone Druck auf Druck, zählt die unterlegene Farbe gar nicht, gleiche Farben stehen 50:50. Mischsteine wirken mit beiden Farben. ${d(ITEM.prism)}Prisma (Stufe 3) wird nie ausgekontert.</small></div>`;
 }
 // ---------- Infokarte: zeigt beim Bauen und beim Zeigen auf ein Gebäude nur, was für dieses Gebäude zählt ----------
 const CAT_NAME = (k: string) =>
   k === 'hq' ? 'Haupthaus' : RECIPES[k] ? 'Verarbeitung' : PRESSURE[k] ? 'Druck' : k === 'miner' ? 'Gewinnung' : k === 'remove' ? 'Werkzeug' : 'Logistik';
 const PURPOSE: Record<string, string> = {
   hq: 'Dein Herz. Fällt es, ist die Partie verloren. Lieferungen hierher gehen ins Lager für Upgrades.',
-  belt: 'Transportiert Waren. Ziehen legt eine Strecke.',
+  belt: 'Transportiert Waren. Ziehen legt eine Strecke. Auf ein Band ziehen führt zusammen, von einem Band wegziehen zweigt ab (abwechselnd).',
   tunnel: 'Führt ein Band bis zu 5 Felder unter anderen hindurch.',
   splitter: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder.',
   miner: 'Fördert das Vorkommen, auf dem er steht.',
@@ -1358,7 +1410,7 @@ const kv = (k: string, v: string) => `<div class="kv2"><span>${k}</span><b>${v}<
 function cardHtml(kind: string, b?: any): string {
   const owner = b ? (watching() || pvp() ? NAME()[b.p] : b.p === ME() ? 'deins' : 'Gegner') : '';
   let h = `<div class="ch"><img src="${iconURL(kind, b ? b.p : ME())}" alt=""><div><b>${kind === 'remove' ? 'Abreißen' : KIND_NAME[kind as Kind]}</b><small>${CAT_NAME(kind)}${owner ? ` · ${owner}` : ''}</small></div></div>`;
-  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
+  h += `<p>${PURPOSE[kind] ?? (RECIPES[kind] ? (kind === 'mixRGB' ? `Verbindet alle drei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: dreifacher Druck, wird nie ausgekontert.` : kind.startsWith('mix') ? `Verbindet zwei Farben zu ${ITEM_NAME[RECIPES[kind].output[0]]}: wirkt mit beiden Farben und doppeltem Druck.` : `Schleift ${ITEM_NAME[+Object.keys(RECIPES[kind].input)[0]]} zu ${ITEM_NAME[RECIPES[kind].output[0]]}.`) : '')}</p>`;
   const r = RECIPES[kind],
     pr = PRESSURE[kind];
   const tech = S ? S.players[b ? b.p : ME()].tech : { pressure: 0, miner: 0 };
@@ -1379,8 +1431,10 @@ function cardHtml(kind: string, b?: any): string {
     const list = dep ? [[String(dep), MINING[dep]] as const] : Object.entries(MINING);
     h += `<div class="flowrow">${list.map(([i, m]) => chip(+i, Math.round(perMin(m.time) * f * 10) / 10)).join('<em>/</em>')}<small>pro Minute</small></div>`;
   } else if (kind === 'belt' || kind === 'tunnel') h += kv('Durchsatz', rates('belt'));
-  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst Stufe 2 im Haupthaus erforschen</div>`;
+  if (!b && CAPS[capGroup(kind)] && S) h += `<div class="${atCap(kind) ? 'warn' : 'muted'}">${capGroup(kind) === 'transport' ? 'Transportteile' : 'Gebaut'} ${countOwn(kind)} von ${capOf(kind, S.players[ME()].tech)}${atCap(kind) ? ': Limit erreicht, mehr per Forschung im Haupthaus' : ''}</div>`;
+  if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst ${techFor(kind) === 'tier3' ? 'Stufe 3' : 'Stufe 2'} im Haupthaus erforschen</div>`;
   if (b && b.busy !== undefined && kind !== 'hq') {
+    if (kind === 'filter' && b.dep) h += `<div class="chips"><span><i class="dot" style="background:${hex(ITEMS[b.dep].color)}"></i>${ITEM_NAME[b.dep]} läuft geradeaus</span></div>`;
     const st = RECIPES[kind] ? (b.timer > 0 ? 'arbeitet' : 'wartet auf Waren') : pr ? (b.mult > 0 ? `brennt ${ITEMS.find((x) => x.fuel === b.mult)?.name ?? ''}` : 'ohne Brennstoff') : '';
     h += `<div class="busy"><span>Auslastung${st ? ` · ${st}` : ''}</span><b>${b.busy}%</b><div class="bar"><i style="width:${Math.min(100, b.busy)}%;background:${hex(busyColor(b.busy))}"></i></div></div>`;
   }
@@ -1565,7 +1619,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.25';
+const VERSION = '0.29';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

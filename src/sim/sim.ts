@@ -1,11 +1,11 @@
-import { BELTLIKE, BRENNWERT, CONFIG, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, FILTER_ITEMS, capGroup, capOf, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
 export { rng };
 
 export type Cmd =
-  | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number }
+  | { t: 'place'; p: number; kind: Kind; x: number; y: number; dir: number; tap?: number }
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; tech: string }
   | { t: 'alloc'; p: number; tech: string; v: number }; // Regler einer Upgrade-Kategorie in %
@@ -31,6 +31,7 @@ export interface B {
   build: number; // Aufbau-Fortschritt in Ticks (Druckgebäude)
   eff: number; // Wirkung in % (Druckgebäude): Anteil des Drucks, der nicht im eigenen Kernland verpufft; -1 = brennt nicht
   rr: number;
+  tap: number; // Band: Richtung zum Band, von dem es abzweigt (-1 = keins)
   dep: number;
   perim: number[] | null;
   tiles: number[]; // Kachelindizes des Gebäudes
@@ -46,6 +47,7 @@ export interface B {
 /** Statistik je Seite für die Auswertung nach der Partie. Wird nur gezählt, beeinflusst die Partie nicht. */
 export interface SideStats {
   burned: number[]; // verbrannte Stücke je Stoff
+  trashed: number[]; // im Müllschlucker vernichtet, je Stoff
   diverted: number[]; // an Druckgebäuden in Upgrades abgezweigte Stücke je Stoff
   toHq: number[]; // ins Haupthaus geliefert je Stoff
   divertedBy: Record<string, number>; // abgezweigte Stücke je Kategorie
@@ -146,7 +148,7 @@ export class Sim {
   events: string[] = [];
 
   timeLimit: number; // Minuten, 0 = ohne Zeitlimit
-  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0, wallBlocked: 0, lostToWall: 0, breachRestored: 0 }));
+  stats: SideStats[] = [0, 1].map(() => ({ burned: new Array(N_ITEMS).fill(0), trashed: new Array(N_ITEMS).fill(0), diverted: new Array(N_ITEMS).fill(0), toHq: new Array(N_ITEMS).fill(0), divertedBy: {}, pressure: 0, techGain: 0, forgone: 0, levels: [], maxTerr: 0, wallBlocked: 0, lostToWall: 0, breachRestored: 0 }));
   samples: StatSample[] = [];
   pressNow = [0, 0];
   static SAMPLE = 600; // alle 30 s ein Messpunkt
@@ -329,6 +331,7 @@ export class Sim {
       build: 0,
       eff: -1,
       rr: 0,
+      tap: -1,
       dep: kind === 'miner' ? this.deposit[this.idx(x, y)] : 0,
       perim: null,
       tiles,
@@ -372,10 +375,25 @@ export class Sim {
     return out;
   }
 
+  /** Ist die nötige Forschung für diese Gebäudeart da? */
+  canPlaceTech(p: number, kind: Kind) {
+    const need = techFor(kind);
+    return !need || !!this.players[p].tech[need];
+  }
+
+  /** Zahl der eigenen Gebäude einer Art */
+  count(p: number, kind: Kind) {
+    const g = capGroup(kind);
+    let n = 0;
+    for (const b of this.buildings.values()) if (b.p === p && capGroup(b.kind) === g) n++;
+    return n;
+  }
+
   canPlace(p: number, kind: Kind, x: number, y: number): boolean {
     if (kind === 'hq') return false;
     const need = techFor(kind);
     if (need && !this.players[p].tech[need]) return false;
+    if (this.count(p, kind) >= capOf(kind, this.players[p].tech)) return false; // Gebäude-Limit
     const fp = this.footprint(kind, x, y);
     if (!fp) return false;
     for (const i of fp) {
@@ -397,21 +415,32 @@ export class Sim {
       const ex = this.at(c.x, c.y);
       if (ex && ex.p === c.p && ex.kind === c.kind && BELTLIKE(c.kind)) {
         ex.dir = c.dir;
+        if (c.kind === 'belt') this.setTap(ex, c.tap);
         this.version++;
         return;
       }
       // Verteiler direkt auf ein eigenes Band setzen: das Band wird an dieser Stelle ersetzt, die Ware darauf bleibt erhalten.
       // Zu- und Ablauf bleiben, weil Bänder, die hineinzeigen, liefern und wegführende Bänder beliefert werden.
-      if (ex && c.kind === 'splitter' && ex.kind === 'belt' && ex.p === c.p && ex.x === c.x && ex.y === c.y) {
+      // Filter: erneut anklicken wechselt die Ware, die geradeaus durchgelassen wird
+      if (ex && c.kind === 'filter' && ex.kind === 'filter' && ex.p === c.p) {
+        const i = FILTER_ITEMS.indexOf(ex.dep);
+        ex.dep = FILTER_ITEMS[(i + 1) % FILTER_ITEMS.length];
+        this.version++;
+        return;
+      }
+      if (ex && (c.kind === 'splitter' || c.kind === 'filter') && ex.kind === 'belt' && ex.p === c.p && ex.x === c.x && ex.y === c.y) {
         if (this.owner[this.idx(c.x, c.y)] !== c.p + 1) return;
         const item = ex.item;
         this.removeBuilding(ex);
-        const sp = this.addBuilding('splitter', c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+        const sp = this.addBuilding(c.kind, c.p, c.x, c.y, c.kind === 'filter' ? ex.dir : (((c.dir | 0) % 6) + 6) % 6);
+        if (c.kind === 'filter') sp.dep = FILTER_ITEMS[0];
         if (item) sp.outq.push(item);
         return;
       }
       if (!this.canPlace(c.p, c.kind, c.x, c.y)) return;
-      this.addBuilding(c.kind, c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+      const nb = this.addBuilding(c.kind, c.p, c.x, c.y, (((c.dir | 0) % 6) + 6) % 6);
+      if (c.kind === 'filter') nb.dep = FILTER_ITEMS[0];
+      if (c.kind === 'belt') this.setTap(nb, c.tap);
     } else if (c.t === 'remove') {
       const b = this.at(c.x, c.y);
       if (b && b.p === c.p && b.kind !== 'hq') this.removeBuilding(b);
@@ -439,6 +468,16 @@ export class Sim {
   }
 
   // ---------- Upgrades (laufen über die Regler automatisch voll) ----------
+  /** Abzweig: Das Band nimmt Waren vom angrenzenden eigenen Band in Richtung tap (nicht von einem, das hineinzeigt) */
+  setTap(b: B, tap: number | undefined) {
+    b.tap = -1;
+    if (tap === undefined || tap === null || !(tap >= 0 && tap < 6)) return;
+    const t = (tap | 0) === tap ? tap : -1;
+    if (t < 0 || t === b.dir) return;
+    const src = this.at(...step(b.x, b.y, t));
+    if (src && src.p === b.p && BELTLIKE(src.kind)) b.tap = t;
+  }
+
   gated(p: number, tech: string) {
     const need = CONFIG.tech[tech]?.needs;
     return !!need && !this.players[p].tech[need];
@@ -551,7 +590,7 @@ export class Sim {
       add(this.owner[i]);
     }
     for (const b of this.buildings.values()) {
-      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff);
+      add(b.id); add(b.x); add(b.y); add(b.dir); add(b.item); add(b.prog); add(b.timer); add(b.fuel); add(b.mult); add(b.burnA); add(b.build); add(b.eff); add(b.tap); if (b.kind === 'belt') add(b.rr); if (b.kind === 'filter') add(b.dep);
       for (const n of b.inv) add(n);
       add(b.outq.length);
     }
@@ -640,6 +679,16 @@ export class Sim {
       b.use[item]++;
       return true;
     }
+    if (b.kind === 'trash') {
+      // Müllschlucker: nimmt alles an und vernichtet es
+      b.use[item]++;
+      this.stats[b.p].trashed[item]++;
+      return true;
+    }
+    if (b.kind === 'filter' && b.outq.length < 1) {
+      b.outq.push(item);
+      return true;
+    }
     if (b.kind === 'splitter' && b.outq.length < 2) {
       b.outq.push(item);
       return true;
@@ -694,7 +743,7 @@ export class Sim {
           b.inv[best]--;
           b.use[best]++;
           this.stats[b.p].burned[best]++;
-          b.fuel = pr.burnTicks;
+          b.fuel = Math.trunc((pr.burnTicks * (100 + CONFIG.feedTechBonus * (this.players[b.p].tech.feed ?? 0))) / 100);
           b.mult = ITEMS[best].fuel;
           b.burnA = best;
         } else (b.mult = 0), (b.burnA = 0);
@@ -722,6 +771,7 @@ export class Sim {
 
   tryOutput(b: B) {
     const item = b.outq[0];
+    if (b.kind === 'filter') return this.filterOut(b, item);
     const per = this.perimeter(b);
     const n = per.length;
     const producer = b.kind === 'miner' || !!RECIPES[b.kind];
@@ -757,6 +807,41 @@ export class Sim {
     }
   }
 
+  /** Filter: die eingestellte Ware läuft geradeaus weiter, alles andere zur Seite (Müllschlucker zuerst, sonst wegführende Bänder) */
+  filterOut(b: B, item: number) {
+    const put = (t: B | null | undefined, fwd: boolean) => {
+      if (!t || t.p !== b.p || t === b) return false;
+      if (BELTLIKE(t.kind)) {
+        if (t.item) return false;
+        const [nx, ny] = step(t.x, t.y, t.dir);
+        if (this.inb(nx, ny) && this.bAt[this.idx(nx, ny)] === b.id) return false; // zeigt hinein
+        t.item = item;
+        t.prog = 0;
+        t.ft = false;
+        t.mv = this.tick;
+        return true;
+      }
+      if (!fwd && t.kind !== 'trash') return false;
+      return this.accept(t, item);
+    };
+    if (item === b.dep || !b.dep) {
+      if (put(this.at(...step(b.x, b.y, b.dir)), true)) b.outq.shift();
+      return;
+    }
+    const sides: B[] = [];
+    for (let d = 0; d < 6; d++) {
+      if (d === b.dir) continue;
+      const t = this.at(...step(b.x, b.y, d));
+      if (t && t.p === b.p) sides.push(t);
+    }
+    sides.sort((a, c) => (a.kind === 'trash' ? 0 : 1) - (c.kind === 'trash' ? 0 : 1));
+    for (const t of sides)
+      if (put(t, false)) {
+        b.outq.shift();
+        return;
+      }
+  }
+
   updateBelt(b: B) {
     if (!b.item || b.mv === this.tick) return;
     const speed = CONFIG.belt.speed + CONFIG.belt.speedPerTech * this.players[b.p].tech.belt;
@@ -779,18 +864,46 @@ export class Sim {
         }
       }
     }
-    const t = this.at(...step(b.x, b.y, b.dir));
-    if (!t || t.p !== b.p) return;
+    // Ziele: das Feld in Laufrichtung und jedes Band, das hier abzweigt. Gibt es Abzweige, wechseln sich die Ziele
+    // reihum ab (wie ein Verteiler); ist ein Ziel voll, bekommt das nächste die Ware.
+    const fwd = this.at(...step(b.x, b.y, b.dir));
+    const outs: B[] = [];
+    if (fwd && fwd.p === b.p) outs.push(fwd);
+    if (b.kind === 'belt')
+      for (let d = 0; d < 6; d++) {
+        if (d === b.dir) continue;
+        const c = this.at(...step(b.x, b.y, d));
+        if (c && c.kind === 'belt' && c.p === b.p && c.tap === opp(d) && c !== fwd) outs.push(c);
+      }
+    const n = outs.length;
+    if (!n) return;
+    const start = n > 1 ? b.rr % n : 0;
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % n;
+      if (this.give(b, outs[i], outs[i] === fwd)) {
+        if (n > 1) b.rr = (i + 1) % n;
+        return;
+      }
+    }
+  }
+
+  /** Ware von Band b an t weitergeben (fwd: t liegt in Laufrichtung) */
+  give(b: B, t: B, fwd: boolean): boolean {
     if (BELTLIKE(t.kind)) {
-      if (t.item || t.dir === opp(b.dir)) return;
+      if (t.item || (fwd && t.dir === opp(b.dir))) return false;
       t.item = b.item;
       t.prog = 0;
       t.ft = false;
       t.mv = this.tick;
       b.item = 0;
-    } else if (this.accept(t, b.item)) {
-      b.item = 0;
+      return true;
     }
+    if (!fwd) return false;
+    if (this.accept(t, b.item)) {
+      b.item = 0;
+      return true;
+    }
+    return false;
   }
 
   pressureOf(b: B): [number, number] {
@@ -798,7 +911,8 @@ export class Sim {
     const def = PRESSURE[b.kind];
     if (def && b.mult > 0) {
       const ramp = Math.min(b.build, def.buildTicks);
-      const S = Math.trunc((def.strength * 10 * b.mult * ramp) / def.buildTicks);
+      const pw = 100 + CONFIG.powerTechBonus * (this.players[b.p].tech.power ?? 0);
+      const S = Math.trunc((Math.trunc((def.strength * 10 * b.mult * ramp) / def.buildTicks) * pw) / 100);
       return [S, def.reach];
     }
     return [0, 0];

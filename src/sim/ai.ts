@@ -1,4 +1,4 @@
-import { AIConfig, aiConfig, Bl, CONFIG, G, ITEM, ITEMS, Kind, PRESSURE, R, RECIPES, size, techCost } from '../config';
+import { AIConfig, aiConfig, Bl, capOf, CONFIG, G, ITEM, ITEMS, Kind, PRESSURE, R, RECIPES, size, techCost } from '../config';
 import { AQ, AR, centroidU, dirTo, fromQ, hexDist, opp, SHAPES, step, toQ, ux, uy } from '../hex';
 import type { B, Cmd, Sim } from './sim';
 import { rng } from './rng';
@@ -26,6 +26,8 @@ export class AI {
   chains: Chain[] = [];
   clusters: Pos[] = [];
   mixers = 0;
+  prisms = 0;
+  hqNext = false; // nächstes Nest liefert ins Haupthaus
   res = new Set<number>();
   sim!: Sim;
   cfg: AIConfig;
@@ -46,29 +48,91 @@ export class AI {
 
     this.validate();
 
-    // Forschung im Haupthaus: dieselbe Wahl wie beim Menschen. Zuerst Stufe 2, danach abwechselnd Band- und Bohrertempo.
+    // Forschung im Haupthaus: dieselbe Wahl wie beim Menschen. Zuerst Stufe 2; Gebäude-Limits, sobald sie voll sind;
+    // ab prismMinute Stufe 3; sonst Band- und Bohrertempo, wenn das Lager sie schon bezahlen kann.
     const ps = sim.players[this.p];
     const value = ITEMS.reduce((a, it, k) => a + it.fuel * ps.store[k], 0); // Lager in Edelstein-Punkten
+    const outOf = (c: Chain) => RECIPES[c.src.kind]?.output[0] ?? 0;
+    // Kann die KI diese Ware ins Haupthaus bringen? Einzelsteine immer (eigenes Nest), Misch-/Prismasteine nur aus einem Werk
+    const supplies = (item: number) => !!AI.REF[ITEMS[item].mask] || this.chains.some((c) => outOf(c) === item && this.bAt(c.src));
+    const costOk = (t: string) => {
+      const c = techCost(t, ps.tech[t]);
+      if (!c || sim.gated(this.p, t)) return false;
+      return Object.keys(c).every((k) => +k === 0 || supplies(+k));
+    };
+    const full = (k: Kind) => sim.count(this.p, k) >= capOf(k, ps.tech);
     if (!ps.research) {
       const ok = (t: string) => {
-        const c = techCost(t, ps.tech[t]);
-        if (!c || sim.gated(this.p, t)) return false;
-        // Band und Bohrer erst wählen, wenn das Lager die Stufe schon bezahlen kann (sonst hängt die Forschung fest)
-        return t === 'tier2' || value + ps.fill[t][0] >= c[0];
+        if (!costOk(t)) return false;
+        const c = techCost(t, ps.tech[t])!;
+        return c[0] === undefined || value + ps.fill[t][0] >= c[0];
       };
-      const pick = !ps.tech.tier2 ? 'tier2' : ['belt', 'miner'].filter(ok).sort((a, b) => ps.tech[a] - ps.tech[b])[0];
+      const transLow = sim.count(this.p, 'belt') + 80 >= capOf('belt', ps.tech);
+      const pick = transLow && costOk('transCap')
+        ? 'transCap'
+        : !ps.tech.tier2
+        ? 'tier2'
+        : full('outpost') && costOk('outCap')
+          ? 'outCap'
+          : full('tower') && costOk('towerCap')
+            ? 'towerCap'
+            : !ps.tech.tier3 && minutes >= this.cfg.prismMinute && ok('tier3')
+              ? 'tier3'
+              : ps.tech.tier3 && ok('feed') && ps.tech.feed <= ps.tech.power
+                ? 'feed'
+                : ok('power') && ps.tech.power <= Math.min(ps.tech.belt, ps.tech.miner) + 1
+                ? 'power'
+                : ['belt', 'miner'].filter(ok).sort((a, b) => ps.tech[a] - ps.tech[b])[0];
       if (pick) cmds.push({ t: 'research', p: this.p, tech: pick });
     }
-    // Die erste Kette liefert ins Haupthaus, bis Stufe 2 und je eine Stufe Band und Bohrer bezahlt sind; dann geht sie an die Front
-    const needHq = !ps.tech.tier2 || ps.tech.belt < 1 || ps.tech.miner < 1;
-    for (const c of this.chains)
-      if (c.purpose === 'hq' && !needHq) {
+    // Ware, die die laufende Forschung noch braucht (0 = jeder Edelstein)
+    let needItem = 0;
+    const cur = ps.research;
+    if (cur) {
+      const c = techCost(cur, ps.tech[cur]);
+      if (c) for (const k in c) if (+k && ps.fill[cur][+k] + ps.store[+k] < c[k]) needItem = +k;
+    }
+    // Die erste Kette liefert ins Haupthaus, bis Stufe 2 und je eine Stufe Band und Bohrer bezahlt sind; dann geht sie an die Front.
+    // Später liefert wieder eine Kette dorthin: für Stufe 3 und für Limit-Stufen (dann in der verlangten Farbe).
+    const wantTier3 = minutes >= this.cfg.prismMinute && !ps.tech.tier3;
+    const needHq = !ps.tech.tier2 || wantTier3 || !!needItem;
+    const hc = this.chains.find((c) => c.purpose === 'hq');
+    const toFront = (c: Chain) => {
+      for (const n of c.nodes)
+        for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % sim.w, y: Math.floor(t / sim.w) });
+      c.nodes = [];
+      c.purpose = 'front';
+    };
+    if (hc && (!needHq || (needItem && outOf(hc) !== needItem && ps.tech.tier2))) {
+      toFront(hc);
+      return cmds;
+    }
+    if (needHq && !hc && ps.tech.tier2) {
+      const own = this.hq(this.p);
+      const mixOk = needItem && !AI.REF[ITEMS[needItem].mask];
+      const c = this.chains
+        .filter(
+          (c) =>
+            c.purpose === 'front' &&
+            this.bAt(c.src) &&
+            RECIPES[c.src.kind] &&
+            (!needItem || outOf(c) === needItem) &&
+            (mixOk || (!c.src.kind.startsWith('mix') && !c.nodes.some((n) => n.kind.startsWith('mix')) && !this.touches(c.src.kind, c.src.x, c.src.y, (b) => b.kind.startsWith('mix')))),
+        )
+        .sort((a, b) => (own ? hexDist(a.src.x, a.src.y, own.x, own.y) - hexDist(b.src.x, b.src.y, own.x, own.y) : 0))[0];
+      if (c) {
         for (const n of c.nodes)
           for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % sim.w, y: Math.floor(t / sim.w) });
         c.nodes = [];
-        c.purpose = 'front';
+        c.purpose = 'hq';
         return cmds;
       }
+      // keine freie Kette: ein neues Nest liefert ins Haupthaus (in der verlangten Farbe)
+      const cols = needItem ? (AI.REF[ITEMS[needItem].mask] ? [ITEMS[needItem].mask] : []) : this.colorOrder();
+      this.hqNext = true;
+      for (const col of cols) if (this.buildCluster(cmds, col)) return cmds;
+      this.hqNext = false;
+    }
 
     // Druckgebäude im Kernland verpuffen: abbauen, damit die Zuleitung frei wird und die Kette an der Front neu verlängert
     if (this.dropWaste(cmds)) return cmds;
@@ -80,6 +144,9 @@ export class AI {
     if (this.clusters.length < want) for (const col of this.colorOrder()) if (this.buildCluster(cmds, col)) return cmds;
     // Mischwerke: zwei Farben zugleich, doppelter Grunddruck
     if (ps.tech.tier2 && minutes >= this.cfg.mixMinute && this.mixers < Math.floor((minutes - this.cfg.mixMinute) / 6) + 1 && this.mixers < 4 && this.buildMixer(cmds)) return cmds;
+
+    // Prismenwerke (Stufe 3): alle drei Farben zugleich
+    if (ps.tech.tier3 && this.prisms < Math.min(3, Math.floor((minutes - this.cfg.prismMinute) / 6) + 1) && this.buildPrism(cmds)) return cmds;
 
     const open = this.chains
       .filter((c) => (c.purpose === 'hq' ? c.nodes.length < 1 : c.nodes.length < this.cfg.maxChainNodes))
@@ -249,7 +316,8 @@ export class AI {
       this.addMiners(cmds, spot[0], spot[1], kind, ore, 2);
       const pos = { x: spot[0], y: spot[1], kind };
       this.clusters.push(pos);
-      this.chains.push({ src: pos, nodes: [], purpose: this.clusters.length === 1 ? 'hq' : 'front' });
+      this.chains.push({ src: pos, nodes: [], purpose: this.clusters.length === 1 || this.hqNext ? 'hq' : 'front' });
+      this.hqNext = false;
       return true;
     }
     return false;
@@ -265,7 +333,7 @@ export class AI {
     const near = [...this.clusters].sort((a, b) => (foe ? hexDist(a.x, a.y, foe.x, foe.y) - hexDist(b.x, b.y, foe.x, foe.y) : 0));
     for (const a of near) {
       const ca = colorOf(a.kind);
-      if (!ca) continue;
+      if (!ca || this.chains.some((c) => c.purpose === 'hq' && c.src.x === a.x && c.src.y === a.y)) continue; // Haupthaus-Lieferant bleibt frei
       for (const cb of order) {
         if (cb === ca) continue;
         const kind = mixKind(ca, cb);
@@ -277,9 +345,9 @@ export class AI {
         const srcs = this.clusters.filter((c) => colorOf(c.kind) === cb).sort((p, q) => hexDist(p.x, p.y, a.x, a.y) - hexDist(q.x, q.y, a.x, a.y));
         for (const src of srcs.slice(0, 3)) {
           const sb = this.bAt(src);
-          if (!sb) continue;
+          if (!sb || this.chains.some((c) => c.purpose === 'hq' && c.src.x === src.x && c.src.y === src.y)) continue;
           const r = this.route(sb, pos, Math.round(this.cfg.maxRoute * 1.5));
-          if (!r) continue;
+          if (!r || !this.beltRoom(r.length)) continue;
           this.place(cmds, kind, spot[0], spot[1]);
           this.emitRoute(cmds, r, pos);
           // die Zuleitung hängt an der Kette der zweiten Farbe (wird mit ihr geprüft)
@@ -291,6 +359,50 @@ export class AI {
         }
         for (const t of this.footprint(kind, spot[0], spot[1])) this.res.delete(t);
       }
+    }
+    return false;
+  }
+
+  /** Prismenwerk neben eine Schleiferei, die beiden anderen Farben per Band von je einem Nest */
+  buildPrism(cmds: Cmd[]): boolean {
+    const kind: Kind = 'mixRGB';
+    const colorOf = (k: Kind) => (k === 'refR' ? R : k === 'refG' ? G : k === 'refB' ? Bl : 0);
+    const foe = this.hq(1 - this.p);
+    const near = [...this.clusters].sort((a, b) => (foe ? hexDist(a.x, a.y, foe.x, foe.y) - hexDist(b.x, b.y, foe.x, foe.y) : 0));
+    for (const a of near) {
+      const ca = colorOf(a.kind);
+      if (!ca || this.chains.some((c) => c.purpose === 'hq' && c.src.x === a.x && c.src.y === a.y)) continue; // Haupthaus-Lieferant bleibt frei
+      const spot = this.spotAround(kind, a.kind, a.x, a.y);
+      if (!spot) continue;
+      if (this.touches(kind, spot[0], spot[1], (b) => !!RECIPES[b.kind] && !(b.x === a.x && b.y === a.y))) continue;
+      const pos = { x: spot[0], y: spot[1], kind };
+      this.reserve(kind, spot[0], spot[1]);
+      const plan: { src: { x: number; y: number }; r: number[] }[] = [];
+      for (const cb of [R, G, Bl].filter((c) => c !== ca)) {
+        const srcs = this.clusters.filter((c) => colorOf(c.kind) === cb).sort((p, q) => hexDist(p.x, p.y, a.x, a.y) - hexDist(q.x, q.y, a.x, a.y));
+        for (const src of srcs.slice(0, 3)) {
+          const sb = this.bAt(src);
+          if (!sb || this.chains.some((c) => c.purpose === 'hq' && c.src.x === src.x && c.src.y === src.y)) continue;
+          const r = this.route(sb, pos, Math.round(this.cfg.maxRoute * 1.5));
+          if (!r) continue;
+          plan.push({ src, r });
+          for (const t of r) this.res.add(t); // zweite Leitung darf die erste nicht kreuzen
+          break;
+        }
+      }
+      for (const pl of plan) for (const t of pl.r) this.res.delete(t);
+      if (plan.length === 2 && this.beltRoom(plan[0].r.length + plan[1].r.length)) {
+        this.place(cmds, kind, spot[0], spot[1]);
+        for (const pl of plan) {
+          this.emitRoute(cmds, pl.r, pos);
+          const sc = this.chains.find((c) => c.src.x === pl.src.x && c.src.y === pl.src.y);
+          if (sc) sc.nodes.unshift({ ...pos, belts: pl.r });
+        }
+        this.chains.push({ src: pos, nodes: [], purpose: 'front' });
+        this.prisms++;
+        return true;
+      }
+      for (const t of this.footprint(kind, spot[0], spot[1])) this.res.delete(t);
     }
     return false;
   }
@@ -350,7 +462,7 @@ export class AI {
     if (c.purpose === 'hq') {
       const hq = this.hq(this.p)!;
       const r = this.route(feed, { x: hq.x, y: hq.y, kind: 'hq' });
-      if (!r) return false;
+      if (!r || !this.beltRoom(r.length)) return false;
       this.emitRoute(cmds, r, { x: hq.x, y: hq.y, kind: 'hq' });
       c.nodes.push({ x: hq.x, y: hq.y, kind: 'hq', belts: r });
       return true;
@@ -360,6 +472,9 @@ export class AI {
       ey = target ? uy(target[1]) : enemy ? uy(enemy.y) : uy(s.h) / 2;
     const [tcx, tcy] = centroidU(tail.n, tail.x, tail.y);
     const cands: [number, number, number, Kind][] = [];
+    const tch = s.players[this.p].tech;
+    const room: Record<string, boolean> = { outpost: s.count(this.p, 'outpost') < capOf('outpost', tch), tower: s.count(this.p, 'tower') < capOf('tower', tch) };
+    if (!room.outpost && !(room.tower && tch.tier2)) return false;
     const enemyP = this.p === 1 ? s.pp : s.pa;
     for (let y = 0; y < s.h; y++)
       for (let x = 0; x < s.w; x++) {
@@ -368,9 +483,12 @@ export class AI {
         const d = Math.sqrt((px - tcx) * (px - tcx) + (py - tcy) * (py - tcy));
         if (d < 4 || d > 10) continue;
         const i = s.idx(x, y);
-        const kind: Kind = target || !s.players[this.p].tech.tier2
+        let kind: Kind = target || !s.players[this.p].tech.tier2
           ? 'outpost'
           : enemyP[i] > this.cfg.towerThreshold || (c.nodes.length % 2 === 1 && this.rand() < 0.5) ? 'tower' : 'outpost';
+        // Gebäude-Limit: auf die andere Art ausweichen, sonst hier nichts bauen
+        if (!room[kind]) kind = kind === 'outpost' ? 'tower' : 'outpost';
+        if (!room[kind] || !s.canPlaceTech(this.p, kind)) continue;
         if (!this.fits(kind, x, y)) continue;
         let border = 0;
         for (let yy = y - 3; yy <= y + 3; yy++)
@@ -389,7 +507,7 @@ export class AI {
       this.reserve(kind, x, y);
       // Stahl kommt aus dem Hinterland: längere Nachschubwege nach vorn erlaubt
       const r = this.route(feed, pos, this.cfg.maxRoute);
-      if (!r) {
+      if (!r || !this.beltRoom(r.length)) {
         for (const t of this.footprint(kind, x, y)) this.res.delete(t);
         continue;
       }
@@ -399,6 +517,11 @@ export class AI {
       return true;
     }
     return false;
+  }
+
+  /** Passt eine Strecke dieser Länge noch ins Transport-Limit? */
+  beltRoom(n: number) {
+    return this.sim.count(this.p, 'belt') + n <= capOf('belt', this.sim.players[this.p].tech);
   }
 
   footprint(kind: Kind, x: number, y: number): number[] {
@@ -558,6 +681,7 @@ export class AI {
       // Tunnel: Eingang vor einem Sprung, Ausgang danach
       const tunnel = (k < path.length - 1 && jump(path[k], path[k + 1]) === 1) || (k > 0 && jump(path[k - 1], path[k]) === 1);
       if (k < path.length - 1) dir = this.lineDir(path[k], path[k + 1]);
+      else if (tunnel) dir = this.lineDir(path[k - 1], path[k]); // Tunnelausgang behält die Richtung des Eingangs
       else
         for (let d = 0; d < 6; d++) {
           const [nx, ny] = step(x, y, d);

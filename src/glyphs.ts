@@ -121,6 +121,13 @@ export function glyph(g: Pen, kind: string, cx: number, cy: number, s: number, c
       g.circle(cx + 3.5 * u, cy, 6 * u).stroke(L(2.2));
       g.poly(ell(cx, cy, 2.2 * u, 4.6 * u, 0, 12)).fill(F);
       break;
+    case 'mixRGB':
+      // drei Steine zu einem Prisma
+      g.circle(cx, cy - 4 * u, 5 * u).stroke(L(2));
+      g.circle(cx - 4 * u, cy + 3 * u, 5 * u).stroke(L(2));
+      g.circle(cx + 4 * u, cy + 3 * u, 5 * u).stroke(L(2));
+      g.poly(P([0, -3, 3, 2.5, -3, 2.5])).fill(F);
+      break;
     case 'outpost':
       // Fahne
       g.rect(cx - 6 * u, cy - 9 * u, 2.2 * u, 19 * u).fill(F);
@@ -148,6 +155,15 @@ export function glyph(g: Pen, kind: string, cx: number, cy: number, s: number, c
       }
       g.stroke(L(2));
       g.circle(cx, cy, 3 * u).fill(F);
+      break;
+    case 'filter':
+      // Trichter
+      g.poly(P([-8, -7, 8, -7, 2, 1, 2, 8, -2, 8, -2, 1])).fill(F);
+      break;
+    case 'trash':
+      // Eimer mit Deckel
+      g.rect(cx - 7 * u, cy - 7 * u, 14 * u, 2.5 * u).fill(F);
+      g.poly(P([-6, -3, 6, -3, 4.5, 8, -4.5, 8])).fill(F);
       break;
     case 'tunnel':
       g.poly(P([-8, 6, -8, 0, -5, -5, 0, -7, 5, -5, 8, 0, 8, 6, 4, 6, 4, 1, 2, -2, 0, -3, -2, -2, -4, 1, -4, 6])).fill(F);
