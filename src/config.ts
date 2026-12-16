@@ -127,7 +127,7 @@ export const CONFIG = {
     // Henning 2026-12-16: Grundfarben erhöhen Gebäude-Limits, Mischsteine die Produktion, Prisma den Druck.
     // Gebäude-Limits, je Grundfarbe eine Linie: Ausleger (Rubin, ab 1), Türme (Saphir, ab 2),
     // Transport (Smaragd: Bänder, Tunnel, Verteiler, Filter, Müllschlucker zusammen, in großen Schritten)
-    outCap: { where: 'hq', short: 'Ausl.', name: 'Ausleger-Limit', costs: [8, 15, 25, 40, 55, 70, 90, 110, 130, 160].map((n) => ({ [ITEM.ruby]: n })) },
+    outCap: { where: 'hq', short: 'Ausl.', name: 'Ausleger-Limit', costs: [5, 15, 25, 40, 55, 70, 90, 110, 130, 160].map((n) => ({ [ITEM.ruby]: n })) /* 0.32: erste Stufe 8 -> 5, Rot hilft */ },
     towerCap: { where: 'hq', short: 'Turm', name: 'Turm-Limit', needs: 'tier2', costs: [20, 35, 50, 70, 90, 120].map((n) => ({ [ITEM.sapphire]: n })) },
     transCap: { where: 'hq', short: 'Transp.', name: 'Transport-Limit', costs: [10, 20, 35, 50, 70, 90, 115, 140, 170].map((n) => ({ [ITEM.emerald]: n })) },
     // Produktion: bezahlt mit Mischsteinen (ab Stufe 2)
