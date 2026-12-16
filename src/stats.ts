@@ -102,6 +102,10 @@ export function renderStats(d: StatsData, names: string[]): string {
       const multi = def.costs.length > 1 || !!def.endless;
       return `<div><i class="dot" style="background:${CAT_COL[t]}"></i>${def.short}${multi ? ` ${l.length}` : ''}: <span class="note">${l.map(([, n, tk]) => (multi ? `${n}@${clock(tk)}` : clock(tk))).join(' · ')}</span></div>`;
     }).join('');
+    const seq = [...st.levels]
+      .sort((a, b) => a[2] - b[2])
+      .map(([k, n, tk]) => `${clock(tk)} ${CONFIG.tech[k]?.short ?? k}${CONFIG.tech[k] && (CONFIG.tech[k].costs.length > 1 || CONFIG.tech[k].endless) ? ' ' + n : ''}`)
+      .join(' → ');
     const divBy = Object.entries(st.divertedBy)
       .map(([t, n]) => `${CONFIG.tech[t]?.short ?? t} ${n}`)
       .join(', ');
@@ -112,6 +116,7 @@ export function renderStats(d: StatsData, names: string[]): string {
       <div class="kv"><span>Verbrannt</span><b>${items(st.burned)}</b></div>
       <div class="kv"><span>Ins Haupthaus geliefert</span><b>${items(st.toHq)}</b></div>
       <div class="lv">${lv || '<span class="note">keine Upgrades</span>'}</div>
+      <div class="note" style="margin-top:6px"><b>Forschungsfolge:</b> ${seq || 'keine'}</div>
     </div>`;
   };
   const legend = [...TECHS, 'druck'].map((c) => `<span><i class="dot" style="background:${CAT_COL[c]}"></i>${c === 'druck' ? 'Druck (Rest)' : CONFIG.tech[c].short}</span>`).join('');

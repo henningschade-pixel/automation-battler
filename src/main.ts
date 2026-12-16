@@ -1429,10 +1429,11 @@ function updateHud() {
   const techLine = (p: number) => {
     const t = S.players[p].tech;
     const prof = S.profiles[p] ? ` (${CONFIG.aiProfiles[S.profiles[p]]?.name ?? S.profiles[p]})` : '';
-    const al = S.players[p].alloc ?? {};
-    const sum = Object.values(al).reduce((a: number, n: any) => a + n, 0) as number;
     const rs = S.players[p].research;
-    return `<span class="p${p}">${NAME()[p]}${prof}: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}, Band ${t.belt}, Bohrer ${t.miner}${rs ? ` (forscht ${CONFIG.tech[rs].short})` : ''}</span>`;
+    const lvls = HQ_TECHS.filter((id) => id !== 'tier2' && id !== 'tier3')
+      .map((id) => `${CONFIG.tech[id].short} ${t[id] ?? 0}`)
+      .join(' · ');
+    return `<span class="p${p}"><b>${NAME()[p]}${prof}</b>: Stufe ${t.tier3 ? 3 : t.tier2 ? 2 : 1}<br>${lvls}<br>${rs ? `forscht: <b>${CONFIG.tech[rs].name}</b>` : 'forscht: nichts (spart)'}</span>`;
   };
   const aiHtml = (watching() ? [0, 1] : [1 - ME()]).map(techLine).join('');
   if ($('aitech').innerHTML !== aiHtml) $('aitech').innerHTML = aiHtml;
@@ -1687,7 +1688,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.32';
+const VERSION = '0.33';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {
