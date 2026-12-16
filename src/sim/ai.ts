@@ -75,9 +75,7 @@ export class AI {
         ? 'tier2'
         : full('outpost') && costOk('outCap')
           ? 'outCap'
-          : full('tower') && costOk('towerCap')
-            ? 'towerCap'
-            : !ps.tech.tier3 && minutes >= this.cfg.prismMinute && ok('tier3')
+          : !ps.tech.tier3 && minutes >= this.cfg.prismMinute && ok('tier3')
               ? 'tier3'
               : ps.tech.tier3 && ok('feed') && ps.tech.feed <= ps.tech.power
                 ? 'feed'
@@ -122,8 +120,11 @@ export class AI {
         )
         .sort((a, b) => (own ? hexDist(a.src.x, a.src.y, own.x, own.y) - hexDist(b.src.x, b.src.y, own.x, own.y) : 0))[0];
       if (c) {
-        for (const n of c.nodes)
+        for (const n of c.nodes) {
+          // Auch die Druckgebäude der Kette abreißen: ohne Zuleitung stünden sie verwaist und würden das Limit blockieren
+          if (n.kind !== 'hq' && this.bAt(n)) cmds.push({ t: 'remove', p: this.p, x: n.x, y: n.y });
           for (const t of n.belts) cmds.push({ t: 'remove', p: this.p, x: t % sim.w, y: Math.floor(t / sim.w) });
+        }
         c.nodes = [];
         c.purpose = 'hq';
         return cmds;
@@ -474,9 +475,7 @@ export class AI {
     const [tcx, tcy] = centroidU(tail.n, tail.x, tail.y);
     const cands: [number, number, number, Kind][] = [];
     const tch = s.players[this.p].tech;
-    const room: Record<string, boolean> = { outpost: s.count(this.p, 'outpost') < capOf('outpost', tch), tower: s.count(this.p, 'tower') < capOf('tower', tch) };
-    if (!room.outpost && !(room.tower && tch.tier2)) return false;
-    const enemyP = this.p === 1 ? s.pp : s.pa;
+    if (s.count(this.p, 'outpost') >= capOf('outpost', tch)) return false;
     for (let y = 0; y < s.h; y++)
       for (let x = 0; x < s.w; x++) {
         const px = ux(x, y),
@@ -484,12 +483,8 @@ export class AI {
         const d = Math.sqrt((px - tcx) * (px - tcx) + (py - tcy) * (py - tcy));
         if (d < 4 || d > 10) continue;
         const i = s.idx(x, y);
-        let kind: Kind = target || !s.players[this.p].tech.tier2
-          ? 'outpost'
-          : enemyP[i] > this.cfg.towerThreshold || (c.nodes.length % 2 === 1 && this.rand() < 0.5) ? 'tower' : 'outpost';
-        // Gebäude-Limit: auf die andere Art ausweichen, sonst hier nichts bauen
-        if (!room[kind]) kind = kind === 'outpost' ? 'tower' : 'outpost';
-        if (!room[kind] || !s.canPlaceTech(this.p, kind)) continue;
+        const kind: Kind = 'outpost';
+        if (!s.canPlaceTech(this.p, kind)) continue;
         if (!this.fits(kind, x, y)) continue;
         let border = 0;
         for (let yy = y - 3; yy <= y + 3; yy++)
