@@ -66,7 +66,6 @@ const TOOLS: Tool[] = [
   { id: 'mixGB', key: '0', group: 'Mischen', desc: recipeDesc('mixGB') },
   { id: 'mixRGB', key: 'M', group: 'Mischen', desc: recipeDesc('mixRGB') },
   { id: 'outpost', key: 'Z', group: 'Druck', desc: 'Wenig Druck auf großer Fläche. ' + pressDesc('outpost') },
-  { id: 'tower', key: 'T', group: 'Druck', desc: 'Hoher Druck auf kleiner Fläche. ' + pressDesc('tower') },
   { id: 'remove', key: 'X', group: '', desc: 'Eigene Gebäude entfernen (auch Rechtsklick).' },
 ];
 
@@ -1471,7 +1470,6 @@ const PURPOSE: Record<string, string> = {
   splitter: 'Verteilt Waren abwechselnd auf alle wegführenden Bänder.',
   miner: 'Fördert das Vorkommen, auf dem er steht.',
   outpost: 'Schiebt die Grenze weit, aber sanft.',
-  tower: 'Hält eine kleine Fläche sehr fest.',
   remove: 'Eigene Gebäude entfernen (auch Rechtsklick).',
 };
 const chip = (k: number, n?: number | string) => `<span class="chip"><i class="dot" style="background:${hex(ITEMS[k].color)}"></i>${n !== undefined ? `${n} ` : ''}${ITEM_NAME[k]}</span>`;
@@ -1688,7 +1686,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.33';
+const VERSION = '0.34';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

@@ -72,7 +72,6 @@ export const RECIPES = {
 const GEMS = [ITEM.prism, ITEM.amber, ITEM.amethyst, ITEM.turquoise, ITEM.ruby, ITEM.emerald, ITEM.sapphire];
 export const PRESSURE = {
   outpost: { name: 'Ausleger', n: 3, strength: 8, reach: 11, burnTicks: s(3), cap: 4, buildTicks: s(45), fuels: GEMS, tech: '' },
-  tower: { name: 'Turm', n: 1, strength: 30, reach: 4, burnTicks: s(2), cap: 4, buildTicks: s(30), fuels: GEMS, tech: 'tier2' },
 } as Record<string, { name: string; n: number; strength: number; reach: number; burnTicks: number; cap: number; buildTicks: number; fuels: number[]; tech: string; erode?: boolean }>;
 
 // Bohrer: Taktzeit je Vorkommen (ein Bohrer fördert, was unter ihm liegt)
@@ -122,13 +121,12 @@ export const CONFIG = {
   // where 'front': Front-Regler, gespeist aus einem Anteil jeder Lieferung an Druckgebäude.
   // Kosten je Stufe als { Stoff: Menge }
   tech: {
-    tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Mischwerke und Turm', costs: [{ 0: 20 }] },
+    tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Mischwerke', costs: [{ 0: 20 }] },
     tier3: { where: 'hq', short: 'St. 3', name: 'Stufe 3: Prismenwerk (alle Farben)', costs: [{ 0: 60 }], needs: 'tier2' },
     // Henning 2026-12-16: Grundfarben erhöhen Gebäude-Limits, Mischsteine die Produktion, Prisma den Druck.
-    // Gebäude-Limits, je Grundfarbe eine Linie: Ausleger (Rubin, ab 1), Türme (Saphir, ab 2),
+    // Gebäude-Limits, je Grundfarbe eine Linie: Ausleger (Rubin, ab 1) (Türme entfallen seit 0.34),
     // Transport (Smaragd: Bänder, Tunnel, Verteiler, Filter, Müllschlucker zusammen, in großen Schritten)
-    outCap: { where: 'hq', short: 'Ausl.', name: 'Ausleger-Limit', costs: [5, 15, 25, 40, 55, 70, 90, 110, 130].map((n) => ({ [ITEM.ruby]: n })) /* 0.33: neun Stufen bis 10 Ausleger, kein Limit darüber */ },
-    towerCap: { where: 'hq', short: 'Turm', name: 'Turm-Limit', needs: 'tier2', costs: [20, 35, 50, 70, 90].map((n) => ({ [ITEM.sapphire]: n })) },
+    outCap: { where: 'hq', short: 'Ausl.', name: 'Ausleger-Limit', costs: [5, 10, 15, 20, 30, 40, 50, 60, 75].map((n) => ({ [ITEM.ruby]: n })) /* 0.33: neun Stufen bis 10 Ausleger, kein Limit darüber */ },
     transCap: { where: 'hq', short: 'Transp.', name: 'Transport-Limit', costs: [10, 20, 35, 50, 70, 90, 115, 140, 170].map((n) => ({ [ITEM.emerald]: n })) },
     // Produktion: bezahlt mit Mischsteinen (ab Stufe 2)
     belt: { where: 'hq', short: 'Band', name: 'Bandtempo', needs: 'tier2', costs: [{ [ITEM.amber]: 5 }, { [ITEM.amethyst]: 10 }, { [ITEM.turquoise]: 20 }] },
@@ -224,7 +222,6 @@ export const FRONT_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t]
 /** Höchstzahl je Druckgebäude: Stufe der Limit-Forschung -> erlaubte Anzahl (Index = Stufe) */
 export const CAPS: Record<string, { tech: string; max: number[] }> = {
   outpost: { tech: 'outCap', max: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
-  tower: { tech: 'towerCap', max: [2, 4, 6, 8, 10, 12] },
   transport: { tech: 'transCap', max: [250, 350, 500, 700, 950, 1250, 1600, 2000, 2500, 3100] },
 };
 /** Gebäudearten, die zum Transport-Limit zählen */
