@@ -1,4 +1,4 @@
-import { BELTLIKE, BRENNWERT, CONFIG, FILTER_ITEMS, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
+import { BELTLIKE, BRENNWERT, CONFIG, FILTER_ITEMS, capGroup, capOf, FRONT_TECHS, HQ_TECHS, maskFactor, ITEM, ITEMS, Kind, MINING, N_ITEMS, PRESSURE, RECIPES, size, techCost, techFor } from '../config';
 import { AI } from './ai';
 import { cells, centroidN, d2x4, opp, step, toQ, ux, uy } from '../hex';
 import { rng } from './rng';
@@ -375,10 +375,25 @@ export class Sim {
     return out;
   }
 
+  /** Ist die nötige Forschung für diese Gebäudeart da? */
+  canPlaceTech(p: number, kind: Kind) {
+    const need = techFor(kind);
+    return !need || !!this.players[p].tech[need];
+  }
+
+  /** Zahl der eigenen Gebäude einer Art */
+  count(p: number, kind: Kind) {
+    const g = capGroup(kind);
+    let n = 0;
+    for (const b of this.buildings.values()) if (b.p === p && capGroup(b.kind) === g) n++;
+    return n;
+  }
+
   canPlace(p: number, kind: Kind, x: number, y: number): boolean {
     if (kind === 'hq') return false;
     const need = techFor(kind);
     if (need && !this.players[p].tech[need]) return false;
+    if (this.count(p, kind) >= capOf(kind, this.players[p].tech)) return false; // Gebäude-Limit
     const fp = this.footprint(kind, x, y);
     if (!fp) return false;
     for (const i of fp) {
@@ -728,7 +743,7 @@ export class Sim {
           b.inv[best]--;
           b.use[best]++;
           this.stats[b.p].burned[best]++;
-          b.fuel = pr.burnTicks;
+          b.fuel = Math.trunc((pr.burnTicks * (100 + CONFIG.feedTechBonus * (this.players[b.p].tech.feed ?? 0))) / 100);
           b.mult = ITEMS[best].fuel;
           b.burnA = best;
         } else (b.mult = 0), (b.burnA = 0);
@@ -896,7 +911,8 @@ export class Sim {
     const def = PRESSURE[b.kind];
     if (def && b.mult > 0) {
       const ramp = Math.min(b.build, def.buildTicks);
-      const S = Math.trunc((def.strength * 10 * b.mult * ramp) / def.buildTicks);
+      const pw = 100 + CONFIG.powerTechBonus * (this.players[b.p].tech.power ?? 0);
+      const S = Math.trunc((Math.trunc((def.strength * 10 * b.mult * ramp) / def.buildTicks) * pw) / 100);
       return [S, def.reach];
     }
     return [0, 0];

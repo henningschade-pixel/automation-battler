@@ -113,6 +113,8 @@ export const CONFIG = {
   },
   tunnel: { range: 5 }, // max. Abstand zwischen Tunnel-Eingang und -Ausgang
   minerTechBonus: 25, // % schneller pro Tech-Stufe
+  powerTechBonus: 20, // % mehr Grunddruck je Stufe Druckstärke
+  feedTechBonus: 25, // % längere Brenndauer je angeliefertem Stein, je Stufe Eingangsmultiplikator
 
   // Upgrades. where 'hq': Forschung im Haupthaus, gezielt gewählt und aus dem Haupthaus-Lager bezahlt.
   // where 'front': Front-Regler, gespeist aus einem Anteil jeder Lieferung an Druckgebäude.
@@ -120,8 +122,19 @@ export const CONFIG = {
   tech: {
     tier2: { where: 'hq', short: 'St. 2', name: 'Stufe 2: Mischwerke und Turm', costs: [{ 0: 20 }] },
     tier3: { where: 'hq', short: 'St. 3', name: 'Stufe 3: Prismenwerk (alle Farben)', costs: [{ 0: 60 }], needs: 'tier2' },
-    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', costs: [{ 0: 15 }, { 0: 60 }, { 0: 150 }] },
-    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', costs: [{ 0: 20 }, { 0: 70 }, { 0: 170 }] },
+    // Henning 2026-12-16: Grundfarben erhöhen Gebäude-Limits, Mischsteine die Produktion, Prisma den Druck.
+    // Gebäude-Limits, je Grundfarbe eine Linie: Ausleger (Rubin, ab 1), Türme (Saphir, ab 2),
+    // Transport (Smaragd: Bänder, Tunnel, Verteiler, Filter, Müllschlucker zusammen, in großen Schritten)
+    outCap: { where: 'hq', short: 'Ausl.', name: 'Ausleger-Limit', costs: [8, 15, 25, 40, 55, 70, 90, 110, 130, 160].map((n) => ({ [ITEM.ruby]: n })) },
+    towerCap: { where: 'hq', short: 'Turm', name: 'Turm-Limit', needs: 'tier2', costs: [20, 35, 50, 70, 90, 120].map((n) => ({ [ITEM.sapphire]: n })) },
+    transCap: { where: 'hq', short: 'Transp.', name: 'Transport-Limit', costs: [10, 20, 35, 50, 70, 90, 115, 140, 170].map((n) => ({ [ITEM.emerald]: n })) },
+    // Produktion: bezahlt mit Mischsteinen (ab Stufe 2)
+    belt: { where: 'hq', short: 'Band', name: 'Bandtempo', needs: 'tier2', costs: [{ [ITEM.amber]: 10 }, { [ITEM.amethyst]: 25 }, { [ITEM.turquoise]: 50 }] },
+    miner: { where: 'hq', short: 'Bohr.', name: 'Bohrertempo', needs: 'tier2', costs: [{ [ITEM.turquoise]: 10 }, { [ITEM.amber]: 25 }, { [ITEM.amethyst]: 50 }] },
+    // Druckverbesserung: ebenfalls Stufe 2, bezahlt mit Mischsteinen, je Stufe +20 % Grunddruck
+    power: { where: 'hq', short: 'Druck', name: 'Druckstärke', needs: 'tier2', costs: [15, 25, 35, 50, 70, 90].map((n, i) => ({ [[ITEM.amber, ITEM.amethyst, ITEM.turquoise][i % 3]]: n })) },
+    // Prisma (Stufe 3): Eingangsmultiplikator, jeder angelieferte Stein brennt je Stufe 25 % länger (ohne Deckel)
+    feed: { where: 'hq', short: 'Eing.', name: 'Eingangsmultiplikator', needs: 'tier3', costs: [], endless: { item: ITEM.prism, step: 10, grow: 40 } },
   } as Record<string, { where: 'hq' | 'front'; short: string; name: string; costs: Record<number, number>[]; needs?: string; endless?: { item: number; step: number; grow: number } }>,
 
   // Front-Regler (nur Kategorien mit where 'front'): Jede Seite stellt je Kategorie einen Anteil ein (0-100 %, zusammen
@@ -199,6 +212,21 @@ export function techCost(tech: string, lvl: number): Record<number, number> | un
 }
 export const HQ_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t].where === 'hq');
 export const FRONT_TECHS = Object.keys(CONFIG.tech).filter((t) => CONFIG.tech[t].where === 'front');
+/** Höchstzahl je Druckgebäude: Stufe der Limit-Forschung -> erlaubte Anzahl (Index = Stufe) */
+export const CAPS: Record<string, { tech: string; max: number[] }> = {
+  outpost: { tech: 'outCap', max: [1, 3, 5, 7, 10, 13, 16, 20, 24, 28, 34] },
+  tower: { tech: 'towerCap', max: [2, 4, 6, 9, 12, 15, 20] },
+  transport: { tech: 'transCap', max: [150, 250, 400, 600, 850, 1150, 1500, 1900, 2400, 3000] },
+};
+/** Gebäudearten, die zum Transport-Limit zählen */
+export const TRANSPORT = ['belt', 'tunnel', 'splitter', 'filter', 'trash'];
+/** Limit-Gruppe einer Gebäudeart (Transportteile teilen sich ein Limit) */
+export const capGroup = (kind: Kind) => (TRANSPORT.includes(kind) ? 'transport' : kind);
+export function capOf(kind: Kind, tech: Record<string, number>): number {
+  const c = CAPS[capGroup(kind)];
+  if (!c) return Infinity;
+  return c.max[Math.min(tech[c.tech] ?? 0, c.max.length - 1)];
+}
 export function techFor(kind: Kind): string {
   return RECIPES[kind]?.tech || PRESSURE[kind]?.tech || '';
 }

@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
-import { CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
+import { CAPS, capGroup, capOf, CONFIG, FRONT_TECHS, HQ_TECHS, ITEM, ITEMS, ITEM_NAME, KIND_NAME, Kind, MINING, PRESSURE, RECIPES, costName, size, techCost, techFor } from './config';
 import SimWorker from './worker?worker';
 import { renderStats } from './stats';
 import { CanvasPen, glyph, mix } from './glyphs';
@@ -648,12 +648,21 @@ function bAtTile(x: number, y: number) {
   const i = occ[y * W + x];
   return i ? S.blds[i - 1] : null;
 }
+/** Zahl eigener Gebäude einer Art (für Gebäude-Limits) */
+function countOwn(kind: string) {
+  if (!S) return 0;
+  let n = 0;
+  const g = capGroup(kind);
+  for (const b of S.blds) if (b.p === ME() && capGroup(b.kind) === g) n++;
+  return n;
+}
+const atCap = (kind: string) => !!CAPS[capGroup(kind)] && !!S && countOwn(kind) >= capOf(kind, S.players[ME()].tech);
 function locked(kind: string) {
   const need = techFor(kind);
   return !!need && !!S && !S.players[ME()].tech[need];
 }
 function canPlace(kind: Kind, x: number, y: number) {
-  if (locked(kind)) return false;
+  if (locked(kind) || atCap(kind)) return false;
   const one = size(kind) === 1;
   for (const [xx, yy] of cells(size(kind), x, y)) {
     if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
@@ -1232,7 +1241,7 @@ function updateResearch() {
       const def = CONFIG.tech[t];
       const lvl = me.tech[t];
       const cost = techCost(t, lvl);
-      const multi = def.costs.length > 1;
+      const multi = def.costs.length > 1 || !!def.endless;
       const title = `${def.name.split(':')[0]}${multi && cost ? ` ${lvl + 1}` : ''}`;
       if (!cost) {
         html += `<div class="rs done"><b>${title}</b><span>✓</span></div>`;
@@ -1308,7 +1317,8 @@ function updateHud() {
     b.classList.toggle('locked', lk);
     if (lk) b.dataset.lock = techFor(b.dataset.id!) === 'tier3' ? 'Stufe 3' : 'Stufe 2';
     const r = b.querySelector<HTMLElement>('.rate')!;
-    const txt = shortRate(b.dataset.id!);
+    const cid = b.dataset.id!;
+    const txt = CAPS[capGroup(cid)] ? [`${countOwn(cid)}/${capOf(cid, S.players[ME()].tech)}`, shortRate(cid)].filter(Boolean).join(' · ') : shortRate(cid);
     if (r.textContent !== txt) r.textContent = txt;
     const full = `${KIND_NAME[b.dataset.id as Kind] ?? 'Abreißen'} (Taste ${TOOLS.find((t) => t.id === b.dataset.id)!.key})`;
     if (b.title !== full) b.title = full;
@@ -1421,6 +1431,7 @@ function cardHtml(kind: string, b?: any): string {
     const list = dep ? [[String(dep), MINING[dep]] as const] : Object.entries(MINING);
     h += `<div class="flowrow">${list.map(([i, m]) => chip(+i, Math.round(perMin(m.time) * f * 10) / 10)).join('<em>/</em>')}<small>pro Minute</small></div>`;
   } else if (kind === 'belt' || kind === 'tunnel') h += kv('Durchsatz', rates('belt'));
+  if (!b && CAPS[capGroup(kind)] && S) h += `<div class="${atCap(kind) ? 'warn' : 'muted'}">${capGroup(kind) === 'transport' ? 'Transportteile' : 'Gebaut'} ${countOwn(kind)} von ${capOf(kind, S.players[ME()].tech)}${atCap(kind) ? ': Limit erreicht, mehr per Forschung im Haupthaus' : ''}</div>`;
   if (!b && locked(kind)) h += `<div class="warn">Gesperrt: erst ${techFor(kind) === 'tier3' ? 'Stufe 3' : 'Stufe 2'} im Haupthaus erforschen</div>`;
   if (b && b.busy !== undefined && kind !== 'hq') {
     if (kind === 'filter' && b.dep) h += `<div class="chips"><span><i class="dot" style="background:${hex(ITEMS[b.dep].color)}"></i>${ITEM_NAME[b.dep]} läuft geradeaus</span></div>`;
@@ -1608,7 +1619,7 @@ function setupOnline() {
 }
 
 // Version sichtbar machen und prüfen, ob schon eine neuere veröffentlicht ist (Browser-Cache)
-const VERSION = '0.28';
+const VERSION = '0.29';
 $('ver').textContent = `Prototyp ${VERSION} · ${BUILD.slice(0, 7)}`;
 async function checkVersion() {
   try {

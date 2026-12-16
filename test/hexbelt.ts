@@ -4,6 +4,7 @@ import { step } from '../src/hex';
 import { Sim } from '../src/sim/sim';
 const s = new Sim(1, [null, null]);
 s.players[0].tech.tier2 = 1;
+s.players[0].tech.outCap = 5; // mehrere Ausleger erlauben
 const hq = s.buildings.get(s.hqId[0])!;
 const P = (kind: string, x: number, y: number, dir = 0) => s.apply({ t: 'place', p: 0, kind, x, y, dir });
 let fails = 0;
@@ -124,6 +125,18 @@ for (let d = 0; d < 6; d++) {
   void tb;
   s.apply({ t: 'place', p: 0, kind: 'filter', x: f[0], y: f[1], dir: 0 });
   ok(s.at(...f)!.dep === ITEM.emerald, 'Erneut anklicken wechselt auf Smaragd');
+}
+
+// 6) Gebäude-Limit: ohne Forschung nur so viele Ausleger, wie das Limit erlaubt
+{
+  const t = new Sim(1, [null, null]);
+  const h = t.buildings.get(t.hqId[0])!;
+  let n = 0;
+  for (let k = 0; k < 4; k++) {
+    t.apply({ t: 'place', p: 0, kind: 'outpost', x: h.x - 5 + 3 * k, y: h.y + 5, dir: 0 });
+  }
+  for (const b of t.buildings.values()) if (b.p === 0 && b.kind === 'outpost') n++;
+  ok(n === 1, `Ohne Forschung nur ein Ausleger (${n})`);
 }
 console.log(fails ? `${fails} Fehler` : 'alles ok');
 process.exit(fails ? 1 : 0);
