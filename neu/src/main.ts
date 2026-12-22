@@ -72,9 +72,13 @@ function zoome(faktor: number, x: number, y: number) {
 const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
 
 const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === ich + 1;
+/** eigenes Band: Verteiler und Untergrund dürfen an seine Stelle */
+const ersetzbar = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'band' && b.p === ich; };
+const fest = (f: number) => karte.belegt.has(f) && !ersetzbar(f);
 const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
   bauverbot(art, felder(art, x, y, d, sp), {
-    belegt: (f) => karte.belegt.has(f),
+    // ein Verteiler darf ein eigenes Band ersetzen
+    belegt: (f) => (art === 'verteiler' ? !ersetzbar(f) : true) && karte.belegt.has(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
@@ -130,7 +134,7 @@ const grabung = (x: number, y: number) => (einstieg ? tunnelWeg(einstieg, [x, y]
 function tunnelWeg(von: [number, number], nach: [number, number]) {
   if (!inKarte(...von) || !inKarte(...nach)) return null;
   const gesperrt = gesperrtUnten(), a = feld(...von), e = feld(...nach);
-  if (a === e || karte.belegt.has(e) || gesperrt.has(e) || gesperrt.has(a) || karte.belegt.has(a) || !eigen(a) || !eigen(e)) return null;
+  if (a === e || fest(e) || gesperrt.has(e) || gesperrt.has(a) || fest(a) || !eigen(a) || !eigen(e)) return null;
   return untergrundWeg((f) => gesperrt.has(f), a, e);
 }
 
@@ -216,7 +220,7 @@ function vorschau() {
   }
   if (werkzeug === 'band' && zug) return karte.vorschau(bandGeister(), zug.anker.slice(1).map((a) => feld(a.x, a.y)));
   if (werkzeug === 'untergrund') {
-    if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir, ok: !b, einstieg: true }]);
+    if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir: b?.art === 'band' ? b.dir : dir, ok: !inKarte(x, y) || !fest(feld(x, y)), einstieg: true }]);
     const weg = grabung(x, y);
     return karte.vorschau(
       [{ art: 'untergrund', x: einstieg[0], y: einstieg[1], dir, ok: true, einstieg: true }, { art: 'untergrund', x, y, dir, ok: !!weg, einstieg: false }],
@@ -224,7 +228,8 @@ function vorschau() {
     );
   }
   const [ax, ay] = anker(werkzeug, x, y);
-  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir, spiegel, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
+  const d = werkzeug === 'verteiler' && b?.art === 'band' ? b.dir : dir;
+  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
 }
 
 function waehle(w: Werkzeug) {
@@ -267,7 +272,7 @@ function zeiger() {
     } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
     else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null };
     else if (werkzeug === 'untergrund') {
-      if (!einstieg) { if (inKarte(x, y) && !bei(x, y)) einstieg = [x, y]; }
+      if (!einstieg) { if (inKarte(x, y) && !fest(feld(x, y))) einstieg = [x, y]; }
       else if (grabung(x, y)) {
         sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
         einstieg = null;

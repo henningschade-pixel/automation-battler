@@ -13,9 +13,9 @@ export const NAMEN: Record<Art, string> = {
 
 export const ERKLAERUNG: Record<Art, string> = {
   extraktor: 'Fördert, was unter ihm liegt, und gibt es nach vorne ab. Nur auf Vorkommen.',
-  band: 'Trägt Waren. Nimmt von hinten und von den Seiten an.',
-  verteiler: 'Gibt Waren reihum auf alle wegführenden Bänder.',
-  untergrund: 'Führt unter Bändern und Gebäuden hindurch: erst den Einstieg, dann den Ausstieg anklicken. Der Einstieg nimmt nur von hinten an.',
+  band: 'Trägt Waren. Nimmt von hinten und von den Seiten an. Maustaste halten und ziehen, C setzt einen Anker.',
+  verteiler: 'Gibt Waren reihum auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.',
+  untergrund: 'Führt unter Bändern und Gebäuden hindurch: erst den Einstieg, dann den Ausstieg anklicken. Der Einstieg nimmt nur von hinten an. Beide lassen sich direkt auf ein Band setzen.',
   muell: 'Vernichtet alles, von jeder Seite.',
   zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',

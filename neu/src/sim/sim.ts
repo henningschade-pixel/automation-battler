@@ -168,6 +168,13 @@ export class Sim {
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
       if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
+      else if (c.art === 'verteiler' && alt?.art === 'band' && alt.p === c.p && this.eigen(c.p, alt.felder[0])) {
+        // Verteiler auf ein eigenes Band: er übernimmt Richtung und Ware
+        this.entferne(alt);
+        const neu = this.setze('verteiler', c.p, c.x, c.y, alt.dir);
+        neu.ware = alt.ware;
+        neu.alter = alt.alter;
+      }
       else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel);
     } else if (c.t === 'dig') graben(this, c);
     else if (c.t === 'research') this.erforsche(c.p, c.was);
