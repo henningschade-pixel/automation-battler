@@ -1,9 +1,11 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { KARTE } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { zulauf } from './bauen';
 import { bandBild, bauBild, KACHEL } from './grafik';
+import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
 
 export const T = 32; // Weltmaß je Feld
@@ -24,6 +26,9 @@ export class Karte {
   private marken = new Graphics();
   private oben = new Container();
   private warenSprites: Sprite[] = [];
+  // Bilder laden nachträglich: diese Sprites bekommen ihres, sobald es da ist
+  private offen: { s: Sprite; ware: number; groesse: number }[] = [];
+  private namen: Text[] = [];
   private zulaeufe = new Map<number, number>();
   private tex = new Map<string, Texture>();
   private waren: Float64Array = new Float64Array(0);
@@ -38,7 +43,10 @@ export class Karte {
     host.appendChild(this.app.canvas);
     this.welt.addChild(this.grund, this.gebaeude, this.warenEbene, this.unten, this.marken, this.oben);
     this.app.stage.addChild(this.welt);
-    this.app.ticker.add(() => this.zeichneWaren());
+    this.app.ticker.add(() => {
+      this.ladeBilder();
+      this.zeichneWaren();
+    });
   }
 
   private textur(name: string, male: () => HTMLCanvasElement) {
@@ -50,6 +58,8 @@ export class Karte {
   setzeKarte(vorkommen: number[]) {
     this.vorkommen = vorkommen;
     this.grund.removeChildren().forEach((c) => c.destroy());
+    this.offen = [];
+    this.namen = [];
     const g = new Graphics();
     g.rect(0, 0, W * T, H * T).fill(0x1a2027);
     for (let x = 0; x <= W; x++) g.moveTo(x * T, 0).lineTo(x * T, H * T);
@@ -59,14 +69,42 @@ export class Karte {
     vorkommen.forEach((w, f) => {
       if (!w) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
-      g.rect(x + 1, y + 1, T - 2, T - 2).fill({ color: 0xffffff, alpha: 0.07 });
-      const s = new Sprite(warenTextur(w));
-      s.anchor.set(0.5);
-      s.position.set(x + T / 2, y + T / 2);
-      s.alpha = 0.55;
-      s.label = String(w);
-      this.grund.addChild(s);
+      g.rect(x + 1, y + 1, T - 2, T - 2).fill({ color: w < 4 ? FARBTOENE[w] : '#c3cad3', alpha: w < 4 ? 0.3 : 0.14 });
+      this.grund.addChild(this.warenSprite(w, x + T / 2, y + T / 2, T * 0.72));
     });
+    // Namen an jedem Vorkommen, auch auf der gedrehten Hälfte
+    for (const v of KARTE.vorkommen)
+      for (const [x, y] of [[v.x, v.y], [W - 1 - v.x, H - 1 - v.y]]) {
+        const t = new Text({ text: vorkommenName(vorkommen[feld(x, y)]), style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
+        t.anchor.set(0.5, 1);
+        t.position.set((x + 0.5) * T, (y - Math.floor(v.r)) * T);
+        this.grund.addChild(t);
+        this.namen.push(t);
+      }
+  }
+
+  private warenSprite(ware: number, x: number, y: number, groesse: number) {
+    const s = new Sprite();
+    s.anchor.set(0.5);
+    s.position.set(x, y);
+    s.visible = false;
+    this.offen.push({ s, ware, groesse });
+    return s;
+  }
+
+  private ladeBilder() {
+    this.offen = this.offen.filter(({ s, ware, groesse }) => {
+      if (s.destroyed) return false;
+      const t = warenTextur(ware);
+      if (t === Texture.EMPTY) return true;
+      s.texture = t;
+      s.width = s.height = groesse;
+      s.visible = true;
+      return false;
+    });
+    // Namen bleiben beim Herauszoomen lesbar
+    const mass = Math.max(1, 0.9 / this.welt.scale.x);
+    for (const t of this.namen) t.scale.set(mass);
   }
 
   private lege(s: Sprite, art: BauBild['art'], felder: number[], dir: number) {
@@ -98,6 +136,10 @@ export class Karte {
       this.lege(s, b.art, b.felder, b.dir);
       if (b.p === 1) s.tint = 0xff9a88;
       this.gebaeude.addChild(s);
+      if (b.art === 'extraktor') {
+        const f = b.felder[0];
+        this.gebaeude.addChild(this.warenSprite(this.vorkommen[f], ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
+      }
     }
     this.zeichneUnter();
   }
