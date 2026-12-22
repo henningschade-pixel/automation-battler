@@ -1,0 +1,47 @@
+// Reine Planung für die Eingabe: Welche Befehle ergibt ein Zug mit der Maus? Ohne Zeichnen, damit testbar.
+
+export interface Stueck { x: number; y: number; dir: number; ok: boolean }
+export type Belegung = (x: number, y: number) => { art: string; dir: number } | undefined;
+
+const nach = (dx: number, dy: number) => (dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3);
+
+/** Felder von a nach b in höchstens zwei geraden Stücken */
+export function strecke(ax: number, ay: number, bx: number, by: number, xZuerst: boolean): [number, number][] {
+  const out: [number, number][] = [[ax, ay]];
+  let x = ax, y = ay;
+  const laufeX = () => { while (x !== bx) out.push([(x += Math.sign(bx - x)), y]); };
+  const laufeY = () => { while (y !== by) out.push([x, (y += Math.sign(by - y))]); };
+  if (xZuerst) { laufeX(); laufeY(); } else { laufeY(); laufeX(); }
+  return out;
+}
+
+/**
+ * Bandzug: Gebäude auf dem Weg werden übersprungen. Ein fremdes Band mitten im Weg oder am Ziel bleibt, wie es
+ * ist (am Ziel mündet der Zug seitlich ein, mitten im Weg ist das Stück gesperrt: dafür ist der Untergrund da).
+ * Nur das Anfangsfeld darf ein bestehendes Band umlenken, um es zu verlängern.
+ */
+export function planeBaender(weg: [number, number][], dirEinzeln: number, bei: Belegung): Stueck[] {
+  const out: Stueck[] = [];
+  weg.forEach(([x, y], i) => {
+    const vor = weg[i + 1], zurueck = weg[i - 1];
+    const dir = vor ? nach(vor[0] - x, vor[1] - y) : zurueck ? nach(x - zurueck[0], y - zurueck[1]) : dirEinzeln;
+    const alt = bei(x, y);
+    if (alt && alt.art !== 'band') return;
+    if (alt && i > 0 && alt.dir !== dir) {
+      if (i < weg.length - 1) out.push({ x, y, dir, ok: false });
+      return;
+    }
+    out.push({ x, y, dir, ok: true });
+  });
+  return out;
+}
+
+/**
+ * Von welcher Seite wird ein Band gespeist? Liefert die Laufrichtung der ankommenden Ware: die eigene, wenn
+ * von hinten gespeist wird oder unklar ist, sonst die des einzigen seitlichen Zulaufs (Kurve).
+ */
+export function zulauf(dir: number, liefert: (richtungDerWare: number) => boolean): number {
+  if (liefert(dir)) return dir;
+  const seiten = [(dir + 1) % 4, (dir + 3) % 4].filter(liefert);
+  return seiten.length === 1 ? seiten[0] : dir;
+}

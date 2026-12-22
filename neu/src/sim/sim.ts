@@ -51,6 +51,7 @@ export class Sim {
   belegt = new Int32Array(W * H); // Gebäude-ID je Feld
   unter = new Int32Array(W * H); // Untergrund: ID des Einstiegs, dessen Weg hier läuft
   naechste = 1;
+  stand = 0; // zählt jede Änderung an Gebäuden, nur für die Anzeige
   befehle: Befehl[] = [];
   seiten: Seite[] = [0, 1].map(() => ({ forschung: { band: 0, maschine: 0 }, punkte: 0, geliefert: STUFEN.map(() => 0) }));
 
@@ -73,6 +74,7 @@ export class Sim {
       partner: 0, einstieg: false, weg: [], schlange: [],
     };
     this.bauten.set(b.id, b);
+    this.stand++;
     for (const f of b.felder) this.belegt[f] = b.id;
     return b;
   }
@@ -86,6 +88,7 @@ export class Sim {
 
   entferne(b: Bau) {
     this.bauten.delete(b.id);
+    this.stand++;
     for (const f of b.felder) this.belegt[f] = 0;
     for (const f of b.weg) this.unter[f] = 0;
     const o = this.bauten.get(b.partner);
@@ -98,7 +101,7 @@ export class Sim {
   anwenden(c: Befehl) {
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
-      if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) alt.dir = dir; // Band umdrehen, Ware bleibt liegen
+      if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
       else if (this.darfSetzen(c.art, c.x, c.y, dir)) this.setze(c.art, c.p, c.x, c.y, dir);
     } else if (c.t === 'dig') graben(this, c);
     else {

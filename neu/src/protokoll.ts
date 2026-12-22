@@ -1,0 +1,55 @@
+// Nachrichten zwischen Anzeige und Simulation (Web Worker)
+import type { Art } from './sim/raster';
+import type { Befehl } from './sim/sim';
+
+export type AnWorker =
+  | { t: 'befehl'; c: Befehl }
+  | { t: 'tempo'; v: number } // 0 = Pause
+  | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
+  | { t: 'neu'; lasttest?: boolean };
+
+export interface BauBild {
+  id: number;
+  art: Art;
+  p: number;
+  x: number;
+  y: number;
+  dir: number;
+  felder: number[];
+  einstieg: boolean;
+  partner: number;
+  weg: number[];
+}
+
+/** Maschinenzustand: 0 arbeitet, 1 Ausgang voll, 2 Eingang fehlt */
+export type Lage = 0 | 1 | 2;
+
+export interface InfoBild {
+  id: number;
+  art: Art;
+  ware: number;
+  wartet: boolean;
+  ein: number[];
+  aus: number[];
+  arbeit: number[];
+  laeuft: boolean;
+  anteil: number; // Fortschritt des laufenden Takts, 0..1
+  auslastung: number; // Prozent der letzten 30 s
+  unterwegs: number; // Untergrund
+  vorkommen: number;
+}
+
+export type VonWorker =
+  | { t: 'karte'; vorkommen: number[] }
+  | { t: 'bauten'; liste: BauBild[] }
+  | {
+      t: 'stand';
+      tick: number;
+      tempo: number;
+      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld
+      takt: number; // Ticks je Bandfeld
+      lagen: [id: number, lage: Lage][];
+      punkte: number;
+      geliefert: number[];
+      info: InfoBild | null;
+    };
