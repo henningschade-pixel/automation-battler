@@ -1,0 +1,57 @@
+// Namen, Rezepte und die Erklärung der Infokarte
+import type { InfoBild } from '../protokoll';
+import { code } from '../sim/formen';
+import { eingaenge, istMaschine } from '../sim/lage';
+import type { Art } from '../sim/raster';
+import { stufeVon } from '../sim/stufen';
+
+export const NAMEN: Record<Art, string> = {
+  extraktor: 'Extraktor', band: 'Förderband', verteiler: 'Verteiler', untergrund: 'Untergrund', muell: 'Müllschlucker',
+  zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', vortex: 'Vortex',
+};
+
+export const ERKLAERUNG: Record<Art, string> = {
+  extraktor: 'Fördert, was unter ihm liegt, und gibt es nach vorne ab. Nur auf Vorkommen.',
+  band: 'Trägt Waren. Nimmt von hinten und von den Seiten an.',
+  verteiler: 'Gibt Waren reihum auf alle wegführenden Bänder.',
+  untergrund: 'Führt unter Bändern und Gebäuden hindurch: erst den Einstieg, dann den Ausstieg anklicken. Der Einstieg nimmt nur von hinten an.',
+  muell: 'Vernichtet alles, von jeder Seite.',
+  zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
+  rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
+  stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
+  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
+  vortex: 'Nimmt die fünf Zielformen an und zählt Punkte.',
+};
+
+export const FARBNAMEN = ['', 'Rot', 'Grün', 'Blau'];
+export const warenName = (w: number) => (!w ? 'nichts' : w < 4 ? `Farbe ${FARBNAMEN[w]}` : code(w));
+
+/** Bauschritte je Stufe, für die Zielleiste */
+export const REZEPTE = [
+  'Kreis fördern und zerschneiden. Die linke Ausgabe (Osthälfte) ist Stufe 1, die rechte in den Müll.',
+  'Quadrat fördern und zerschneiden, die rechte Ausgabe (Westhälfte) nehmen. Im Stapler: Stufe 1 in den linken, das halbe Quadrat in den rechten Eingang.',
+  'Stufe 2 in den Färber (links), rote Farbe rechts.',
+  'Halben Kreis (Osthälfte) blau färben und im Rotor einmal drehen. Im Stapler: Stufe 3 links, der blaue Halbkreis rechts.',
+  'Stern fördern und grün färben. Im Stapler: Stufe 4 links, der grüne Stern rechts.',
+];
+
+const SEITE = ['links', 'rechts'];
+
+/** Was tut das Gebäude gerade, und warum steht es? */
+export function lageText(i: InfoBild): { text: string; warnung: boolean } {
+  const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
+  if (i.art === 'vortex') return ok('Liefere Zielformen an eine beliebige Seite.');
+  if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund') {
+    if (!i.ware) return ok('leer');
+    if (!i.wartet) return ok('befördert');
+    return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware) || i.ware < 4 ? '' : ' (der Vortex nimmt diese Form nicht an)'}.`);
+  }
+  if (!istMaschine(i.art)) return ok('');
+  const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${SEITE[k]})` : ''}` : '')).filter(Boolean);
+  if (i.laeuft) return ok('arbeitet');
+  if (voll.length) return w(`Ausgang voll: ${voll.join(', ')} wartet. Davor muss ein Band oder eine passende Maschine sein.`);
+  const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k]);
+  if (!fehlt.length) return ok('beginnt');
+  const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${k ? 'rechten' : 'linken'} Eingang` : '');
+  return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);
+}

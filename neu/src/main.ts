@@ -1,14 +1,300 @@
-// Zwischenstand: Schauseite der Formen. Das Spielfeld kommt mit den nächsten Etappen.
-import { FARBE, STUFEN } from './config';
+// Oberfläche: Kamera, Bauleiste, Eingabe, Infokarte, Zielleiste.
+import { STUFEN } from './config';
+import { planeBaender, strecke } from './ansicht/bauen';
+import { bauBild } from './ansicht/grafik';
+import { Geist, Karte, T } from './ansicht/karte';
+import { ERKLAERUNG, lageText, NAMEN, REZEPTE, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
+import type { AnWorker, BauBild, InfoBild, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
+import { eingaenge, istMaschine } from './sim/lage';
+import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
+import { untergrundWeg } from './sim/transport';
 
-const GROESSEN = [96, 32, 16];
-const karte = (name: string, ware: number, code = '') =>
-  `<figure><div class="bilder">${GROESSEN.map((g) => warenBild(ware, g)).join('')}</div><figcaption><b>${name}</b>${code ? `<code>${code}</code>` : ''}</figcaption></figure>`;
-const gruppe = (titel: string, karten: string[]) => `<h2>${titel}</h2><div class="reihe">${karten.join('')}</div>`;
+declare const __BUILD__: string;
 
-document.getElementById('formen')!.innerHTML =
-  gruppe('Die fünf Stufen', STUFEN.map((s, i) => karte(`Stufe ${i + 1}`, parse(s.form), s.form))) +
-  gruppe('Grundformen', [['Kreis', 'CuCuCuCu'], ['Quadrat', 'RuRuRuRu'], ['Stern', 'SuSuSuSu']].map(([n, c]) => karte(n, parse(c), c))) +
-  gruppe('Farben', [karte('Rot', FARBE.rot), karte('Grün', FARBE.gruen), karte('Blau', FARBE.blau)]);
+const $ = (id: string) => document.getElementById(id)!;
+const karte = new Karte();
+const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+const sende = (m: AnWorker) => worker.postMessage(m);
+
+type Werkzeug = Art | 'abriss' | null;
+const WERKZEUGE: [Werkzeug, string, string][] = [
+  ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['untergrund', '4', 'Untergrund'], ['muell', '5', 'Müll'],
+  ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['abriss', 'X', 'Abreißen'],
+];
+
+let werkzeug: Werkzeug = null;
+let dir = 0;
+let maus: [number, number] | null = null; // Feld unter der Maus
+let zug: { x: number; y: number; xZuerst: boolean | null } | null = null; // laufender Bandzug
+let einstieg: [number, number] | null = null; // gesetzter, noch nicht gegrabener Untergrund-Einstieg
+let abreissen = false;
+let schieben: { x: number; y: number } | null = null;
+let untergrundAn = false;
+let infoId = 0;
+let info: InfoBild | null = null;
+let tempo = 1;
+
+// ---------- Kamera ----------
+function einpassen(ganz: boolean) {
+  const { width, height } = karte.app.screen;
+  const z = ganz ? Math.min(width / (W * T), height / (H * T)) : Math.min(1.5, width / (32 * T));
+  karte.welt.scale.set(z);
+  if (ganz) karte.welt.position.set((width - W * T * z) / 2, (height - H * T * z) / 2);
+  else karte.welt.position.set(width / 2 - 18 * T * z, height / 2 - 28.5 * T * z); // eigene Basis
+}
+function zoome(faktor: number, x: number, y: number) {
+  const w = karte.welt, z = Math.max(0.18, Math.min(3, w.scale.x * faktor)), f = z / w.scale.x;
+  w.position.set(x - (x - w.x) * f, y - (y - w.y) * f);
+  w.scale.set(z);
+}
+
+// ---------- Eingabe ----------
+const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
+
+function darf(art: Art, x: number, y: number, d: number) {
+  const fs = felder(art, x, y, d);
+  return !!fs && fs.every((f) => !karte.belegt.has(f)) && (art !== 'extraktor' || karte.vorkommen[fs[0]] > 0);
+}
+function setze(art: Art, x: number, y: number) {
+  sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir } });
+}
+function abriss(x: number, y: number) {
+  const b = bei(x, y);
+  if (b && b.p === 0 && b.art !== 'vortex') sende({ t: 'befehl', c: { t: 'remove', p: 0, x, y } });
+}
+const bandPlan = () => {
+  if (!zug || !maus) return [];
+  return planeBaender(strecke(zug.x, zug.y, maus[0], maus[1], zug.xZuerst ?? true), dir, bei);
+};
+const gesperrtUnten = () => {
+  const belegt = new Set<number>();
+  for (const b of karte.bauten.values()) if (b.art === 'untergrund') { belegt.add(b.felder[0]); b.weg.forEach((f) => belegt.add(f)); }
+  return belegt;
+};
+function grabung(x: number, y: number) {
+  if (!einstieg) return null;
+  const gesperrt = gesperrtUnten(), a = feld(...einstieg), e = feld(x, y);
+  if (a === e || karte.belegt.has(e) || gesperrt.has(e) || gesperrt.has(a) || karte.belegt.has(a)) return null;
+  return untergrundWeg((f) => gesperrt.has(f), a, e);
+}
+
+function vorschau() {
+  const b = maus ? bei(...maus) : undefined;
+  karte.zeigeUnter(untergrundAn || werkzeug === 'untergrund', b?.art === 'untergrund' ? b.id : 0);
+  if (!maus) return karte.vorschau([]);
+  const [x, y] = maus;
+  if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === 0 && b.art !== 'vortex' ? b : null);
+  if (!werkzeug) return karte.vorschau([]);
+  if (werkzeug === 'band' && zug) return karte.vorschau(bandPlan().map((s): Geist => ({ art: 'band', ...s })));
+  if (werkzeug === 'untergrund') {
+    if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir, ok: !b, einstieg: true }]);
+    const weg = grabung(x, y);
+    return karte.vorschau(
+      [{ art: 'untergrund', x: einstieg[0], y: einstieg[1], dir, ok: true, einstieg: true }, { art: 'untergrund', x, y, dir, ok: !!weg, einstieg: false }],
+      weg ?? [],
+    );
+  }
+  karte.vorschau([{ art: werkzeug, x, y, dir, ok: darf(werkzeug, x, y, dir) }]);
+}
+
+function waehle(w: Werkzeug) {
+  werkzeug = w === werkzeug ? null : w;
+  zug = einstieg = null;
+  for (const k of $('werkzeuge').children) k.classList.toggle('an', (k as HTMLElement).dataset.w === werkzeug);
+  $('hinweis').textContent = werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
+  vorschau();
+}
+
+function feldVon(e: PointerEvent): [number, number] {
+  const r = karte.app.canvas.getBoundingClientRect(), w = karte.welt;
+  return [Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T)];
+}
+
+function zeiger() {
+  const c = karte.app.canvas;
+  c.addEventListener('contextmenu', (e) => e.preventDefault());
+  c.addEventListener('pointerdown', (e) => {
+    c.setPointerCapture(e.pointerId);
+    maus = feldVon(e);
+    const [x, y] = maus;
+    if (e.button === 2) {
+      if (zug || einstieg) zug = einstieg = null;
+      else abreissen = true, abriss(x, y);
+    } else if (e.button === 1 || !werkzeug) {
+      schieben = { x: e.clientX, y: e.clientY };
+      infoId = bei(x, y)?.id ?? 0;
+      sende({ t: 'info', id: infoId });
+      if (!infoId) zeigeInfo(null);
+    } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
+    else if (werkzeug === 'band') zug = { x, y, xZuerst: null };
+    else if (werkzeug === 'untergrund') {
+      if (!einstieg) { if (inKarte(x, y) && !bei(x, y)) einstieg = [x, y]; }
+      else if (grabung(x, y)) {
+        sende({ t: 'befehl', c: { t: 'dig', p: 0, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
+        einstieg = null;
+      }
+    } else if (darf(werkzeug, x, y, dir)) setze(werkzeug, x, y);
+    vorschau();
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (schieben) {
+      karte.welt.x += e.clientX - schieben.x;
+      karte.welt.y += e.clientY - schieben.y;
+      schieben = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    const neu = feldVon(e);
+    if (maus && neu[0] === maus[0] && neu[1] === maus[1]) return;
+    maus = neu;
+    // die erste Bewegung des Zugs legt fest, welches gerade Stück zuerst kommt
+    if (zug && zug.xZuerst === null) zug.xZuerst = Math.abs(maus[0] - zug.x) >= Math.abs(maus[1] - zug.y);
+    if (abreissen) abriss(...maus);
+    vorschau();
+  });
+  const ende = (e: PointerEvent) => {
+    if (zug) {
+      maus = feldVon(e);
+      for (const s of bandPlan()) if (s.ok) sende({ t: 'befehl', c: { t: 'place', p: 0, art: 'band', x: s.x, y: s.y, dir: s.dir } });
+      zug = null;
+    }
+    abreissen = false;
+    schieben = null;
+    vorschau();
+  };
+  c.addEventListener('pointerup', ende);
+  c.addEventListener('pointercancel', () => { zug = null; abreissen = false; schieben = null; });
+  c.addEventListener('pointerleave', () => { if (!zug) { maus = null; vorschau(); } });
+  c.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = c.getBoundingClientRect();
+    zoome(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+}
+
+function setzeTempo(v: number) {
+  tempo = v;
+  sende({ t: 'tempo', v });
+  for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.classList.toggle('an', +k.dataset.tempo! === v);
+}
+
+function taste(e: KeyboardEvent) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
+  if (w) waehle(w[0]);
+  else if (k === 'r') { dir = (dir + (e.shiftKey ? 3 : 1)) % 4; vorschau(); zeigeRichtung(); }
+  else if (k === 'escape') { if (zug || einstieg) zug = einstieg = null; else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
+  else if (k === 'u') { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); }
+  else if (k === 'f') einpassen(true);
+  else if (k === 'p' || k === ' ') { e.preventDefault(); setzeTempo(tempo ? 0 : 1); }
+  else {
+    const s: Record<string, number> = { a: 0, arrowleft: 0, d: 2, arrowright: 2, w: 1, arrowup: 1, s: 3, arrowdown: 3 };
+    if (k in s) { karte.welt.x += DX[s[k]] * 90; karte.welt.y += DY[s[k]] * 90; }
+  }
+}
+
+// ---------- Anzeigen ----------
+const bild = (ware: number, g = 20) => (ware ? warenBild(ware, g) : '<i class="leer"></i>');
+const zeigeRichtung = () => ($('richtung').textContent = `Richtung ${['→', '↓', '←', '↑'][dir]}`);
+
+let infoText = '';
+function zeigeInfo(i: InfoBild | null) {
+  info = i;
+  const el = $('info');
+  el.hidden = !info;
+  if (!info) return void (infoText = el.innerHTML = '');
+  const l = lageText(info);
+  const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
+  const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
+  let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
+  if (istMaschine(info.art)) {
+    for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${k ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
+    info.arbeit.forEach((w) => (teile += zeile('In Arbeit', ware(w))));
+    info.aus.forEach((w, k) => w && (teile += zeile(info!.art === 'zerschneider' ? `Fertig ${k ? 'rechts' : 'links'}` : 'Fertig', ware(w))));
+    if (info.art === 'extraktor') teile += zeile('Vorkommen', ware(info.vorkommen));
+    teile += `<div class="balken"><i style="width:${Math.round(info.anteil * 100)}%"></i></div>`;
+    teile += zeile('Auslastung (30 s)', `${info.auslastung} %`);
+  } else if (info.ware) teile += zeile('Auf dem Feld', ware(info.ware));
+  if (info.art === 'untergrund') teile += zeile('Unter der Erde', `${info.unterwegs} Stück`);
+  teile += `<p class="${l.warnung ? 'warn' : ''}">${l.text}</p>`;
+  if (teile !== infoText) el.innerHTML = infoText = teile;
+}
+
+let zielText = '';
+function zeigeZiele(punkte: number, geliefert: number[]) {
+  const t = `${punkte}|${geliefert}`;
+  if (t === zielText) return;
+  zielText = t;
+  $('punkte').textContent = String(punkte);
+  geliefert.forEach((n, i) => ($(`anzahl${i}`).textContent = String(n)));
+}
+
+function baueLeisten() {
+  $('ziele').innerHTML = STUFEN.map((s, i) => `<button data-stufe="${i}" title="Stufe ${i + 1}: ${s.form}">${warenBild(parse(s.form), 30)}<span>Stufe ${i + 1}<b id="anzahl${i}">0</b></span></button>`).join('');
+  for (const k of $('ziele').querySelectorAll<HTMLElement>('button'))
+    k.addEventListener('click', () => {
+      const i = +k.dataset.stufe!;
+      $('hinweis').textContent = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${REZEPTE[i]}`;
+    });
+  $('werkzeuge').innerHTML = WERKZEUGE.map(([w, t, n]) => {
+    const symbol = w === 'abriss' ? '<em>✕</em>' : `<img alt="" src="${bauBild(w!).toDataURL()}">`;
+    return `<button data-w="${w}" title="${n} (Taste ${t})">${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
+  }).join('');
+  for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => waehle(k.dataset.w as Werkzeug));
+  for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.addEventListener('click', () => setzeTempo(+k.dataset.tempo!));
+  $('drehen').addEventListener('click', () => { dir = (dir + 1) % 4; zeigeRichtung(); vorschau(); });
+  $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
+  $('ganz').addEventListener('click', () => einpassen(true));
+  $('neustart').addEventListener('click', () => { if (confirm('Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
+  $('hilfeknopf').addEventListener('click', () => ($('hilfe').hidden = false));
+  $('hilfezu').addEventListener('click', () => ($('hilfe').hidden = true));
+  $('rezepte').innerHTML = REZEPTE.map((r, i) => `<li>${warenBild(parse(STUFEN[i].form), 26)} <span>${r}</span></li>`).join('');
+}
+
+// ---------- Start ----------
+const lasttest = () => location.hash.includes('lasttest');
+function starte() {
+  infoId = 0;
+  zeigeInfo(null);
+  zug = einstieg = null;
+  sende({ t: 'neu', lasttest: lasttest() });
+  setzeTempo(1);
+}
+
+worker.onmessage = (e: MessageEvent<VonWorker>) => {
+  const m = e.data;
+  if (m.t === 'karte') karte.setzeKarte(m.vorkommen);
+  else if (m.t === 'bauten') { karte.setzeBauten(m.liste); vorschau(); }
+  else {
+    karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen);
+    zeigeZiele(m.punkte, m.geliefert);
+    const s = Math.floor(m.tick / 20);
+    $('zeit').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (infoId) zeigeInfo(m.info);
+  }
+};
+
+async function neueVersion() {
+  try {
+    const r = await fetch(`../version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (r.ok && (await r.json()).build !== __BUILD__) $('neueversion').hidden = false;
+  } catch { /* offline: später noch einmal */ }
+}
+
+await karte.init($('spiel'));
+baueLeisten();
+zeiger();
+addEventListener('keydown', taste);
+einpassen(false);
+waehle(null);
+zeigeRichtung();
+starte();
+if (lasttest()) einpassen(true);
+addEventListener('hashchange', () => location.reload());
+$('neuladen').addEventListener('click', () => location.reload());
+if (!import.meta.env.DEV) setInterval(neueVersion, 60000);
+
+// Bilder je Sekunde: für die Abnahme (mindestens 50 mit 2.000 Bändern, Adresse mit #lasttest)
+setInterval(() => ($('bps').textContent = `${Math.round(karte.app.ticker.FPS)} Bilder/s`), 500);

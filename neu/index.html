@@ -2,27 +2,75 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Automation-Battler (neu)</title>
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark}
-body{margin:0;padding:24px 16px;background:#12161a;color:#e8edf2;font:14px/1.45 system-ui,sans-serif}
-main{max-width:900px;margin:0 auto}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px}
-p{color:#9aa6b2;margin:0}a{color:#3aa0ff}
-.reihe{display:flex;flex-wrap:wrap;gap:12px}
-figure{margin:0;padding:14px;background:#1c2228;border:1px solid #2c343d;border-radius:10px;display:grid;gap:10px}
-.bilder{display:flex;gap:14px;align-items:center}
-figcaption{display:grid;gap:2px}code{color:#9aa6b2;font-size:11px}
+:root{color-scheme:dark;--panel:#1c2228;--line:#2c343d;--ink:#e8edf2;--dim:#9aa6b2;--blau:#3aa0ff}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#12161a;color:var(--ink);font:13px/1.45 system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);overflow:hidden}
+button{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer}
+button:hover{border-color:#4a5562}
+button.an{background:var(--blau);border-color:var(--blau);color:#06121f}
+header,footer{background:var(--panel);padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
+header .rest{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#ziele,#werkzeuge{display:flex;flex-wrap:wrap;gap:4px}
+#ziele button{display:flex;gap:6px;align-items:center;padding:2px 8px}
+#ziele span{display:grid;text-align:left;font-size:11px;line-height:1.2}#ziele b{font-size:14px}
+.stand{display:grid;font-size:11px;color:var(--dim);line-height:1.2}.stand b{font-size:18px;color:var(--ink)}
+#werkzeuge button{display:flex;align-items:center;gap:6px;min-height:40px}
+#werkzeuge img{height:28px;max-width:28px;object-fit:contain}#werkzeuge em{font-style:normal;width:28px}
+kbd{font:700 11px system-ui,sans-serif;background:#0d1013;color:var(--dim);border-radius:4px;padding:1px 5px}
+#hinweis{flex-basis:100%;color:var(--dim);min-height:19px}
+#spiel{position:relative;overflow:hidden;touch-action:none}
+#spiel canvas{display:block}
+#info{position:absolute;left:10px;bottom:10px;width:310px;max-height:calc(100% - 20px);overflow:auto;background:#151a1fee;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;pointer-events:none}
+#info[hidden],#hilfe[hidden],#neueversion[hidden]{display:none}
+#info h3{margin:0;font-size:16px}#info p{margin:0;color:#c9d2db}#info p.warn{color:#ffb020}
+.kv{display:flex;justify-content:space-between;gap:8px;align-items:center;color:var(--dim)}.kv b{color:var(--ink);display:flex;gap:6px;align-items:center;text-align:right}
+.kv code{font-size:11px;word-break:break-all}.leer{display:inline-block;width:22px;height:22px}
+.balken{height:6px;background:#0d1013;border-radius:3px;overflow:hidden}.balken i{display:block;height:100%;background:#7fd38a}
+#hilfe{position:fixed;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:5}
+#hilfe>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 22px;max-width:620px;width:94vw;max-height:90vh;overflow:auto}
+#hilfe h2{margin:0 0 8px}#hilfe ol{padding:0;list-style:none;display:grid;gap:8px}#hilfe li{display:flex;gap:10px;align-items:center}#hilfe li svg{flex:none}
+#neueversion{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9;background:#163049;border:1px solid var(--blau);border-radius:8px;padding:8px 12px}
+.ein{color:#59d98e}.aus{color:#ffb020}
 </style>
 </head>
 <body>
-<main>
-  <h1>Automation-Battler, neu</h1>
-  <p>Zwischenstand: die Formen des neuen Spiels in drei Größen. Gebaut werden kann noch nicht. <a href="../">Zum spielbaren Spiel</a></p>
-  <div id="formen"></div>
-</main>
+<header>
+  <div class="stand">Zeit<b id="zeit">0:00</b></div>
+  <div class="stand">Punkte<b id="punkte">0</b></div>
+  <div id="ziele"></div>
+  <div class="rest">
+    <span id="bps" style="color:var(--dim)"></span>
+    <button data-tempo="0">Pause</button><button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="4">4×</button><button data-tempo="8">8×</button>
+    <button id="unterknopf">Untergrund <kbd>U</kbd></button>
+    <button id="ganz">Ganze Karte <kbd>F</kbd></button>
+    <button id="neustart">Neu</button>
+    <button id="hilfeknopf">Hilfe</button>
+  </div>
+</header>
+<div id="spiel"><div id="info" hidden></div></div>
+<footer>
+  <div id="werkzeuge"></div>
+  <button id="drehen"><span id="richtung">Richtung →</span> <kbd>R</kbd></button>
+  <div id="hinweis"></div>
+</footer>
+<div id="hilfe">
+  <div>
+    <h2>Die Werkstatt</h2>
+    <p>Fördere Formen, verarbeite sie und bringe die fünf Zielformen in deinen Vortex (den blauen Wirbel links). Gegner und Gebiet fehlen noch, du darfst überall bauen.</p>
+    <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>
+    <p><kbd>1</kbd>–<kbd>9</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder rechte Maustaste abreißen, <kbd>Esc</kbd> abwählen, <kbd>Leertaste</kbd> Pause, <kbd>WASD</kbd> Karte schieben. Bänder mit der Maus ziehen.</p>
+    <ol id="rezepte"></ol>
+    <p><button id="hilfezu" class="an">Los geht's</button> <a href="../" style="color:var(--blau);margin-left:12px">Zum bisherigen Spiel</a></p>
+  </div>
+</div>
+<div id="neueversion" hidden>Es gibt eine neuere Version. <button id="neuladen" class="an">Neu laden</button></div>
 <script type="module" src="/neu/src/main.ts"></script>
 </body>
 </html>
