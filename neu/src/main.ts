@@ -1,9 +1,10 @@
 // Oberfläche: Kamera, Bauleiste, Eingabe, Infokarte, Zielleiste.
 import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, STUFEN } from './config';
-import { planeBaender, strecke } from './ansicht/bauen';
+import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
+import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
-import { ERKLAERUNG, FORSCHUNGEN, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, FORSCHUNGEN, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import type { AnWorker, BauBild, InfoBild, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
@@ -20,16 +21,21 @@ const karte = new Karte();
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const sende = (m: AnWorker) => worker.postMessage(m);
 
-type Werkzeug = Art | 'abriss' | null;
+type Werkzeug = Art | 'abriss' | 'auswahl' | null;
 const WERKZEUGE: [Werkzeug, string, string][] = [
   ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['untergrund', '4', 'Untergrund'], ['muell', '5', 'Müll'],
-  ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['posten', '0', 'Frontposten'], ['abriss', 'X', 'Abreißen'],
+  ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['posten', '0', 'Frontposten'], ['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'],
 ];
 
 let werkzeug: Werkzeug = null;
 let dir = 0;
 let maus: [number, number] | null = null; // Feld unter der Maus
-let zug: { x: number; y: number; xZuerst: boolean | null } | null = null; // laufender Bandzug
+// laufender Bandzug: Start und weitere Anker; xZuerst gilt für das Stück ab dem letzten Anker
+let zug: { anker: Anker[]; xZuerst: boolean | null } | null = null;
+let spiegel = false; // neue Maschinen mit dem zweiten Feld links
+let rahmen: [number, number] | null = null; // Ecke, an der das Auswahlrechteck begonnen hat
+let auswahl = new Set<number>();
+let vorlage: Vorlage | null = null; // Kopie an der Maus
 let einstieg: [number, number] | null = null; // gesetzter, noch nicht gegrabener Untergrund-Einstieg
 let abreissen = false;
 let schieben: { x: number; y: number } | null = null;
@@ -60,8 +66,8 @@ function zoome(faktor: number, x: number, y: number) {
 const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
 
 const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === 1;
-const verbot = (art: Art, x: number, y: number, d: number) =>
-  bauverbot(art, felder(art, x, y, d), {
+const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
+  bauverbot(art, felder(art, x, y, d, sp), {
     belegt: (f) => karte.belegt.has(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
@@ -69,11 +75,11 @@ const verbot = (art: Art, x: number, y: number, d: number) =>
     posten: stand.posten,
     postenMax: 1 + stand.forschung.posten,
   });
-const darf = (art: Art, x: number, y: number, d: number) => verbot(art, x, y, d) === null;
+const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
 function setze(art: Art, x: number, y: number) {
-  sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir } });
+  sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir, spiegel } });
 }
 function abriss(x: number, y: number) {
   const b = bei(x, y);
@@ -81,32 +87,128 @@ function abriss(x: number, y: number) {
 }
 const bandPlan = () => {
   if (!zug || !maus) return [];
-  return planeBaender(strecke(zug.x, zug.y, maus[0], maus[1], zug.xZuerst ?? true), dir, bei);
+  return planeBaender(wegUeber(zug.anker, maus, zug.xZuerst ?? true), dir, bei);
 };
+/** Anker an der Maus: der Zug führt ab hier in einem neuen Winkel weiter */
+function setzeAnker() {
+  if (!zug || !maus || !inKarte(...maus)) return;
+  const letzter = zug.anker[zug.anker.length - 1];
+  if (letzter.x === maus[0] && letzter.y === maus[1]) return;
+  letzter.xZuerst = zug.xZuerst ?? true;
+  zug.anker.push({ x: maus[0], y: maus[1], xZuerst: true });
+  zug.xZuerst = null;
+  vorschau();
+}
+function nimmAnker(): boolean {
+  if (!zug || zug.anker.length < 2) return false;
+  zug.anker.pop();
+  zug.xZuerst = zug.anker[zug.anker.length - 1].xZuerst;
+  vorschau();
+  return true;
+}
+/** Die geplanten Bänder als Vorschau, schon mit ihren Ecken */
+function bandGeister(): Geist[] {
+  const plan = bandPlan();
+  return plan.map((s, i): Geist => {
+    const vor = plan[i - 1];
+    const zu = vor?.ok ? vor.dir : zulauf(s.dir, (d) => karte.liefert(feld(s.x, s.y), d));
+    return { art: 'band', ...s, kurve: kurveVon(s.dir, zu) };
+  });
+}
 const gesperrtUnten = () => {
   const belegt = new Set<number>();
   for (const b of karte.bauten.values()) if (b.art === 'untergrund') { belegt.add(b.felder[0]); b.weg.forEach((f) => belegt.add(f)); }
   return belegt;
 };
-function grabung(x: number, y: number) {
-  if (!einstieg) return null;
-  const gesperrt = gesperrtUnten(), a = feld(...einstieg), e = feld(x, y);
+const grabung = (x: number, y: number) => (einstieg ? tunnelWeg(einstieg, [x, y]) : null);
+function tunnelWeg(von: [number, number], nach: [number, number]) {
+  if (!inKarte(...von) || !inKarte(...nach)) return null;
+  const gesperrt = gesperrtUnten(), a = feld(...von), e = feld(...nach);
   if (a === e || karte.belegt.has(e) || gesperrt.has(e) || gesperrt.has(a) || karte.belegt.has(a) || !eigen(a) || !eigen(e)) return null;
   return untergrundWeg((f) => gesperrt.has(f), a, e);
+}
+
+/** Was beim Ablegen der Kopie an dieser Stelle entstünde */
+function ablegen(v: Vorlage, mx: number, my: number) {
+  const teile = v.teile.map((t) => ({ ...t, x: mx + t.x, y: my + t.y }));
+  const tunnel = v.tunnel.map((t) => {
+    const von: [number, number] = [mx + t.x0, my + t.y0], nach: [number, number] = [mx + t.x1, my + t.y1];
+    return { ...t, x0: von[0], y0: von[1], x1: nach[0], y1: nach[1], ok: !!tunnelWeg(von, nach) };
+  });
+  // Ecken der kopierten Bänder: was aus der Kopie selbst in sie hineinliefert
+  const ausgang = new Set<string>();
+  for (const t of teile) for (const f of felder(t.art, t.x, t.y, t.dir, t.spiegel) ?? []) if (t.art !== 'muell') ausgang.add(`${f},${t.dir}`);
+  for (const t of tunnel) if (inKarte(t.x1, t.y1)) ausgang.add(`${feld(t.x1, t.y1)},${t.dir}`);
+  const geister: Geist[] = teile.map((t) => {
+    const kurve = t.art === 'band' ? kurveVon(t.dir, zulauf(t.dir, (d) => inKarte(t.x - DX[d], t.y - DY[d]) && ausgang.has(`${feld(t.x - DX[d], t.y - DY[d])},${d}`))) : 0;
+    return { ...t, kurve, ok: darf(t.art, t.x, t.y, t.dir, t.spiegel) };
+  });
+  for (const t of tunnel) geister.push(
+    { art: 'untergrund', x: t.x0, y: t.y0, dir: t.einDir, ok: t.ok, einstieg: true },
+    { art: 'untergrund', x: t.x1, y: t.y1, dir: t.dir, ok: t.ok, einstieg: false },
+  );
+  return { teile, tunnel, geister };
+}
+function fuegeEin(x: number, y: number) {
+  const { teile, tunnel, geister } = ablegen(vorlage!, x, y);
+  teile.forEach(({ art, x, y, dir, spiegel }, i) => {
+    if (geister[i].ok) sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir, spiegel } });
+  });
+  for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) sende({ t: 'befehl', c: { t: 'dig', p: 0, x0, y0, x1, y1, dir, einDir } });
+}
+const gewaehlt = () => [...auswahl].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
+function kopiereAuswahl() {
+  if (!auswahl.size) return;
+  vorlage = kopiere(gewaehlt());
+  auswahl = new Set();
+  zeigeAuswahl();
+}
+function loescheAuswahl() {
+  for (const b of gewaehlt()) sende({ t: 'befehl', c: { t: 'remove', p: 0, x: b.x, y: b.y } });
+  auswahl = new Set();
+  zeigeAuswahl();
+}
+/** Hinweiszeile und Knöpfe passend zu Auswahl und Kopie */
+function zeigeAuswahl() {
+  $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+  if (werkzeug === 'auswahl')
+    grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf löscht, Esc hebt auf.`
+      : ERKLAERUNG_AUSWAHL;
+  vorschau();
+}
+function drehen(um = 1) {
+  if (vorlage) for (let i = 0; i < um; i++) vorlage = drehe(vorlage);
+  else dir = (dir + um) % 4;
+  zeigeRichtung();
+  vorschau();
+}
+function spiegeln() {
+  if (vorlage) vorlage = spiegle(vorlage);
+  else {
+    spiegel = !spiegel;
+    $('spiegeln').classList.toggle('an', spiegel);
+  }
+  vorschau();
 }
 
 function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
-  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
+  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
   $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + (nein && !b ? nein : grundhinweis);
   karte.zeigeUnter(untergrundAn || werkzeug === 'untergrund', b?.art === 'untergrund' ? b.id : 0);
-  if (!maus) return karte.vorschau([]);
+  if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
   if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === 0 && b.art !== 'vortex' ? b : null);
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
-  if (werkzeug === 'band' && zug) return karte.vorschau(bandPlan().map((s): Geist => ({ art: 'band', ...s })));
+  if (werkzeug === 'auswahl') {
+    if (vorlage) return karte.vorschau(ablegen(vorlage, x, y).geister);
+    const markiert = (rahmen ? waehleAus([...karte.bauten.values()], rahmen, maus) : gewaehlt()).flatMap((b) => b.felder);
+    return karte.vorschau([], [], null, null, markiert, rahmen && [...rahmen, x, y]);
+  }
+  if (werkzeug === 'band' && zug) return karte.vorschau(bandGeister(), zug.anker.slice(1).map((a) => feld(a.x, a.y)));
   if (werkzeug === 'untergrund') {
     if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir, ok: !b, einstieg: true }]);
     const weg = grabung(x, y);
@@ -116,14 +218,16 @@ function vorschau() {
     );
   }
   const [ax, ay] = anker(werkzeug, x, y);
-  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
+  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir, spiegel, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
 }
 
 function waehle(w: Werkzeug) {
   werkzeug = w === werkzeug ? null : w;
-  zug = einstieg = null;
+  zug = einstieg = rahmen = vorlage = null;
+  auswahl = new Set();
+  $('kopieren').hidden = $('loeschen').hidden = true;
   for (const k of $('werkzeuge').children) k.classList.toggle('an', (k as HTMLElement).dataset.w === werkzeug);
-  grundhinweis = werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
+  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
   vorschau();
 }
 
@@ -141,7 +245,12 @@ function zeiger() {
     const [x, y] = maus;
     if (e.button === 2) {
       if (zug || einstieg) zug = einstieg = null;
+      else if (werkzeug === 'auswahl') { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
       else abreissen = true, abriss(x, y);
+    } else if (e.button === 0 && (werkzeug === 'auswahl' || (!werkzeug && e.shiftKey))) {
+      if (!werkzeug) waehle('auswahl');
+      if (vorlage) fuegeEin(x, y);
+      else rahmen = [x, y];
     } else if (e.button === 1 || !werkzeug) {
       schieben = { x: e.clientX, y: e.clientY };
       infoId = bei(x, y)?.id ?? 0;
@@ -150,17 +259,22 @@ function zeiger() {
       const ziel = bei(x, y);
       if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === 0) $('forschung').hidden = false;
     } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
-    else if (werkzeug === 'band') zug = { x, y, xZuerst: null };
+    else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null };
     else if (werkzeug === 'untergrund') {
       if (!einstieg) { if (inKarte(x, y) && !bei(x, y)) einstieg = [x, y]; }
       else if (grabung(x, y)) {
         sende({ t: 'befehl', c: { t: 'dig', p: 0, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
         einstieg = null;
       }
-    } else if (darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
+    } else if (werkzeug !== 'auswahl' && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
     vorschau();
   });
   c.addEventListener('pointermove', (e) => {
+    // rechte Taste während des Bandzugs: letzten Anker zurücknehmen, ohne Anker den Zug abbrechen
+    if (zug && e.button === 2 && e.buttons & 2) {
+      if (!nimmAnker()) zug = null;
+      vorschau();
+    }
     if (schieben) {
       karte.welt.x += e.clientX - schieben.x;
       karte.welt.y += e.clientY - schieben.y;
@@ -171,7 +285,10 @@ function zeiger() {
     if (maus && neu[0] === maus[0] && neu[1] === maus[1]) return;
     maus = neu;
     // die erste Bewegung des Zugs legt fest, welches gerade Stück zuerst kommt
-    if (zug && zug.xZuerst === null) zug.xZuerst = Math.abs(maus[0] - zug.x) >= Math.abs(maus[1] - zug.y);
+    if (zug && zug.xZuerst === null) {
+      const a = zug.anker[zug.anker.length - 1];
+      zug.xZuerst = Math.abs(maus[0] - a.x) >= Math.abs(maus[1] - a.y);
+    }
     if (abreissen) abriss(...maus);
     vorschau();
   });
@@ -181,13 +298,18 @@ function zeiger() {
       for (const s of bandPlan()) if (s.ok) sende({ t: 'befehl', c: { t: 'place', p: 0, art: 'band', x: s.x, y: s.y, dir: s.dir } });
       zug = null;
     }
+    if (rahmen) {
+      auswahl = new Set(waehleAus([...karte.bauten.values()], rahmen, feldVon(e)).map((b) => b.id));
+      rahmen = null;
+      zeigeAuswahl();
+    }
     abreissen = false;
     schieben = null;
     vorschau();
   };
   c.addEventListener('pointerup', ende);
-  c.addEventListener('pointercancel', () => { zug = null; abreissen = false; schieben = null; });
-  c.addEventListener('pointerleave', () => { if (!zug) { maus = null; vorschau(); } });
+  c.addEventListener('pointercancel', () => { zug = rahmen = null; abreissen = false; schieben = null; });
+  c.addEventListener('pointerleave', () => { if (!zug && !rahmen) { maus = null; vorschau(); } });
   c.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = c.getBoundingClientRect();
@@ -202,13 +324,19 @@ function setzeTempo(v: number) {
 }
 
 function taste(e: KeyboardEvent) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (zug && k === 'c') return setzeAnker();
+  if (zug && k === 'backspace') { e.preventDefault(); nimmAnker(); return; }
+  if (auswahl.size && k === 'c') return kopiereAuswahl();
+  if (auswahl.size && (k === 'delete' || k === 'backspace' || k === 'x')) { e.preventDefault(); return loescheAuswahl(); }
   const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
   if (w) waehle(w[0]);
   else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
-  else if (k === 'r') { dir = (dir + (e.shiftKey ? 3 : 1)) % 4; vorschau(); zeigeRichtung(); }
-  else if (k === 'escape') { $('forschung').hidden = true; if (zug || einstieg) zug = einstieg = null; else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
+  else if (k === 'r') drehen(e.shiftKey ? 3 : 1);
+  else if (k === 'm') spiegeln();
+  else if (k === 'escape') { $('forschung').hidden = true; if (zug || einstieg) zug = einstieg = null; else if (vorlage || auswahl.size) { vorlage = null; auswahl = new Set(); zeigeAuswahl(); } else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
   else if (k === 'u') { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); }
   else if (k === 'f') einpassen(true);
   else if (k === 'p' || k === ' ') { e.preventDefault(); setzeTempo(tempo ? 0 : 1); }
@@ -232,10 +360,11 @@ function zeigeInfo(i: InfoBild | null) {
   const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
   let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
+  if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
   if (istMaschine(info.art)) {
-    for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${k ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
+    for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${!!k !== info!.spiegel ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
     info.arbeit.forEach((w) => (teile += zeile('In Arbeit', ware(w))));
-    info.aus.forEach((w, k) => w && (teile += zeile(info!.art === 'zerschneider' ? `Fertig ${k ? 'rechts' : 'links'}` : 'Fertig', ware(w))));
+    info.aus.forEach((w, k) => w && (teile += zeile(info!.art === 'zerschneider' ? `Fertig ${!!k !== info!.spiegel ? 'rechts' : 'links'}` : 'Fertig', ware(w))));
     if (info.art === 'extraktor') teile += zeile('Vorkommen', ware(info.vorkommen));
     teile += `<div class="balken"><i style="width:${Math.round(info.anteil * 100)}%"></i></div>`;
     teile += zeile('Auslastung (30 s)', `${info.auslastung} %`);
@@ -285,12 +414,15 @@ function baueLeisten() {
       $('hinweis').textContent = grundhinweis = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${REZEPTE[i]}`;
     });
   $('werkzeuge').innerHTML = WERKZEUGE.map(([w, t, n]) => {
-    const symbol = w === 'abriss' ? '<em>✕</em>' : `<img alt="" src="${bauBild(w!).toDataURL()}">`;
+    const symbol = w === 'abriss' ? '<em>✕</em>' : w === 'auswahl' ? '<em>▭</em>' : `<img alt="" src="${bauBild(w!).toDataURL()}">`;
     return `<button data-w="${w}" title="${n} (Taste ${t})">${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
   }).join('');
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => waehle(k.dataset.w as Werkzeug));
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.addEventListener('click', () => setzeTempo(+k.dataset.tempo!));
-  $('drehen').addEventListener('click', () => { dir = (dir + 1) % 4; zeigeRichtung(); vorschau(); });
+  $('drehen').addEventListener('click', () => drehen());
+  $('spiegeln').addEventListener('click', spiegeln);
+  $('kopieren').addEventListener('click', kopiereAuswahl);
+  $('loeschen').addEventListener('click', loescheAuswahl);
   $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
   $('ganz').addEventListener('click', () => einpassen(true));
   $('neustart').addEventListener('click', () => { if (confirm('Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
@@ -310,7 +442,9 @@ const lasttest = () => location.hash.includes('lasttest');
 function starte() {
   infoId = 0;
   zeigeInfo(null);
-  zug = einstieg = null;
+  zug = einstieg = rahmen = vorlage = null;
+  auswahl = new Set();
+  $('kopieren').hidden = $('loeschen').hidden = true;
   sende({ t: 'neu', lasttest: lasttest() });
   beendet = false;
   $('ende').hidden = $('forschung').hidden = true;
@@ -320,7 +454,12 @@ function starte() {
 worker.onmessage = (e: MessageEvent<VonWorker>) => {
   const m = e.data;
   if (m.t === 'karte') karte.setzeKarte(m.vorkommen);
-  else if (m.t === 'bauten') { karte.setzeBauten(m.liste); vorschau(); }
+  else if (m.t === 'bauten') {
+    karte.setzeBauten(m.liste);
+    auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
+    $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+    vorschau();
+  }
   else {
     karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen);
     karte.setzeLand(m.herr, m.wert);

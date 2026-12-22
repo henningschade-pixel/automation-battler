@@ -44,7 +44,7 @@ function info(): InfoBild | null {
   const m = messung.get(b.id);
   const takt = GEBAEUDE[b.art].takt * 100;
   return {
-    id: b.id, art: b.art, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
+    id: b.id, art: b.art, spiegel: b.spiegel, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
     ein: b.ein, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
     anteil: takt ? Math.min(1, b.fortschritt / takt) : 0,
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
@@ -76,7 +76,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, felder: b.felder,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, felder: b.felder,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });

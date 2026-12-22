@@ -16,6 +16,7 @@ export interface BauBild {
   x: number;
   y: number;
   dir: number;
+  spiegel: boolean;
   felder: number[];
   einstieg: boolean;
   partner: number;
@@ -28,6 +29,7 @@ export type Lage = 0 | 1 | 2;
 export interface InfoBild {
   id: number;
   art: Art;
+  spiegel: boolean;
   ware: number;
   wartet: boolean;
   ein: number[];

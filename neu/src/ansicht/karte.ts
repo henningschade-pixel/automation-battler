@@ -3,7 +3,7 @@ import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js
 import { FRONTPOSTEN, GEBIET, KARTE } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
-import { zulauf } from './bauen';
+import { kurveVon, zulauf } from './bauen';
 import { bandBild, bauBild, KACHEL } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
@@ -11,7 +11,7 @@ import { warenTextur } from './waren';
 export const T = 32; // Weltmaß je Feld
 const MASS = T / KACHEL;
 
-export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean }
+export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1 }
 
 export class Karte {
   app = new Application();
@@ -113,12 +113,12 @@ export class Karte {
     for (const t of this.namen) t.scale.set(mass);
   }
 
-  private lege(s: Sprite, art: BauBild['art'], felder: number[], dir: number) {
+  private lege(s: Sprite, art: BauBild['art'], felder: number[], dir: number, spiegel = false) {
     const xs = felder.map((f) => f % W), ys = felder.map((f) => Math.floor(f / W));
     s.anchor.set(0.5);
     s.position.set(((Math.min(...xs) + Math.max(...xs) + 1) * T) / 2, ((Math.min(...ys) + Math.max(...ys) + 1) * T) / 2);
     s.rotation = art === 'vortex' || art === 'posten' ? 0 : (dir * Math.PI) / 2;
-    s.scale.set(MASS);
+    s.scale.set(MASS, spiegel ? -MASS : MASS); // die Vorlage zeigt nach Osten, gespiegelt also oben und unten getauscht
   }
 
   private bild(art: BauBild['art'], einstieg: boolean) {
@@ -135,11 +135,11 @@ export class Karte {
       if (b.art === 'band') {
         const z = zulauf(b.dir, (d) => this.liefert(b.felder[0], d));
         this.zulaeufe.set(b.id, z);
-        const kurve = z === b.dir ? 0 : z === (b.dir + 1) % 4 ? 1 : -1; // Ware läuft nach Süden = kommt von Norden
+        const kurve = kurveVon(b.dir, z); // Ware läuft nach Süden = kommt von Norden
         t = this.textur(`band${kurve}`, () => bandBild(kurve));
       } else t = this.bild(b.art, b.einstieg);
       const s = new Sprite(t);
-      this.lege(s, b.art, b.felder, b.dir);
+      this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.p === 1) s.tint = 0xff9a88;
       this.gebaeude.addChild(s);
       if (b.art === 'extraktor') {
@@ -185,7 +185,7 @@ export class Karte {
   }
 
   /** Kommt von hinter dem Feld (in Richtung d laufend) Ware an? */
-  private liefert(f: number, d: number): boolean {
+  liefert(f: number, d: number): boolean {
     const q = nachbar(f, (d + 2) % 4);
     const b = q < 0 ? undefined : this.belegt.get(q);
     if (!b || b.art === 'muell' || b.art === 'vortex') return false;
@@ -269,7 +269,7 @@ export class Karte {
   }
 
   /** Bauvorschau: halbtransparente Gebäude, Untergrundweg und Abriss-Markierung */
-  vorschau(geister: Geist[], weg: number[] = [], abriss: BauBild | null = null, reichweite: [number, number] | null = null) {
+  vorschau(geister: Geist[], weg: number[] = [], abriss: BauBild | null = null, reichweite: [number, number] | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
     this.oben.removeChildren().forEach((c) => c.destroy());
     const g = new Graphics();
     this.oben.addChild(g);
@@ -282,16 +282,22 @@ export class Karte {
         for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (inKarte(q.x + i, q.y + j)) felder.push(feld(q.x + i, q.y + j));
       } else
         for (let i = 0; i < breit; i++) {
-          const x = q.x + i * DX[(q.dir + 1) % 4], y = q.y + i * DY[(q.dir + 1) % 4];
+          const seite = (q.dir + (q.spiegel ? 3 : 1)) % 4, x = q.x + i * DX[seite], y = q.y + i * DY[seite];
           if (inKarte(x, y)) felder.push(feld(x, y));
         }
       if (!felder.length) continue;
-      const s = new Sprite(q.art === 'band' ? this.textur('band0', () => bandBild(0)) : this.bild(q.art, q.einstieg ?? true));
-      this.lege(s, q.art, felder, q.dir);
+      const kurve = q.kurve ?? 0;
+      const s = new Sprite(q.art === 'band' ? this.textur(`band${kurve}`, () => bandBild(kurve)) : this.bild(q.art, q.einstieg ?? true));
+      this.lege(s, q.art, felder, q.dir, q.spiegel && breit === 2);
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;
       this.oben.addChild(s);
     }
     if (abriss) for (const f of abriss.felder) g.rect((f % W) * T, Math.floor(f / W) * T, T, T).fill({ color: 0xff4a4a, alpha: 0.4 });
+    for (const f of markiert) g.rect((f % W) * T, Math.floor(f / W) * T, T, T).fill({ color: 0xffd23f, alpha: 0.35 });
+    if (rahmen) {
+      const [ax, ay, bx, by] = rahmen;
+      g.rect(Math.min(ax, bx) * T, Math.min(ay, by) * T, (Math.abs(bx - ax) + 1) * T, (Math.abs(by - ay) + 1) * T).fill({ color: 0xffd23f, alpha: 0.08 }).stroke({ width: 2, color: 0xffd23f });
+    }
   }
 }

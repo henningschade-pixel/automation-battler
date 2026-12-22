@@ -15,6 +15,22 @@ export function strecke(ax: number, ay: number, bx: number, by: number, xZuerst:
   return out;
 }
 
+export interface Anker { x: number; y: number; xZuerst: boolean }
+
+/** Weg vom ersten Anker über alle weiteren zum Ziel. xZuerst jedes Ankers gilt für das Stück, das dort beginnt. */
+export function wegUeber(anker: Anker[], ziel: [number, number], xZuerstLetztes: boolean): [number, number][] {
+  const out: [number, number][] = [];
+  anker.forEach((a, i) => {
+    const n = anker[i + 1];
+    const teil = strecke(a.x, a.y, n ? n.x : ziel[0], n ? n.y : ziel[1], n ? a.xZuerst : xZuerstLetztes);
+    out.push(...(i ? teil.slice(1) : teil));
+  });
+  return out;
+}
+
+/** Bild eines Bandes: 0 gerade, 1 oder -1 Ecke, je nach Laufrichtung der ankommenden Ware */
+export const kurveVon = (dir: number, zu: number): -1 | 0 | 1 => (zu === dir ? 0 : zu === (dir + 1) % 4 ? 1 : -1);
+
 /**
  * Bandzug: Gebäude auf dem Weg werden übersprungen. Ein fremdes Band mitten im Weg oder am Ziel bleibt, wie es
  * ist (am Ziel mündet der Zug seitlich ein, mitten im Weg ist das Stück gesperrt: dafür ist der Untergrund da).
@@ -22,6 +38,7 @@ export function strecke(ax: number, ay: number, bx: number, by: number, xZuerst:
  */
 export function planeBaender(weg: [number, number][], dirEinzeln: number, bei: Belegung): Stueck[] {
   const out: Stueck[] = [];
+  const schon = new Set<string>();
   weg.forEach(([x, y], i) => {
     const vor = weg[i + 1], zurueck = weg[i - 1];
     const dir = vor ? nach(vor[0] - x, vor[1] - y) : zurueck ? nach(x - zurueck[0], y - zurueck[1]) : dirEinzeln;
@@ -31,7 +48,9 @@ export function planeBaender(weg: [number, number][], dirEinzeln: number, bei: B
       if (i < weg.length - 1) out.push({ x, y, dir, ok: false });
       return;
     }
-    out.push({ x, y, dir, ok: true });
+    // ein Zug kreuzt sich nicht selbst: das zweite Mal auf demselben Feld bleibt gesperrt
+    out.push({ x, y, dir, ok: !schon.has(`${x},${y}`) });
+    schon.add(`${x},${y}`);
   });
   return out;
 }
