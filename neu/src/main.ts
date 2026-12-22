@@ -6,7 +6,8 @@ import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, FORSCHUNGEN, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
-import type { AnWorker, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
+import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
+import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
@@ -19,7 +20,12 @@ declare const __BUILD__: string;
 const $ = (id: string) => document.getElementById(id)!;
 const karte = new Karte();
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-const sende = (m: AnWorker) => worker.postMessage(m);
+// im Online-Spiel gehen die Eingaben des Gasts über das Netz statt an den eigenen Worker
+const sende = (m: AnWorker) => {
+  if (m.t === 'befehl' && MP?.started && !tempo) toast('In der Pause wird erst beim Weiterspielen gebaut.');
+  if (!mpLocal(m)) worker.postMessage(m);
+};
+let ich = 0; // eigene Seite: 0 Blau, 1 Rot (nur als Gast einer Online-Partie)
 
 type Werkzeug = Art | 'abriss' | 'auswahl' | null;
 const WERKZEUGE: [Werkzeug, string, string][] = [
@@ -54,7 +60,7 @@ function einpassen(ganz: boolean) {
   const z = ganz ? Math.min(width / (W * T), height / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
   karte.welt.scale.set(z);
   if (ganz) karte.welt.position.set((width - W * T * z) / 2, (height - H * T * z) / 2);
-  else karte.welt.position.set(width / 2 - 18 * T * z, height / 2 - 28.5 * T * z); // eigene Basis
+  else karte.welt.position.set(width / 2 - (ich ? W - 18 : 18) * T * z, height / 2 - (ich ? H - 28.5 : 28.5) * T * z); // eigene Basis
 }
 function zoome(faktor: number, x: number, y: number) {
   const w = karte.welt, z = Math.max(0.18, Math.min(3, w.scale.x * faktor)), f = z / w.scale.x;
@@ -65,7 +71,7 @@ function zoome(faktor: number, x: number, y: number) {
 // ---------- Eingabe ----------
 const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
 
-const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === 1;
+const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === ich + 1;
 const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
   bauverbot(art, felder(art, x, y, d, sp), {
     belegt: (f) => karte.belegt.has(f),
@@ -79,11 +85,11 @@ const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
 function setze(art: Art, x: number, y: number) {
-  sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir, spiegel } });
+  sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel } });
 }
 function abriss(x: number, y: number) {
   const b = bei(x, y);
-  if (b && b.p === 0 && b.art !== 'vortex') sende({ t: 'befehl', c: { t: 'remove', p: 0, x, y } });
+  if (b && b.p === ich && b.art !== 'vortex') sende({ t: 'befehl', c: { t: 'remove', p: ich, x, y } });
 }
 const bandPlan = () => {
   if (!zug || !maus) return [];
@@ -152,9 +158,9 @@ function ablegen(v: Vorlage, mx: number, my: number) {
 function fuegeEin(x: number, y: number) {
   const { teile, tunnel, geister } = ablegen(vorlage!, x, y);
   teile.forEach(({ art, x, y, dir, spiegel }, i) => {
-    if (geister[i].ok) sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir, spiegel } });
+    if (geister[i].ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel } });
   });
-  for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) sende({ t: 'befehl', c: { t: 'dig', p: 0, x0, y0, x1, y1, dir, einDir } });
+  for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) sende({ t: 'befehl', c: { t: 'dig', p: ich, x0, y0, x1, y1, dir, einDir } });
 }
 const gewaehlt = () => [...auswahl].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
 function kopiereAuswahl() {
@@ -164,7 +170,7 @@ function kopiereAuswahl() {
   zeigeAuswahl();
 }
 function loescheAuswahl() {
-  for (const b of gewaehlt()) sende({ t: 'befehl', c: { t: 'remove', p: 0, x: b.x, y: b.y } });
+  for (const b of gewaehlt()) sende({ t: 'befehl', c: { t: 'remove', p: ich, x: b.x, y: b.y } });
   auswahl = new Set();
   zeigeAuswahl();
 }
@@ -201,11 +207,11 @@ function vorschau() {
   karte.zeigeUnter(untergrundAn || werkzeug === 'untergrund', b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
-  if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === 0 && b.art !== 'vortex' ? b : null);
+  if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === ich && b.art !== 'vortex' ? b : null);
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
   if (werkzeug === 'auswahl') {
     if (vorlage) return karte.vorschau(ablegen(vorlage, x, y).geister);
-    const markiert = (rahmen ? waehleAus([...karte.bauten.values()], rahmen, maus) : gewaehlt()).flatMap((b) => b.felder);
+    const markiert = (rahmen ? waehleAus([...karte.bauten.values()], rahmen, maus, ich) : gewaehlt()).flatMap((b) => b.felder);
     return karte.vorschau([], [], null, null, markiert, rahmen && [...rahmen, x, y]);
   }
   if (werkzeug === 'band' && zug) return karte.vorschau(bandGeister(), zug.anker.slice(1).map((a) => feld(a.x, a.y)));
@@ -257,13 +263,13 @@ function zeiger() {
       sende({ t: 'info', id: infoId });
       if (!infoId) zeigeInfo(null);
       const ziel = bei(x, y);
-      if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === 0) $('forschung').hidden = false;
+      if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === ich) $('forschung').hidden = false;
     } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
     else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null };
     else if (werkzeug === 'untergrund') {
       if (!einstieg) { if (inKarte(x, y) && !bei(x, y)) einstieg = [x, y]; }
       else if (grabung(x, y)) {
-        sende({ t: 'befehl', c: { t: 'dig', p: 0, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
+        sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
         einstieg = null;
       }
     } else if (werkzeug !== 'auswahl' && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
@@ -295,11 +301,11 @@ function zeiger() {
   const ende = (e: PointerEvent) => {
     if (zug) {
       maus = feldVon(e);
-      for (const s of bandPlan()) if (s.ok) sende({ t: 'befehl', c: { t: 'place', p: 0, art: 'band', x: s.x, y: s.y, dir: s.dir } });
+      for (const s of bandPlan()) if (s.ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir } });
       zug = null;
     }
     if (rahmen) {
-      auswahl = new Set(waehleAus([...karte.bauten.values()], rahmen, feldVon(e)).map((b) => b.id));
+      auswahl = new Set(waehleAus([...karte.bauten.values()], rahmen, feldVon(e), ich).map((b) => b.id));
       rahmen = null;
       zeigeAuswahl();
     }
@@ -320,10 +326,14 @@ function zeiger() {
 function setzeTempo(v: number) {
   tempo = v;
   sende({ t: 'tempo', v });
+  zeigeTempo(v);
+}
+function zeigeTempo(v: number) {
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.classList.toggle('an', +k.dataset.tempo! === v);
 }
 
 function taste(e: KeyboardEvent) {
+  if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
   const k = e.key.toLowerCase();
   // wer zuschaut, baut nicht
   if (document.body.classList.contains('zuschauen') && !['t', 'u', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
@@ -427,7 +437,9 @@ function baueLeisten() {
   $('loeschen').addEventListener('click', loescheAuswahl);
   $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
   $('ganz').addEventListener('click', () => einpassen(true));
-  $('neustart').addEventListener('click', () => { if (confirm('Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
+  $('neustart').addEventListener('click', () => { if (confirm(MP?.started ? 'Neu beginnen? Das gilt auch für deinen Mitspieler.' : 'Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
+  $('onlineknopf').addEventListener('click', onlineFenster);
+  $('raumchip').addEventListener('click', raumFenster);
   // Gegnerwahl: merken und gleich neu beginnen
   for (const id of ['blau', 'rot']) {
     const w = $(id) as HTMLSelectElement;
@@ -444,7 +456,7 @@ function baueLeisten() {
     });
   }
   $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
-  for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: 0, was: k.dataset.was as Forschung } }));
+  for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: ich, was: k.dataset.was as Forschung } }));
   $('forschknopf').addEventListener('click', () => ($('forschung').hidden = !$('forschung').hidden));
   $('forschzu').addEventListener('click', () => ($('forschung').hidden = true));
   $('nochmal').addEventListener('click', () => starte());
@@ -456,23 +468,103 @@ function baueLeisten() {
 
 // ---------- Start ----------
 const lasttest = () => location.hash.includes('lasttest');
-function starte() {
+/** Anzeige auf den Anfang einer Partie stellen */
+function setzeZurueck() {
   infoId = 0;
   zeigeInfo(null);
   zug = einstieg = rahmen = vorlage = null;
   auswahl = new Set();
   $('kopieren').hidden = $('loeschen').hidden = true;
+  beendet = false;
+  $('ende').hidden = $('forschung').hidden = true;
+}
+function starte() {
+  if (MP?.started) return sende({ t: 'neu', blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
+  setzeZurueck();
   const blau = ($('blau') as HTMLSelectElement).value as Spieler, rot = ($('rot') as HTMLSelectElement).value as Gegner;
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') { waehle(null); grundhinweis = $('hinweis').textContent = 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.'; }
   sende({ t: 'neu', lasttest: lasttest(), blau, rot });
-  beendet = false;
-  $('ende').hidden = $('forschung').hidden = true;
   setzeTempo(1);
+}
+
+// ---------- Online ----------
+function status(titel: string | null, html = '', knoepfe: { text: string; tu: () => void; wichtig?: boolean }[] = []) {
+  $('online').hidden = titel === null;
+  if (titel === null) return;
+  $('onlinetitel').textContent = titel;
+  $('onlinetext').innerHTML = html;
+  $('onlineknoepfe').replaceChildren(...knoepfe.map((k) => {
+    const b = document.createElement('button');
+    b.textContent = k.text;
+    if (k.wichtig) b.className = 'an';
+    b.addEventListener('click', k.tu);
+    return b;
+  }));
+}
+let toastUhr: ReturnType<typeof setTimeout>;
+function toast(t: string) {
+  $('toast').textContent = t;
+  $('toast').hidden = false;
+  clearTimeout(toastUhr);
+  toastUhr = setTimeout(() => ($('toast').hidden = true), 3500);
+}
+function chip() {
+  document.body.classList.toggle('online', !!MP?.started);
+  $('raumchip').hidden = !MP;
+  if (MP) $('raumchip').textContent = `Raum ${MP.code.toUpperCase()} · ${MP.online ? 'verbunden' : 'getrennt'}`;
+}
+function onlineFenster() {
+  if (MP) return raumFenster();
+  const sv = mpSaved();
+  $('hilfe').hidden = true;
+  status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+    { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
+    ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
+    { text: 'Schließen', tu: () => status(null) },
+  ]);
+  const beitreten = () => mpJoin(($('raumcode') as HTMLInputElement).value);
+  $('beitreten').addEventListener('click', beitreten);
+  $('raumcode').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') beitreten(); });
+}
+function raumFenster() {
+  if (!MP) return;
+  status(`Raum ${MP.code.toUpperCase()}`, `<p>Du spielst ${MP.host ? 'Blau und bist Gastgeber' : 'Rot'}. Verbindung: ${MP.online ? 'steht' : 'getrennt'}.</p>`, [
+    { text: 'Weiter', wichtig: true, tu: () => status(null) },
+    { text: 'Raum verlassen', tu: () => void mpLeave(true) },
+  ]);
+}
+/** neue oder neu aufgebaute Online-Partie */
+function netzStart() {
+  const vorher = ich;
+  ich = MP!.host ? 0 : 1;
+  setzeZurueck();
+  document.body.classList.remove('zuschauen');
+  $('hilfe').hidden = true;
+  chip();
+  if (ich !== vorher || !MP!.upTo) einpassen(false);
+}
+
+// ---------- Auswertung ----------
+function zeigeAuswertung(a: Auswertung) {
+  const zeile = (name: string, werte: (string | number)[]) => `<tr><td>${name}</td>${werte.map((w) => `<td>${w}</td>`).join('')}</tr>`;
+  const namen = document.body.classList.contains('zuschauen') ? ['Blau', 'Rot'] : ich ? ['Gegner', 'Du'] : ['Du', 'Gegner'];
+  const ende = a.verlauf.length ? a.verlauf[a.verlauf.length - 1][0] : 0;
+  const max = Math.max(1, ...a.verlauf.flatMap(([, b, r]) => [b, r]));
+  const linie = (p: 1 | 2) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[p]) / max).toFixed(1)}`).join(' ');
+  const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80"><polyline fill="none" stroke="#3aa0ff" stroke-width="2" points="${linie(1)}"/><polyline fill="none" stroke="#ff5b45" stroke-width="2" points="${linie(2)}"/></svg>`;
+  $('auswertung').innerHTML = `<table><tr><th></th>${namen.map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
+    + STUFEN.map((s, i) => zeile(`${warenBild(parse(s.form), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
+    + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].punkte, 0)))
+    + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
+    + zeile('Frontposten am Ende', a.posten)
+    + zeile('Zonen', a.zonen)
+    + '</table>' + kurve;
 }
 
 worker.onmessage = (e: MessageEvent<VonWorker>) => {
   const m = e.data;
+  if (mpFromWorker(m)) return;
   if (m.t === 'karte') karte.setzeKarte(m.vorkommen);
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste);
@@ -480,7 +572,9 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
     vorschau();
   }
-  else {
+  else if (m.t === 'stand') {
+    ich = m.ich;
+    if (MP?.started) { tempo = m.tempo; zeigeTempo(m.tempo); }
     karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen);
     karte.setzeLand(m.herr, m.wert);
     karte.setzeWarnungen(m.warnungen);
@@ -494,14 +588,15 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     const zonen = [1, 2].map((p) => m.herr.filter((h) => h === p).length);
     ($('anteil0') as HTMLElement).style.width = `${(100 * zonen[0]) / m.herr.length}%`;
     ($('anteil1') as HTMLElement).style.width = `${(100 * zonen[1]) / m.herr.length}%`;
-    $('anteil').title = `Gebiet: du ${zonen[0]} Zonen, Gegner ${zonen[1]}`;
+    $('anteil').title = `Gebiet: du ${zonen[ich]} Zonen, Gegner ${zonen[1 - ich]}`;
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
-      const zu = document.body.classList.contains('zuschauen');
-      $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : m.sieger === 0 ? 'Gewonnen' : 'Verloren';
+      const zu = document.body.classList.contains('zuschauen'), gewonnen = m.sieger === ich;
+      $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : gewonnen ? 'Gewonnen' : 'Verloren';
       $('endtext').textContent = m.grund === 'vortex'
-        ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : m.sieger === 0 ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
-        : `Zeit abgelaufen. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[0]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[1]}.`;
+        ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
+        : `Zeit abgelaufen. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[zu ? 0 : ich]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[zu ? 1 : 1 - ich]}.`;
+      if (m.auswertung) zeigeAuswertung(m.auswertung);
       $('ende').hidden = false;
     }
     if (infoId) zeigeInfo(m.info);
@@ -524,8 +619,23 @@ karte.app.resize();
 einpassen(false);
 waehle(null);
 zeigeRichtung();
+mpInit({
+  worker: (m) => worker.postMessage(m),
+  status,
+  toast,
+  chip,
+  start: netzStart,
+  solo: () => { ich = 0; chip(); starte(); einpassen(false); },
+});
 starte();
 if (lasttest()) einpassen(true);
+// Einladungslink: …?raum=code
+const einladung = new URLSearchParams(location.search).get('raum');
+if (einladung) {
+  history.replaceState(null, '', location.pathname);
+  $('hilfe').hidden = true;
+  mpJoin(einladung);
+}
 addEventListener('hashchange', () => location.reload());
 $('neuladen').addEventListener('click', () => location.reload());
 if (!import.meta.env.DEV) setInterval(neueVersion, 60000);
