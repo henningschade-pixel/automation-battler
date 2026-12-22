@@ -1,8 +1,9 @@
 // Rechnet die Partie: 20 Ticks je Sekunde, die Anzeige bekommt nur Abbilder.
-import { BAND_TICKS, GEBAEUDE, TICKS_PRO_SEKUNDE } from './config';
+import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, STUFEN, TICKS_PRO_SEKUNDE } from './config';
 import type { AnWorker, InfoBild, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
 import { istMaschine, lage } from './sim/lage';
+import { nachbar } from './sim/raster';
 import { Sim } from './sim/sim';
 
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
@@ -29,7 +30,8 @@ function lasttest() {
 }
 
 function neu(last: boolean) {
-  sim = new Sim(1);
+  // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
+  sim = new Sim(1, last ? { frei: true } : { uebung: true });
   messung = new Map();
   gesendet = -1;
   if (last) lasttest();
@@ -48,7 +50,24 @@ function info(): InfoBild | null {
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
     unterwegs: (sim.bauten.get(b.einstieg ? b.id : b.partner)?.schlange.length) ?? 0,
     vorkommen: sim.vorkommen[b.felder[0]],
+    vorrat: b.vorrat, kraft: b.kraft || (b.uebung ? STUFEN[b.uebung - 1].druck : 0),
+    aufbau: Math.round((100 * b.aufbau) / FRONTPOSTEN.aufbau),
   };
+}
+
+/** Bänder und Maschinenausgänge vor Vortex oder Frontposten, deren Form dort nicht zählt */
+function warnungen(): number[] {
+  const out: number[] = [];
+  const pruefe = (p: number, f: number, d: number, ware: number) => {
+    const z = sim.bauten.get(sim.belegt[nachbar(f, d)] ?? 0);
+    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && !sim.zaehlt(p, ware)) out.push(f);
+  };
+  for (const b of sim.bauten.values()) {
+    if (b.p !== 0) continue;
+    if (b.ware) pruefe(b.p, b.felder[0], b.dir, b.ware);
+    b.aus.forEach((w, i) => w && pruefe(b.p, b.felder[i], b.dir, w));
+  }
+  return out;
 }
 
 function melde() {
@@ -66,12 +85,14 @@ function melde() {
   const lagen: [number, 0 | 1 | 2][] = [];
   for (const b of sim.bauten.values()) {
     if (b.ware) waren.push(b.id, b.ware, b.alter);
-    if (istMaschine(b.art)) lagen.push([b.id, lage(b)]);
+    if (istMaschine(b.art) || (b.art === 'posten' && b.p === 0)) lagen.push([b.id, lage(b)]);
   }
   const s = sim.seiten[0];
   sende({
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band],
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
+    herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(0), posten: sim.posten(0),
+    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund,
   });
 }
 
@@ -102,7 +123,7 @@ setInterval(() => {
   // nach einer Unterbrechung (Tab im Hintergrund) höchstens eine halbe Sekunde nachholen
   rest = Math.min(rest + ((jetzt - zuletzt) * TICKS_PRO_SEKUNDE * tempo) / 1000, (TICKS_PRO_SEKUNDE / 2) * Math.max(1, tempo));
   zuletzt = jetzt;
-  if (!sim || rest < 1) return;
+  if (!sim || sim.sieger >= 0 || rest < 1) return;
   for (; rest >= 1; rest--) {
     sim.schritt();
     messe();

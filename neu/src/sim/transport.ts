@@ -139,6 +139,7 @@ export function graben(s: Sim, c: Extract<Befehl, { t: 'dig' }>) {
   if (!inKarte(c.x0, c.y0) || !inKarte(c.x1, c.y1)) return;
   const a = feld(c.x0, c.y0), e = feld(c.x1, c.y1);
   if (a === e || s.belegt[a] || s.belegt[e] || s.unter[a] || s.unter[e]) return;
+  if (!s.eigen(c.p, a) || !s.eigen(c.p, e)) return;
   const weg = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', a, e);
   if (!weg) return;
   const ein = s.setze('untergrund', c.p, c.x0, c.y0, richtung(c.einDir ?? c.dir));

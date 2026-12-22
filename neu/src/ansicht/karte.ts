@@ -1,6 +1,6 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { KARTE } from '../config';
+import { FRONTPOSTEN, GEBIET, KARTE } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { zulauf } from './bauen';
@@ -20,6 +20,10 @@ export class Karte {
   belegt = new Map<number, BauBild>();
   vorkommen: number[] = [];
   private grund = new Container();
+  private land = new Graphics();
+  private warnt = new Graphics();
+  private landStand = '';
+  herr: number[] = [];
   private unten = new Graphics();
   private gebaeude = new Container();
   private warenEbene = new Container();
@@ -41,7 +45,9 @@ export class Karte {
   async init(host: HTMLElement) {
     await this.app.init({ resizeTo: host, background: '#12161a', antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
     host.appendChild(this.app.canvas);
-    this.welt.addChild(this.grund, this.gebaeude, this.warenEbene, this.unten, this.marken, this.oben);
+    // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
+    new ResizeObserver(() => this.app.resize()).observe(host);
+    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.unten, this.marken, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -111,7 +117,7 @@ export class Karte {
     const xs = felder.map((f) => f % W), ys = felder.map((f) => Math.floor(f / W));
     s.anchor.set(0.5);
     s.position.set(((Math.min(...xs) + Math.max(...xs) + 1) * T) / 2, ((Math.min(...ys) + Math.max(...ys) + 1) * T) / 2);
-    s.rotation = art === 'vortex' ? 0 : (dir * Math.PI) / 2;
+    s.rotation = art === 'vortex' || art === 'posten' ? 0 : (dir * Math.PI) / 2;
     s.scale.set(MASS);
   }
 
@@ -142,6 +148,40 @@ export class Karte {
       }
     }
     this.zeichneUnter();
+  }
+
+  setzeLand(herr: number[], wert: number[]) {
+    this.herr = herr;
+    // nur neu zeichnen, wenn sich sichtbar etwas geändert hat
+    const stand = herr.join('') + wert.map((v) => Math.round(v / 100)).join();
+    if (stand === this.landStand) return;
+    this.landStand = stand;
+    const g = this.land.clear(), z = GEBIET.zone * T, zw = W / GEBIET.zone;
+    const farbe = [0, 0x3aa0ff, 0xff5b45];
+    herr.forEach((h, i) => {
+      const x = (i % zw) * z, y = Math.floor(i / zw) * z;
+      if (h) g.rect(x, y, z, z).fill({ color: farbe[h], alpha: 0.13 });
+      else if (wert[i]) g.rect(x, y, z, z).fill({ color: farbe[wert[i] > 0 ? 1 : 2], alpha: (0.1 * Math.abs(wert[i])) / GEBIET.kritisch });
+    });
+    // Grenzen
+    herr.forEach((h, i) => {
+      const x = (i % zw) * z, y = Math.floor(i / zw) * z;
+      for (const [j, x0, y0, x1, y1] of [[(i + 1) % zw ? i + 1 : -1, x + z, y, x + z, y + z], [i + zw, x, y + z, x + z, y + z]]) {
+        const n = herr[j];
+        if (n === undefined || n === h) continue;
+        g.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 3, color: farbe[h || n], alpha: 0.8 });
+      }
+    });
+  }
+
+  /** Gelbe Warndreiecke: diese Form zählt am Ziel nicht */
+  setzeWarnungen(felder: number[]) {
+    const g = this.warnt.clear();
+    for (const f of felder) {
+      const x = ((f % W) + 0.5) * T, y = (Math.floor(f / W) + 0.5) * T;
+      g.poly([x, y - 13, x + 13, y + 10, x - 13, y + 10]).fill(0xffd23f).stroke({ width: 2, color: 0x0b0e12 });
+      g.rect(x - 1.5, y - 5, 3, 8).rect(x - 1.5, y + 5, 3, 3).fill(0x0b0e12);
+    }
   }
 
   /** Kommt von hinter dem Feld (in Richtung d laufend) Ware an? */
@@ -229,18 +269,22 @@ export class Karte {
   }
 
   /** Bauvorschau: halbtransparente Gebäude, Untergrundweg und Abriss-Markierung */
-  vorschau(geister: Geist[], weg: number[] = [], abriss: BauBild | null = null) {
+  vorschau(geister: Geist[], weg: number[] = [], abriss: BauBild | null = null, reichweite: [number, number] | null = null) {
     this.oben.removeChildren().forEach((c) => c.destroy());
     const g = new Graphics();
     this.oben.addChild(g);
+    if (reichweite) g.circle((reichweite[0] + 0.5) * T, (reichweite[1] + 0.5) * T, FRONTPOSTEN.reichweite * T).stroke({ width: 3, color: 0x3aa0ff, alpha: 0.5 });
     for (const f of weg) g.circle(((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, 5).fill({ color: 0x3aa0ff, alpha: 0.9 });
     for (const q of geister) {
       const breit = q.art === 'zerschneider' || q.art === 'stapler' || q.art === 'faerber' ? 2 : 1;
       const felder: number[] = [];
-      for (let i = 0; i < breit; i++) {
-        const x = q.x + i * DX[(q.dir + 1) % 4], y = q.y + i * DY[(q.dir + 1) % 4];
-        if (inKarte(x, y)) felder.push(feld(x, y));
-      }
+      if (q.art === 'posten') {
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (inKarte(q.x + i, q.y + j)) felder.push(feld(q.x + i, q.y + j));
+      } else
+        for (let i = 0; i < breit; i++) {
+          const x = q.x + i * DX[(q.dir + 1) % 4], y = q.y + i * DY[(q.dir + 1) % 4];
+          if (inKarte(x, y)) felder.push(feld(x, y));
+        }
       if (!felder.length) continue;
       const s = new Sprite(q.art === 'band' ? this.textur('band0', () => bandBild(0)) : this.bild(q.art, q.einstieg ?? true));
       this.lege(s, q.art, felder, q.dir);

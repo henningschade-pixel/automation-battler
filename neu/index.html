@@ -14,7 +14,7 @@ body{margin:0;background:#12161a;color:var(--ink);font:13px/1.45 system-ui,sans-
 button{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer}
 button:hover{border-color:#4a5562}
 button.an{background:var(--blau);border-color:var(--blau);color:#06121f}
-header,footer{background:var(--panel);padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+header,footer{user-select:none;background:var(--panel);padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
 header .rest{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 #ziele,#werkzeuge{display:flex;flex-wrap:wrap;gap:4px}
@@ -22,7 +22,7 @@ header .rest{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:ce
 #ziele span{display:grid;text-align:left;font-size:11px;line-height:1.2}#ziele b{font-size:14px}
 .stand{display:grid;font-size:11px;color:var(--dim);line-height:1.2}.stand b{font-size:18px;color:var(--ink)}
 #werkzeuge button{display:flex;align-items:center;gap:6px;min-height:40px}
-#werkzeuge img{height:28px;max-width:28px;object-fit:contain}#werkzeuge em{font-style:normal;width:28px}
+#werkzeuge img{height:28px;width:28px;object-fit:contain}#werkzeuge em{font-style:normal;width:28px}
 kbd{font:700 11px system-ui,sans-serif;background:#0d1013;color:var(--dim);border-radius:4px;padding:1px 5px}
 #hinweis{flex-basis:100%;color:var(--dim);min-height:19px}
 #spiel{position:relative;overflow:hidden;touch-action:none}
@@ -36,6 +36,18 @@ kbd{font:700 11px system-ui,sans-serif;background:#0d1013;color:var(--dim);borde
 #hilfe{position:fixed;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:5}
 #hilfe>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 22px;max-width:620px;width:94vw;max-height:90vh;overflow:auto}
 #hilfe h2{margin:0 0 8px}#hilfe ol{padding:0;list-style:none;display:grid;gap:8px}#hilfe li{display:flex;gap:10px;align-items:center}#hilfe li svg{flex:none}
+#anteil{width:150px;height:10px;background:#0d1013;border-radius:5px;overflow:hidden;display:flex;justify-content:space-between}
+#anteil i{display:block;height:100%}
+#forschung{position:absolute;right:10px;top:10px;width:330px;max-height:calc(100% - 20px);overflow:auto;background:#151a1ff5;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+#forschung h3{margin:0;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+#forschung-liste{display:grid;gap:6px}#forschung-liste>div{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#forschung-liste span{display:grid}#forschung-liste small{color:var(--dim)}
+button:disabled{opacity:.45;cursor:default}
+button.gesperrt{opacity:.4}
+#forschknopf.bezahlbar{border-color:#ffd23f;box-shadow:0 0 0 1px #ffd23f}
+#ende{position:fixed;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:6;text-align:center}
+#ende>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 30px}#ende h2{margin:0 0 8px}
+#forschung[hidden],#ende[hidden]{display:none}
 #neueversion{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9;background:#163049;border:1px solid var(--blau);border-radius:8px;padding:8px 12px}
 .ein{color:#59d98e}.aus{color:#ffb020}
 </style>
@@ -44,17 +56,26 @@ kbd{font:700 11px system-ui,sans-serif;background:#0d1013;color:var(--dim);borde
 <header>
   <div class="stand">Zeit<b id="zeit">0:00</b></div>
   <div class="stand">Punkte<b id="punkte">0</b></div>
+  <button id="forschknopf">Forschung <kbd>T</kbd></button>
+  <div class="stand">Gebiet<div id="anteil"><i id="anteil0" style="background:#3aa0ff"></i><i id="anteil1" style="background:#ff5b45"></i></div></div>
   <div id="ziele"></div>
   <div class="rest">
     <span id="bps" style="color:var(--dim)"></span>
-    <button data-tempo="0">Pause</button><button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="4">4×</button><button data-tempo="8">8×</button>
+    <button data-tempo="0">Pause</button><button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="4">4×</button><button data-tempo="8">8×</button><button data-tempo="16">16×</button>
     <button id="unterknopf">Untergrund <kbd>U</kbd></button>
     <button id="ganz">Ganze Karte <kbd>F</kbd></button>
     <button id="neustart">Neu</button>
     <button id="hilfeknopf">Hilfe</button>
   </div>
 </header>
-<div id="spiel"><div id="info" hidden></div></div>
+<div id="spiel">
+  <div id="info" hidden></div>
+  <div id="forschung" hidden>
+    <h3>Forschung im Vortex <button id="forschzu">✕</button></h3>
+    <div>Guthaben: <b id="guthaben">0</b> Punkte</div>
+    <div id="forschung-liste"></div>
+  </div>
+</div>
 <footer>
   <div id="werkzeuge"></div>
   <button id="drehen"><span id="richtung">Richtung →</span> <kbd>R</kbd></button>
@@ -63,12 +84,16 @@ kbd{font:700 11px system-ui,sans-serif;background:#0d1013;color:var(--dim);borde
 <div id="hilfe">
   <div>
     <h2>Die Werkstatt</h2>
-    <p>Fördere Formen, verarbeite sie und bringe die fünf Zielformen in deinen Vortex (den blauen Wirbel links). Gegner und Gebiet fehlen noch, du darfst überall bauen.</p>
+    <p>Fördere Formen, verarbeite sie und liefere Zielformen. Im <b>Vortex</b> (Wirbel links) bringen sie Forschungspunkte, im <b>Frontposten</b> (Taste <kbd>0</kbd>) Druck, der dein blaues Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
+    <p>Du gewinnst, wenn der rote Vortex fällt, oder nach 40 Minuten mit mehr Gebiet. Der rote Gegner ist ein <b>Übungsgegner</b>: seine Posten kommen nach festem Zeitplan, der erste nach 2 Minuten.</p>
     <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>
-    <p><kbd>1</kbd>–<kbd>9</kbd> Gebäude wählen, <kbd>R</kbd> drehen, <kbd>X</kbd> oder rechte Maustaste abreißen, <kbd>Esc</kbd> abwählen, <kbd>Leertaste</kbd> Pause, <kbd>WASD</kbd> Karte schieben. Bänder mit der Maus ziehen.</p>
+    <p><kbd>1</kbd>–<kbd>0</kbd> Gebäude wählen, <kbd>T</kbd> Forschung, <kbd>R</kbd> drehen, <kbd>X</kbd> oder rechte Maustaste abreißen, <kbd>Esc</kbd> abwählen, <kbd>Leertaste</kbd> Pause, <kbd>WASD</kbd> Karte schieben. Bänder mit der Maus ziehen.</p>
     <ol id="rezepte"></ol>
     <p><button id="hilfezu" class="an">Los geht's</button> <a href="../" style="color:var(--blau);margin-left:12px">Zum bisherigen Spiel</a></p>
   </div>
+</div>
+<div id="ende" hidden>
+  <div><h2 id="endtitel"></h2><p id="endtext"></p><p><button id="nochmal" class="an">Neue Partie</button> <button id="ansehen">Karte ansehen</button></p></div>
 </div>
 <div id="neueversion" hidden>Es gibt eine neuere Version. <button id="neuladen" class="an">Neu laden</button></div>
 <script type="module" src="/neu/src/main.ts"></script>

@@ -1,4 +1,5 @@
 // Nachrichten zwischen Anzeige und Simulation (Web Worker)
+import type { Forschung } from './config';
 import type { Art } from './sim/raster';
 import type { Befehl } from './sim/sim';
 
@@ -37,6 +38,9 @@ export interface InfoBild {
   auslastung: number; // Prozent der letzten 30 s
   unterwegs: number; // Untergrund
   vorkommen: number;
+  vorrat: number[]; // Frontposten: wartende Stufen
+  kraft: number; // Druckfaktor der laufenden Form
+  aufbau: number; // Prozent
 }
 
 export type VonWorker =
@@ -52,4 +56,12 @@ export type VonWorker =
       punkte: number;
       geliefert: number[];
       info: InfoBild | null;
+      herr: number[]; // Besitzer je Zone
+      wert: number[];
+      forschung: Record<Forschung, number>;
+      stufe: number;
+      posten: number;
+      warnungen: number[]; // Felder, auf denen eine Form nicht angenommen wird
+      sieger: number; // -1 = läuft
+      grund: '' | 'vortex' | 'zeit';
     };
