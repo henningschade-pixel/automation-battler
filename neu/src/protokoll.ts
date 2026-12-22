@@ -1,5 +1,5 @@
 // Nachrichten zwischen Anzeige und Simulation (Web Worker)
-import type { Forschung } from './config';
+import type { Forschung, Profil } from './config';
 import type { Art } from './sim/raster';
 import type { Befehl } from './sim/sim';
 
@@ -7,7 +7,10 @@ export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; lasttest?: boolean };
+  | { t: 'neu'; lasttest?: boolean; blau: Spieler; rot: Gegner };
+
+export type Spieler = 'mensch' | Profil;
+export type Gegner = 'uebung' | Profil;
 
 export interface BauBild {
   id: number;
@@ -16,6 +19,7 @@ export interface BauBild {
   x: number;
   y: number;
   dir: number;
+  spiegel: boolean;
   felder: number[];
   einstieg: boolean;
   partner: number;
@@ -28,6 +32,7 @@ export type Lage = 0 | 1 | 2;
 export interface InfoBild {
   id: number;
   art: Art;
+  spiegel: boolean;
   ware: number;
   wartet: boolean;
   ein: number[];

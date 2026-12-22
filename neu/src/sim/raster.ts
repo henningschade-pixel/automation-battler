@@ -25,12 +25,16 @@ export const istQuadrat = (art: Art) => art === 'vortex' || art === 'posten';
 
 /**
  * Felder eines Gebäudes, null wenn eines außerhalb läge. (x, y) ist der Anker: bei zwei Feldern breiten
- * Maschinen das linke Feld in Blickrichtung, das zweite liegt rechts davon. Vortex und Frontposten sind Quadrate.
+ * Maschinen das linke Feld in Blickrichtung, das zweite liegt rechts davon. Gespiegelt liegt
+ * das zweite links vom Anker. Vortex und Frontposten sind Quadrate.
  */
-export function felder(art: Art, x: number, y: number, dir: number): number[] | null {
+export function felder(art: Art, x: number, y: number, dir: number, spiegel = false): number[] | null {
   const n = GEBAEUDE[art].breit;
   const lagen: [number, number][] = [];
   if (istQuadrat(art)) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) lagen.push([x + i, y + j]);
-  else for (let i = 0; i < n; i++) lagen.push([x + i * DX[rechts(dir)], y + i * DY[rechts(dir)]]);
+  else {
+    const seite = spiegel ? richtung(dir + 3) : rechts(dir);
+    for (let i = 0; i < n; i++) lagen.push([x + i * DX[seite], y + i * DY[seite]]);
+  }
   return lagen.every(([a, b]) => inKarte(a, b)) ? lagen.map(([a, b]) => feld(a, b)) : null;
 }

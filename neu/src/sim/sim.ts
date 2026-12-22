@@ -9,7 +9,7 @@ import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
 
 export type Befehl =
-  | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number }
+  | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number; spiegel?: boolean }
   /** Untergrund von (x0, y0) nach (x1, y1). dir: Laufrichtung am Ausstieg, einDir: am Einstieg (sonst wie dir) */
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
   | { t: 'remove'; p: number; x: number; y: number }
@@ -45,6 +45,7 @@ export interface Bau {
   kraft: number; // Druckfaktor der laufenden Form, 0 = keine
   aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
   uebung: number; // Übungsgegner: feste Stufe ohne Nachschub, 0 = normaler Posten
+  spiegel: boolean; // zweites Feld links statt rechts
 }
 
 export interface Seite {
@@ -116,9 +117,9 @@ export class Sim {
   }
 
   /** Legt ein Gebäude ohne Regelprüfung an; die Felder müssen frei sein */
-  setze(art: Art, p: number, x: number, y: number, dir: number): Bau {
+  setze(art: Art, p: number, x: number, y: number, dir: number, spiegel = false): Bau {
     const b: Bau = {
-      id: this.naechste++, art, p, x, y, dir, felder: felder(art, x, y, dir)!,
+      id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && GEBAEUDE[art].breit === 2, felder: felder(art, x, y, dir, spiegel)!,
       ware: 0, alter: 0, rr: 0, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
       partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
@@ -128,8 +129,8 @@ export class Sim {
     return b;
   }
 
-  darfSetzen(art: Art, x: number, y: number, dir: number, p = 0): boolean {
-    return bauverbot(art, felder(art, x, y, dir), {
+  darfSetzen(art: Art, x: number, y: number, dir: number, p = 0, spiegel = false): boolean {
+    return bauverbot(art, felder(art, x, y, dir, spiegel), {
       belegt: (f) => !!this.belegt[f],
       eigen: (f) => this.eigen(p, f),
       vorkommen: (f) => this.vorkommen[f],
@@ -167,7 +168,7 @@ export class Sim {
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
       if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
-      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p)) this.setze(c.art, c.p, c.x, c.y, dir);
+      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel);
     } else if (c.t === 'dig') graben(this, c);
     else if (c.t === 'research') this.erforsche(c.p, c.was);
     else {
@@ -259,7 +260,7 @@ export class Sim {
     add(this.naechste);
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
-      [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, b.ware, b.alter, b.rr,
+      [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rr,
         +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.kraft, b.aufbau, b.uebung].forEach(add);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }

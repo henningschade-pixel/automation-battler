@@ -32,7 +32,7 @@ describe('Bänder ziehen', () => {
 
 describe('Infokarte erklärt, warum eine Maschine steht', () => {
   const info = (teil: Partial<InfoBild>): InfoBild => ({
-    id: 1, art: 'stapler', ware: 0, wartet: false, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, anteil: 0, auslastung: 0, unterwegs: 0, vorkommen: 0, vorrat: [], kraft: 0, aufbau: 0, ...teil,
+    id: 1, art: 'stapler', spiegel: false, ware: 0, wartet: false, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, anteil: 0, auslastung: 0, unterwegs: 0, vorkommen: 0, vorrat: [], kraft: 0, aufbau: 0, ...teil,
   });
   it.each([
     [{ ein: [parse('CuCu----'), 0] }, 'Es fehlt: Form am rechten Eingang.'],

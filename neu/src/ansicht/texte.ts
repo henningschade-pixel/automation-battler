@@ -25,6 +25,8 @@ export const ERKLAERUNG: Record<Art, string> = {
   posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker.',
 };
 
+export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf).';
+
 export const FARBNAMEN = ['', 'Rot', 'Grün', 'Blau'];
 export const FARBTOENE = ['', '#f0444f', '#6ee75a', '#3d7bff'];
 const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quadrat', SuSuSuSu: 'Stern' };
@@ -41,6 +43,8 @@ export const REZEPTE = [
 ];
 
 const SEITE = ['links', 'rechts'];
+/** Seite des Ein- oder Ausgangs k; gespiegelte Maschinen haben ihn auf der anderen */
+const seite = (i: InfoBild, k: number) => SEITE[i.spiegel ? 1 - k : k];
 
 const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
 export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) => string }[] = [
@@ -62,11 +66,11 @@ export function lageText(i: InfoBild): { text: string; warnung: boolean } {
     return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware) || i.ware < 4 ? '' : ' (Vortex und Frontposten nehmen diese Form nicht an)'}.`);
   }
   if (!istMaschine(i.art)) return ok('');
-  const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${SEITE[k]})` : ''}` : '')).filter(Boolean);
+  const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${seite(i, k)})` : ''}` : '')).filter(Boolean);
   if (i.laeuft) return ok('arbeitet');
   if (voll.length) return w(`Ausgang voll: ${voll.join(', ')} wartet. Davor muss ein Band oder eine passende Maschine sein.`);
   const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k]);
   if (!fehlt.length) return ok('beginnt');
-  const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${k ? 'rechten' : 'linken'} Eingang` : '');
+  const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${seite(i, k) === 'rechts' ? 'rechten' : 'linken'} Eingang` : '');
   return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);
 }

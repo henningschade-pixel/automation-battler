@@ -72,6 +72,12 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 - **[Färber](https://shapez2.wiki.gg/wiki/Painter)****:** Er färbt nur die oberste Ebene.
 - **Farbe** kommt als Ware vom Farbvorkommen über das Band, ein Stück je Färbung. Shapez 2 nutzt dafür Rohre; die sparen wir ein.
 
+### Bedienung (Wunsch von Henning, nach Etappe 4)
+
+- Zerschneider, Stapler und Färber lassen sich spiegeln (`M`): das zweite Feld liegt dann links.
+- Beim Bandziehen setzt `C` einen Anker, Rücktaste oder rechte Taste nimmt ihn zurück. Die Vorschau zeigt Ecken schon rund.
+- Mehrfachauswahl (`V` oder Umschalt+Ziehen): kopieren (`C`), löschen (`Entf`), die Kopie drehen und spiegeln.
+
 ### Front und Gebiet
 
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.

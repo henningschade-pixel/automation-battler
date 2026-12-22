@@ -1,7 +1,8 @@
 // Rechnet die Partie: 20 Ticks je Sekunde, die Anzeige bekommt nur Abbilder.
-import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, STUFEN, TICKS_PRO_SEKUNDE } from './config';
-import type { AnWorker, InfoBild, VonWorker } from './protokoll';
+import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
+import type { AnWorker, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
+import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
 import { nachbar } from './sim/raster';
 import { Sim } from './sim/sim';
@@ -9,6 +10,8 @@ import { Sim } from './sim/sim';
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
 
 let sim: Sim;
+let kis: KI[] = [];
+let zuschauen = false; // beide Seiten spielt die KI
 let tempo = 1;
 let infoId = 0;
 let gesendet = -1;
@@ -29,9 +32,13 @@ function lasttest() {
     }
 }
 
-function neu(last: boolean) {
+function neu(last: boolean, blau: Spieler, rot: Gegner) {
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
-  sim = new Sim(1, last ? { frei: true } : { uebung: true });
+  sim = new Sim(1, last ? { frei: true } : { uebung: rot === 'uebung' });
+  zuschauen = !last && blau !== 'mensch';
+  kis = [];
+  if (zuschauen) kis.push(new KI(0, blau as Profil));
+  if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
   messung = new Map();
   gesendet = -1;
   if (last) lasttest();
@@ -44,7 +51,7 @@ function info(): InfoBild | null {
   const m = messung.get(b.id);
   const takt = GEBAEUDE[b.art].takt * 100;
   return {
-    id: b.id, art: b.art, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
+    id: b.id, art: b.art, spiegel: b.spiegel, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
     ein: b.ein, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
     anteil: takt ? Math.min(1, b.fortschritt / takt) : 0,
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
@@ -76,7 +83,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, felder: b.felder,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, felder: b.felder,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });
@@ -109,9 +116,10 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(!!m.lasttest);
+  if (m.t === 'neu') neu(!!m.lasttest, m.blau, m.rot);
   else if (m.t === 'tempo') tempo = m.v;
   else if (m.t === 'info') infoId = m.id;
+  else if (zuschauen) return;
   else if (tempo) return void sim.befehle.push(m.c);
   else sim.anwenden(m.c); // in der Pause wird sofort gebaut
   melde();
@@ -125,6 +133,7 @@ setInterval(() => {
   zuletzt = jetzt;
   if (!sim || sim.sieger >= 0 || rest < 1) return;
   for (; rest >= 1; rest--) {
+    for (const k of kis) k.schritt(sim);
     sim.schritt();
     messe();
   }
