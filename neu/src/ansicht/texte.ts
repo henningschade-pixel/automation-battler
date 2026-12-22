@@ -24,6 +24,9 @@ export const ERKLAERUNG: Record<Art, string> = {
 };
 
 export const FARBNAMEN = ['', 'Rot', 'Grün', 'Blau'];
+export const FARBTOENE = ['', '#f0444f', '#6ee75a', '#3d7bff'];
+const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quadrat', SuSuSuSu: 'Stern' };
+export const vorkommenName = (w: number) => (w < 4 ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? code(w)));
 export const warenName = (w: number) => (!w ? 'nichts' : w < 4 ? `Farbe ${FARBNAMEN[w]}` : code(w));
 
 /** Bauschritte je Stufe, für die Zielleiste */

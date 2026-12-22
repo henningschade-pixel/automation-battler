@@ -3,7 +3,7 @@ import { STUFEN } from './config';
 import { planeBaender, strecke } from './ansicht/bauen';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
-import { ERKLAERUNG, lageText, NAMEN, REZEPTE, warenName } from './ansicht/texte';
+import { ERKLAERUNG, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import type { AnWorker, BauBild, InfoBild, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
@@ -35,11 +35,13 @@ let untergrundAn = false;
 let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
+let grundhinweis = '';
 
 // ---------- Kamera ----------
 function einpassen(ganz: boolean) {
   const { width, height } = karte.app.screen;
-  const z = ganz ? Math.min(width / (W * T), height / (H * T)) : Math.min(1.5, width / (32 * T));
+  // Start: beide Vorkommen an der Basis samt Namen im Bild
+  const z = ganz ? Math.min(width / (W * T), height / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
   karte.welt.scale.set(z);
   if (ganz) karte.welt.position.set((width - W * T * z) / 2, (height - H * T * z) / 2);
   else karte.welt.position.set(width / 2 - 18 * T * z, height / 2 - 28.5 * T * z); // eigene Basis
@@ -82,6 +84,8 @@ function grabung(x: number, y: number) {
 
 function vorschau() {
   const b = maus ? bei(...maus) : undefined;
+  const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
+  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + grundhinweis;
   karte.zeigeUnter(untergrundAn || werkzeug === 'untergrund', b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([]);
   const [x, y] = maus;
@@ -103,7 +107,7 @@ function waehle(w: Werkzeug) {
   werkzeug = w === werkzeug ? null : w;
   zug = einstieg = null;
   for (const k of $('werkzeuge').children) k.classList.toggle('an', (k as HTMLElement).dataset.w === werkzeug);
-  $('hinweis').textContent = werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
+  grundhinweis = werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
   vorschau();
 }
 
@@ -236,7 +240,7 @@ function baueLeisten() {
   for (const k of $('ziele').querySelectorAll<HTMLElement>('button'))
     k.addEventListener('click', () => {
       const i = +k.dataset.stufe!;
-      $('hinweis').textContent = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${REZEPTE[i]}`;
+      $('hinweis').textContent = grundhinweis = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${REZEPTE[i]}`;
     });
   $('werkzeuge').innerHTML = WERKZEUGE.map(([w, t, n]) => {
     const symbol = w === 'abriss' ? '<em>✕</em>' : `<img alt="" src="${bauBild(w!).toDataURL()}">`;
