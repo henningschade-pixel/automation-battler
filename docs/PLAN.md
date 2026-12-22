@@ -1,0 +1,377 @@
+# Entwicklungsplan: Neustart nach Shapez-2-Vorbild
+
+Das Spiel bekommt einen neuen, einfacheren Kern: Auf einem quadratischen Raster baut man Formen wie in Shapez 2. Jede fertige Form geht entweder an die Front und macht dort Druck oder in den Vortex und bringt Forschungspunkte. Das neue Spiel entsteht neben dem alten und ersetzt es erst, wenn es besser ist.
+
+## Ziel und Umfang
+
+Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minuten. Gewonnen hat, wer den gegnerischen Vortex mit Druck übernimmt. Es gibt keine Einheiten und keine Angriffe, Gebäude kosten nichts.
+
+| Bereich | Kommt ins Spiel | Bleibt draußen |
+|---|---|---|
+| Raster | Quadrate, vier Richtungen | Sechsecke |
+| Transport | Förderband, Verteiler, Untergrund, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke, Filter |
+| Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
+| Farben | Rot, Grün, Blau als Anstrich einer Form | Mischfarben, Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
+| Front | Ein Gebäude: der Frontposten | Türme, Belagerer, Front-Regler, farbabhängiger Druck |
+| Forschung | Eine Währung: Forschungspunkte | Bezahlen mit bestimmten Steinen, Transport-Limit |
+
+**Regel für Sonnet:** Was in der rechten Spalte steht, wird nicht gebaut und auch nicht vorbereitet.
+
+## Spielregeln
+
+### Formen
+
+Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist leer oder trägt einen Typ und eine Farbe. Die Schreibweise folgt dem [Shapez-2-Wiki](https://shapez2.wiki.gg/wiki/Shapes#Shape_Gravity_Rules): Ebenen von unten nach oben, durch `:` getrennt, die Viertel im Uhrzeigersinn ab oben rechts.
+
+- Typen: `C` Kreis, `R` Quadrat, `S` Stern
+- Farben: `u` ungefärbt, `r` Rot, `g` Grün, `b` Blau
+- Leeres Viertel: `--`
+
+`CuCuRuRu` ist also rechts ein halber Kreis und links ein halbes Quadrat. Shapez 2 erlaubt vier Ebenen, hier reichen drei.
+
+### Die fünf Stufen
+
+Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
+
+| Stufe | Form | Neuer Schritt | Rohstoff je Stück | Druckfaktor | Forschungspunkte |
+|---|---|---|---|---|---|
+| 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 | 1 |
+| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 | 3 |
+| 3 | `CrCrRrRr` | rot färben | 2 | 3 | 6 |
+| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 4 | 12 |
+| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 5 | 24 |
+
+- Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
+- Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der blaue Halbkreis quer über der Naht.
+- Der Druck steigt langsamer als der Aufwand. In einer früheren Version stieg er mit 1, 3, 6 und 16, und wer vorne lag, war nicht mehr einzuholen.
+- Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
+
+### Gebäude
+
+Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links“ und „rechts“ gelten in Blickrichtung. Zerschneider, Stapler und Färber sind zwei Felder breit und ein Feld tief.
+
+| Gebäude | Felder | Eingang | Ausgang | Takt |
+|---|---|---|---|---|
+| Extraktor | 1×1 auf Vorkommen | keiner | vorne | 2 s |
+| Förderband | 1×1 | hinten und seitlich | vorne | 60 Stück/min |
+| Verteiler | 1×1 | jede Seite | reihum auf wegführende Bänder | wie Band |
+| Untergrund | Einstieg und Ausstieg | hinten | vorne | wie Band |
+| Müllschlucker | 1×1 | jede Seite | keiner | sofort |
+| Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 2 s |
+| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 1 s |
+| Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 2 s |
+| Färber | 2×1 | hinten links: Form, hinten rechts: Farbe | vorne links | 2 s |
+| Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
+| Vortex | 3×3 | jede Seite | keiner | sofort |
+
+Das Verhalten der Maschinen folgt dem Vorbild:
+
+- **[Zerschneider](https://shapez2.wiki.gg/wiki/Cutting)****:** Er trennt immer in Ost und West, egal wie das Gebäude steht. Ist ein Ausgang voll, steht die Maschine. Eine leere Hälfte erzeugt keine Ware.
+- **[Rotor](https://shapez2.wiki.gg/wiki/Rotator)****:** Es gibt nur eine Variante. Für 180° setzt man zwei hintereinander.
+- **[Stapler](https://shapez2.wiki.gg/wiki/Stacker)****:** Die obere Form fällt so weit wie möglich. Zwei passende Hälften werden so zu einer Ebene. Ebenen über der dritten verfallen.
+- **[Färber](https://shapez2.wiki.gg/wiki/Painter)****:** Er färbt nur die oberste Ebene.
+- **Farbe** kommt als Ware vom Farbvorkommen über das Band, ein Stück je Färbung. Shapez 2 nutzt dafür Rohre; die sparen wir ein.
+
+### Front und Gebiet
+
+Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
+
+- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Forschung.
+- Der Druck fällt mit der Entfernung exponentiell ab und baut sich nach dem Bau über 45 Sekunden auf.
+- Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
+- Jede Seite beginnt mit einem Frontposten und kann bis zu zehn freischalten.
+- Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
+
+Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 8, Reichweite 11, Vortex-Druck 10 mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 11. Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
+
+### Forschung im Vortex
+
+Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Alle Kosten sind Startwerte für das spätere Balancing.
+
+| Forschung | Wirkung | Kosten in Punkten |
+|---|---|---|
+| Stufe 2 | Stapler, Form 2 | 150 |
+| Stufe 3 | Färber, Form 3 | 500 |
+| Stufe 4 | Form 4 | 1.500 |
+| Stufe 5 | Form 5 | 4.000 |
+| Postenlimit, 9 Schritte | je ein weiterer Frontposten | 40, 80, 150, 250, 400, 600, 900, 1.300, 1.800 |
+| Bandtempo, 3 Schritte | 60 → 75 → 100 → 120 Stück/min | 200, 800, 2.500 |
+| Maschinentempo, 3 Schritte | je +25 % für Extraktor und Maschinen | 200, 800, 2.500 |
+| Druckstärke, 4 Schritte | je +20 % | 300, 900, 2.000, 4.000 |
+
+Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
+
+### Karte
+
+Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich starten.
+
+| Vorkommen | Lage | Reicht für |
+|---|---|---|
+| Kreis, Quadrat | direkt an der Basis | Stufe 1 und 2 |
+| Rot | eigene Hälfte, außerhalb des Startgebiets | Stufe 3 |
+| Blau | nahe der Mittellinie, umkämpft | Stufe 4 |
+| Stern, Grün | Kartenmitte, umkämpft | Stufe 5 |
+
+## Technik
+
+Der Spielkern wird neu geschrieben, das Gerüst drumherum übernommen. Sechseck-Geometrie, Steine und Farbkreislauf stecken heute in fast jeder Datei von Simulation, KI und Anzeige. Ein Rückbau wäre mehr Arbeit als ein sauberer Kern.
+
+Grundlage ist das Repo [automation-battler](https://github.com/henningschade-pixel/automation-battler), Stand 0.34, Commit `6c3d85a`. TypeScript, Vite und PixiJS 8 bleiben.
+
+### Was übernommen wird
+
+| Datei heute | Umgang | Hinweis |
+|---|---|---|
+| `src/net/peer.ts`, `src/net/mp.ts` | übernehmen | Raumcode, Gleichlauf und Wiederaufnahme hängen nicht am Raster |
+| `src/worker.ts` | übernehmen, `snapshot()` und `init()` anpassen | Modi solo, host, guest bleiben |
+| `src/sim/rng.ts` | unverändert kopieren |  |
+| `src/sim/sim.ts` | als Vorlage für einzelne Funktionen | `falloff`, `boost`, `isqrt`, `updateTerritory` ohne Farben, `dig`, `underPath`, `hash` |
+| `src/sim/ai.ts` | nur die Wegsuche `route` als Vorlage | Bauplanung wird neu |
+| `src/main.ts` | Bandziehen, Kamera, Infokarte, Online-Dialog als Vorlage | 1.701 Zeilen, wird auf mehrere Dateien verteilt |
+| `src/stats.ts` | anpassen | zählt künftig je Stufe statt je Stein |
+| `src/hex.ts`, `src/glyphs.ts` | entfallen |  |
+| `.github/workflows/pages.yml` | bleibt, Tests kommen dazu | jeder Push auf `main` geht sofort live |
+
+Die letzte Version mit quadratischem Raster ist 0.21 (Commit `ee9597f`). Dort stehen `DX`/`DY` und Zonen zu 3×3 Feldern schon fertig, zum Nachschlagen mit `git show ee9597f:src/sim/sim.ts`.
+
+### Neuer Aufbau
+
+Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation-battler/neu/` spielbar. Das alte bleibt solange unter der gewohnten Adresse. In `vite.config.ts` reicht dafür `build.rollupOptions.input: ['index.html', 'neu/index.html']`. Die Versionsprüfung muss dort `../version.json` laden.
+
+| Datei | Inhalt |
+|---|---|
+| `neu/src/config.ts` | alle Spielwerte und die fünf Stufen, sonst nirgends Zahlen |
+| `neu/src/sim/formen.ts` | Rechnen mit Formen, ohne Bezug zum Spielfeld |
+| `neu/src/sim/raster.ts` | Richtungen, Gebäudefelder, Ein- und Ausgänge |
+| `neu/src/sim/sim.ts` | Zustand, Befehle, Tick-Ablauf, Prüfsumme |
+| `neu/src/sim/transport.ts` | Bänder, Verteiler, Untergrund |
+| `neu/src/sim/maschinen.ts` | Extraktor, Zerschneider, Rotor, Stapler, Färber |
+| `neu/src/sim/gebiet.ts` | Druck, Zonen, Sieg |
+| `neu/src/sim/ki.ts` | KI, gibt nur Befehle aus |
+| `neu/src/ansicht/` | Zeichnen, Eingabe, Bauleiste, Infokarte, Forschung |
+| `neu/test/` | Tests mit Vitest, Balancing-Skripte |
+
+### Feste technische Regeln
+
+1. **Gleichlauf:** Zwei Rechner müssen mit gleichem Startwert und gleichen Befehlen denselben Zustand haben. In der Simulation sind `Math.random`, `Date`, `Math.sin`, `Math.exp` und `Math.hypot` verboten. Ausnahme ist die gerundete Abfalltabelle `falloff`.
+2. **Befehle:** Mensch, KI und Netzgegner ändern das Spiel nur über Befehle: `place`, `dig`, `remove`, `research`.
+3. **Takt:** 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
+4. **Richtungen:** 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Bei zwei Feldern breiten Maschinen ist der Anker das linke Feld in Blickrichtung.
+5. **Übergabe:** Alle Gebäude nehmen Ware über eine gemeinsame Funktion an, die Feld, Seite und Ware prüft. Maschinen dürfen direkt aneinander stehen.
+6. **Bandtakt:** Ein volles Band liefert genau ein Stück alle 20, 16, 12 oder 10 Ticks, unabhängig davon, in welcher Reihenfolge es gebaut wurde. Heute kostet jede Übergabe einen zusätzlichen Tick: Gemessen sind es 66,6 statt rechnerisch 70,6 Stück pro Minute.
+
+### Rechnen mit Formen
+
+Eine Form ist eine einzige Zahl. Dadurch braucht es keine Tabelle, die zwischen Worker, Anzeige und Mitspieler abgeglichen werden muss. Der folgende Code ist geprüft und kann so nach `formen.ts` übernommen werden.
+
+```ts
+// Ware: 0 = nichts, 1..3 = Farbe r, g, b, ab 4 = Form.
+// Form: Ebene 0 + Ebene 1 * 2^16 + Ebene 2 * 2^32. Ebene: vier Viertel zu je 4 Bit.
+// Viertel: Typ << 2 | Farbe (Typ 1 C, 2 R, 3 S; Farbe 0 u, 1 r, 2 g, 3 b).
+const TYPES = '-CRS', COLORS = 'urgb', MAX_LAYERS = 3;
+const quarter = (layer: number, i: number) => (layer >> (4 * i)) & 15;
+
+export function toLayers(n: number): number[] {
+  const out: number[] = [];
+  for (; n > 0; n = Math.floor(n / 65536)) out.push(n % 65536);
+  return out;
+}
+export const fromLayers = (ls: number[]) => ls.reduceRight((a, l) => a * 65536 + l, 0);
+
+export const parse = (s: string) =>
+  fromLayers(s.split(':').map((part) => {
+    let l = 0;
+    for (let i = 0; i < 4; i++) {
+      const t = TYPES.indexOf(part[2 * i]);
+      if (t > 0) l |= ((t << 2) | COLORS.indexOf(part[2 * i + 1])) << (4 * i);
+    }
+    return l;
+  }));
+export const code = (n: number) =>
+  toLayers(n).map((l) => [0, 1, 2, 3].map((i) => {
+    const v = quarter(l, i);
+    return v ? TYPES[v >> 2] + COLORS[v & 3] : '--';
+  }).join('')).join(':');
+
+/** Schwerkraft: waagrecht verbundene Viertel fallen gemeinsam, von unten nach oben. */
+function settle(layers: number[]): number[] {
+  const out: number[] = [];
+  for (const l of layers) {
+    const seen = new Set<number>();
+    for (let i = 0; i < 4; i++) {
+      if (!quarter(l, i) || seen.has(i)) continue;
+      const group = [i];
+      seen.add(i);
+      for (let k = 0; k < group.length; k++)
+        for (const j of [(group[k] + 1) % 4, (group[k] + 3) % 4])
+          if (quarter(l, j) && !seen.has(j)) { seen.add(j); group.push(j); }
+      let h = out.length;
+      while (h > 0 && group.every((j) => !quarter(out[h - 1], j))) h--;
+      let bits = 0;
+      for (const j of group) bits |= quarter(l, j) << (4 * j);
+      out[h] = (out[h] ?? 0) | bits;
+    }
+  }
+  return out;
+}
+
+export const rotate = (n: number) => fromLayers(toLayers(n).map((l) => ((l << 4) | (l >> 12)) & 0xffff));
+/** [Osthälfte, Westhälfte]; 0 = leer */
+export const cut = (n: number) => [0x00ff, 0xff00].map((m) => fromLayers(settle(toLayers(n).map((l) => l & m))));
+export const stack = (bottom: number, top: number) =>
+  fromLayers(settle([...toLayers(bottom), ...toLayers(top)]).slice(0, MAX_LAYERS));
+export function paint(n: number, color: number) {
+  const ls = toLayers(n), l = ls[ls.length - 1];
+  let bits = 0;
+  for (let i = 0; i < 4; i++) if (quarter(l, i)) bits |= ((quarter(l, i) & 12) | color) << (4 * i);
+  ls[ls.length - 1] = bits;
+  return fromLayers(ls);
+}
+/** Kleinster Wert aller vier Drehungen: zum Vergleich an Front und Vortex */
+export function canon(n: number) {
+  let best = n;
+  for (let i = 0; i < 3; i++) { n = rotate(n); if (n < best) best = n; }
+  return best;
+}
+```
+
+Drei Fallen dabei:
+
+- Formen mit drei Ebenen sind größer als 32 Bit. Bit-Operatoren nur auf einzelne Ebenen anwenden, nie auf die ganze Zahl. Kein `Int32Array` für Waren.
+- Die Prüfsumme muss beide Hälften einrechnen, also `n | 0` und `Math.floor(n / 2 ** 32)`. Sonst bleibt eine falsche dritte Ebene unbemerkt.
+- Lager und Statistik dürfen nicht mehr mit der Ware als Listenindex arbeiten, wie es `inv` und `use` heute tun.
+
+Diese Ergebnisse sind mit dem Code nachgerechnet und gehören als Tests ins Repo:
+
+| Aufruf | Ergebnis |
+|---|---|
+| `cut(CuCuCuCu)` | `CuCu----` und `----CuCu` |
+| `cut(CuCu----)` | `CuCu----` und leer |
+| `cut(----CuCu:RuRuRuRu)` | `RuRu----` und `----CuCu:----RuRu` |
+| `rotate(CuCu----)` | `--CuCu--` |
+| `stack(CuCu----, ----RuRu)` | `CuCuRuRu` |
+| `stack(CuCu----, RuRu----)` | `CuCu----:RuRu----` |
+| `stack(Cu------, Ru--Ru--)` | `Cu--Ru--:Ru------` |
+| `stack(Cu------, RuRu----)` | `Cu------:RuRu----` |
+| `paint(CrCrRrRr:--CbCb--, g)` | `CrCrRrRr:--CgCg--` |
+| `stack(CrCrRrRr:--CbCb--:SgSgSgSg, CuCuCuCu)` | unverändert, vierte Ebene verfällt |
+| `canon(CuCuRuRu) === canon(RuRuCuCu)` | wahr |
+| `canon(CrCrRrRr:--CbCb--) === canon(CrCrRrRr:Cb----Cb)` | falsch |
+
+## Etappen
+
+Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die vorige gemergt ist. Ab Etappe 3 kann Henning jeden Stand im Browser ausprobieren.
+
+### Etappe 0: Vorbereitung
+
+- Stand 0.34 als Git-Tag `v0.34-hex` sichern.
+- Ordner `neu/` mit leerer Seite und zweitem Einstieg in Vite anlegen.
+- Vitest einrichten, `npm test` und `npm run typecheck` anlegen. Heute ist `npm test` nur ein Platzhalter.
+- Tests und Typprüfung für jeden Pull Request in GitHub Actions laufen lassen, vor dem Deploy ebenso.
+- Diesen Plan als `docs/PLAN.md` ablegen und eine `CLAUDE.md` mit den festen technischen Regeln schreiben.
+
+**Fertig, wenn:** das alte Spiel unverändert läuft, `/neu/` eine leere Seite zeigt und die Prüfungen im Pull Request grün sind.
+
+### Etappe 1: Formen
+
+- `formen.ts` mit dem Code oben, dazu die Tests aus der Tabelle.
+- Die fünf Stufen in `config.ts` und eine Funktion `stufeVon(form)`, die 0 bis 5 liefert.
+- Eine Zeichenfunktion, die jede Form lesbar darstellt: obere Ebenen kleiner, Farben mit klarem Kontrast.
+
+**Fertig, wenn:** alle Tests grün sind und `/neu/` die fünf Stufen, die drei Grundformen und die drei Farben als Bild zeigt, auch bei 16 Pixel Größe unterscheidbar.
+
+### Etappe 2: Fabrik ohne Oberfläche
+
+- Karte mit Vorkommen, Gebäude setzen und abreißen, alle Transportteile und Maschinen.
+- Der Vortex nimmt Formen an und zählt Punkte. Gebiet und Gegner fehlen noch, gebaut werden darf überall.
+- Prüfsumme und Gleichlauf-Test.
+
+**Fertig, wenn:**
+
+- ein volles Band auf jeder Tempostufe die Sollmenge liefert (±1 %), vorwärts wie rückwärts gebaut;
+- jede Maschine in allen vier Richtungen richtig arbeitet und bei vollem Ausgang stehen bleibt, ohne Ware zu verlieren;
+- ein Test eine vollständige Fabrik für Stufe 5 aufbaut und der Vortex sie annimmt;
+- zwei Läufe über 10 Minuten dieselbe Prüfsumme haben.
+
+### Etappe 3: Spielbare Werkstatt
+
+- Karte, Kamera, Gebäude und Waren zeichnen. Bauleiste, Drehen mit `R`, Bänder ziehen, Abreißen, Untergrund-Ansicht.
+- Ein- und Ausgänge sind an jeder Maschine und in der Bauvorschau sichtbar.
+- Die Infokarte zeigt, was eine Maschine gerade verarbeitet, ihre Auslastung und warum sie steht.
+- Eine feste Leiste zeigt die fünf Zielformen und den Punktestand.
+
+**Fertig, wenn:** Stufe 1 bis 5 von Hand baubar sind, 2.000 Bänder flüssig laufen (mindestens 50 Bilder pro Sekunde auf Hennings Rechner) und Henning das Bauen für gut befunden hat.
+
+### Etappe 4: Front und Forschung
+
+- Zonen, Besitz, Frontposten, Druck, Gebietsverlust, Sieg und Zeitlimit.
+- Forschungsauswahl im Vortex mit allen Zeilen der Kostentabelle. Gebaut wird nur noch auf eigenem Gebiet.
+- Warnzeichen für Formen, die nicht angenommen werden.
+- Als Gegner dient ein Übungsgegner: feste Frontposten, die nach Zeitplan stärker werden.
+
+**Fertig, wenn:** gleicher Druck auf beiden Seiten die Front ruhen lässt, mehr Druck sie messbar verschiebt, eine Partie gewonnen und verloren werden kann und jede Forschung nachweislich wirkt.
+
+### Etappe 5: KI-Gegner
+
+- Die KI baut mit fertigen Bauplänen: ein geprüfter Grundriss je Stufe mit festen Ein- und Ausgängen. Jeder Bauplan nimmt die Form der vorigen Stufe auf.
+- Sie sucht dafür Platz, dreht den Plan passend und verbindet ihn mit der Wegsuche.
+- Sie entscheidet laufend, ob eine Linie an die Front oder in den Vortex liefert.
+- Geht ein Teil einer Linie verloren, repariert sie ihn oder reißt den Rest ab.
+- Profile: Normal, Aggressiv, Ökonom. KI gegen KI zum Zuschauen.
+
+**Fertig, wenn:** jeder Bauplan einzeln per Test die richtige Form liefert, die KI in 20 Testpartien immer Stufe 3 und in mindestens 15 davon Stufe 5 erreicht und nie länger als 3 Minuten untätig ist, solange Bauplatz da ist.
+
+### Etappe 6: Online-Partie und Umstieg
+
+- Raumcode, Gleichlauf und Fortsetzen aus dem alten Spiel anschließen.
+- Auswertung nach der Partie anpassen.
+- Nach Hennings Zusage: `neu/` wird zum Hauptspiel, der alte Code wird gelöscht. Er bleibt über den Tag erreichbar.
+
+**Fertig, wenn:** zwei Browser 15 Minuten ohne Abweichung spielen, eine unterbrochene Partie weitergeht und die gewohnte Adresse das neue Spiel zeigt.
+
+### Etappe 7: Balancing
+
+In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
+
+- Testreihen mit mindestens 40 Partien, Ergebnisse als Datei ablegen.
+- Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei.
+
+**Fertig, wenn:**
+
+- mindestens 80 % der Partien zwischen 20 und 40 Minuten durch Übernahme des Vortex enden;
+- keine Seite mehr als 55 % gewinnt, gemessen an mindestens 200 Partien mit gleichen Profilen;
+- wer nach 10 Minuten vorne liegt, höchstens 75 % der Partien gewinnt;
+- Stufe 5 in den meisten Partien erreicht wird, aber nicht vor Minute 18.
+
+## Übergabe an Sonnet
+
+Pro Etappe eine neue Unterhaltung mit diesem Auftrag, nur die Nummer ändert sich:
+
+```
+Lies den Entwicklungsplan "Neustart nach Shapez-2-Vorbild" (docs/PLAN.md im Repo
+automation-battler, vor Etappe 0 das verlinkte Dokument) vollständig.
+Setze Etappe 0 um und nur diese.
+
+- Halte die festen technischen Regeln ein. Baue nichts aus der Spalte "Bleibt draußen".
+- Schreibe zuerst die Tests zu "Fertig, wenn", dann den Code.
+- Alle Spielwerte stehen in neu/src/config.ts.
+- Das alte Spiel bleibt bis Etappe 6 unverändert.
+- Ist eine Spielregel unklar oder widersprüchlich, frage Henning, statt sie zu erfinden.
+- Öffne am Ende einen Pull Request. Schreibe hinein, welche Punkte von
+  "Fertig, wenn" du wie geprüft hast und welche offen sind. Merge nicht selbst.
+```
+
+Henning probiert nach den Etappen 3, 4 und 5 selbst. Gefällt das Bauen nach Etappe 3 nicht, wird dort nachgebessert, bevor Front und KI dazukommen.
+
+## Annahmen, die Henning ändern kann
+
+Der Plan ist ohne weitere Antworten umsetzbar. Diese Punkte sind Auslegungen und keine Vorgaben von Henning:
+
+| Punkt | Im Plan | Alternative | Spätestens klären vor |
+|---|---|---|---|
+| „Splitter“ | beides: Zerschneider für Formen und Verteiler für Bänder | nur eines davon | Etappe 2 |
+| Farbe | kommt als Ware über das Band | Rohre wie in Shapez 2 | Etappe 2 |
+| Zielformen | fünf feste Formen, in jeder Partie gleich | je Partie wechselnde Formen | Etappe 4 |
+| Untergrund | bleibt wie in 0.30 | einfacher gerader Tunnel | Etappe 2 |
+| Limits | nur Frontposten, 1 bis 10 | auch Transport begrenzen | Etappe 4 |
+| Zeitlimit | nach 40 Minuten zählt der Gebietsanteil | ohne Zeitlimit | Etappe 4 |
