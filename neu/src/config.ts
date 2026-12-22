@@ -96,3 +96,11 @@ export const UEBUNG = [
   { minute: 25, stufe: 4, neu: [{ x: 33, y: 27 }] },
   { minute: 31, stufe: 5, neu: [{ x: 33, y: 15 }, { x: 33, y: 39 }] },
 ] as const;
+
+/** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern in den Vortex; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
+export const KI_PROFILE = {
+  normal: { name: 'Normal', linien: 6, vortexLinien: 6, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'maschine', 'posten', 'druck'] },
+  aggressiv: { name: 'Aggressiv', linien: 6, vortexLinien: 6, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'druck', 'posten', 'druck'] },
+  oekonom: { name: 'Ökonom', linien: 7, vortexLinien: 7, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
+} as const;
+export type Profil = keyof typeof KI_PROFILE;

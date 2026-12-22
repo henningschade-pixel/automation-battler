@@ -1,0 +1,527 @@
+// Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
+import { AB_STUFE, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_MAX } from '../config';
+import { BAUPLAENE, Bauplan, gedreht, Zutat } from './bauplan';
+import { parse } from './formen';
+import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
+import type { Befehl, Sim } from './sim';
+import { untergrundWeg } from './transport';
+
+type Setzen = Extract<Befehl, { t: 'place' | 'dig' }>;
+/** Was zusammen gebaut wurde und zusammen repariert oder abgerissen wird */
+interface Gruppe { befehle: Setzen[]; fehltSeit: number }
+/** Ein Modul in einer Linie, mit seinen Zuleitungen */
+interface Modul extends Gruppe { stufe: number; plan: Bauplan; x: number; y: number; zuleitungen: (Gruppe | null)[] }
+interface Abnehmer extends Gruppe { art: 'vortex' | 'posten'; posten?: Gruppe; muendet?: Abnehmer }
+interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
+
+const WARE: Record<Exclude<Zutat, 'vorstufe'>, number> = {
+  kreis: parse('CuCuCuCu'), quadrat: parse('RuRuRuRu'), stern: parse('SuSuSuSu'), rot: 1, gruen: 2, blau: 3,
+};
+const ALLE = TICKS_PRO_SEKUNDE; // ein Zug je Sekunde
+const AUFGEBEN = 30 * TICKS_PRO_SEKUNDE; // so lange darf etwas auf verlorenem Gebiet fehlen
+const STILLSTAND = 150 * TICKS_PRO_SEKUNDE; // so lange ohne Zug: dann wird Platz geschaffen
+
+export class KI {
+  linien: Linie[] = [];
+  private forschung = 0; // Stelle in der Reihenfolge des Profils
+  private gesperrt = new Map<string, number>(); // Vorhaben, das nicht ging: erst später wieder
+  /** Tick des letzten Befehls, der etwas geändert hat, und die längste Pause bisher */
+  zuletzt = 0;
+  laengstePause = 0;
+
+  constructor(readonly p: number, readonly profil: Profil = 'normal') {}
+
+  schritt(s: Sim) {
+    if (s.tick % ALLE !== this.p * 7 || s.sieger >= 0) return;
+    const vorher = `${s.stand},${s.seiten[this.p].punkte}`;
+    this.pflege(s);
+    this.forsche(s);
+    this.zuwenigPunkte(s);
+    if (!this.baueAus(s)) this.stelleUm(s);
+    if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
+    if (`${s.stand},${s.seiten[this.p].punkte}` !== vorher && s.stand) {
+      this.laengstePause = Math.max(this.laengstePause, s.tick - this.zuletzt);
+      this.zuletzt = s.tick;
+    }
+  }
+
+  // ---------- Forschung ----------
+  private forsche(s: Sim) {
+    const liste = KI_PROFILE[this.profil].reihenfolge, f = s.seiten[this.p].forschung;
+    let was = liste[this.forschung];
+    if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
+      const offen = (['stufe', 'posten', 'band', 'maschine', 'druck'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
+      offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
+      was = offen[0];
+    }
+    if (!was) return;
+    const kosten = FORSCHUNG[was][f[was]];
+    if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
+    s.anwenden({ t: 'research', p: this.p, was });
+    this.forschung++;
+  }
+
+  // ---------- Ausbau: höchstens ein Vorhaben je Zug ----------
+  private baueAus(s: Sim): boolean {
+    const hoechste = this.hoechsteStufe(s);
+    // 1. eine Linie verlängern, die niedrigste zuerst
+    for (const l of [...this.linien].sort((a, b) => a.module.length - b.module.length)) {
+      const n = l.module.length + 1;
+      if (n <= hoechste && this.versuche(s, `hoch${this.linien.indexOf(l)}`, () => this.verlaengere(s, l))) return true;
+    }
+    // 2. Abnehmer für freie Ausgänge
+    if (this.linien.some((l, i) => this.versuche(s, `ab${i}`, () => this.verteile(s, l, i)))) return true;
+    // 3. noch eine Linie
+    // erst wenige Linien und die ausbauen: viele kurze Linien verstellen den Platz für die höheren Stufen
+    if (this.linien.length < Math.min(KI_PROFILE[this.profil].linien, s.stufe(this.p) + 2) && this.versuche(s, 'linie', () => this.neueLinie(s))) return true;
+    return false;
+  }
+
+  private versuche(s: Sim, was: string, tu: () => boolean): boolean {
+    if ((this.gesperrt.get(was) ?? 0) > s.tick) return false;
+    if (tu()) return true;
+    this.gesperrt.set(was, s.tick + 20 * TICKS_PRO_SEKUNDE);
+    return false;
+  }
+
+  /** Höchste erforschte Stufe, für deren Vorkommen das Gebiet reicht */
+  private hoechsteStufe(s: Sim): number {
+    let n = 0;
+    while (n < s.stufe(this.p) && BAUPLAENE[n].eingaenge.every((e) => e.zutat === 'vorstufe' || this.quellen(s, WARE[e.zutat]).length)) n++;
+    return n;
+  }
+
+  private neueLinie(s: Sim): boolean {
+    const m = this.baueModul(s, 1, null);
+    if (!m) return false;
+    this.linien.push({ module: [m], abnehmer: [], leerSeit: 0 });
+    return true;
+  }
+
+  private verlaengere(s: Sim, l: Linie): boolean {
+    const vor = l.module[l.module.length - 1];
+    // die bisherigen Abnehmer weichen: die alte Ausgabe speist künftig die neue Stufe
+    const alte = [...l.abnehmer];
+    for (const a of alte) this.entferne(s, l, a);
+    const m = this.baueModul(s, l.module.length + 1, vor);
+    if (!m) {
+      l.abnehmer = alte.filter((a) => (!a.posten || this.baue(s, a.posten.befehle) || this.steht(s, a.posten.befehle[0])) && this.baue(s, a.befehle));
+      return false;
+    }
+    l.module.push(m);
+    return true;
+  }
+
+  /** Ein freier Ausgang bekommt einen Weg in den Vortex oder zu einem Frontposten */
+  private verteile(s: Sim, l: Linie, i: number): boolean {
+    const m = l.module[l.module.length - 1];
+    const vortex = l.abnehmer.some((a) => a.art === 'vortex'), posten = l.abnehmer.filter((a) => a.art === 'posten').length;
+    const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
+    const voll = s.posten(this.p) >= 1 + s.seiten[this.p].forschung.posten;
+    if (!vortex && (amVortex < KI_PROFILE[this.profil].vortexLinien || voll) && this.versuche(s, `v${i}`, () => this.zumVortex(s, l, m))) return true;
+    if (posten < 2 && (posten === 0 || !voll) && this.zumPosten(s, l, m)) return true;
+    return !vortex && !l.abnehmer.length && this.zumVortex(s, l, m);
+  }
+
+  /** Hängt an den Vortex noch zu wenig, gibt eine Linie einen Posten dafür her */
+  private zuwenigPunkte(s: Sim) {
+    if ((this.gesperrt.get('punkte') ?? 0) > s.tick) return;
+    this.gesperrt.set('punkte', s.tick + 30 * TICKS_PRO_SEKUNDE);
+    const soll = Math.min(KI_PROFILE[this.profil].vortexLinien, this.linien.length);
+    const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
+    if (amVortex >= soll) return;
+    const kandidaten = this.linien.filter((x) => !x.abnehmer.some((a) => a.art === 'vortex') && x.abnehmer.length)
+      .sort((a, b) => b.module.length - a.module.length);
+    for (const l of kandidaten) {
+      if (this.zumVortex(s, l, l.module[l.module.length - 1])) return;
+      this.entferne(s, l, l.abnehmer[l.abnehmer.length - 1]);
+      if (this.zumVortex(s, l, l.module[l.module.length - 1])) return;
+    }
+  }
+
+  private zumVortex(s: Sim, l: Linie, m: Modul): boolean {
+    const ziel = new Set(s.vortex(this.p).felder), in_ = new Map<number, Abnehmer>();
+    // auch seitlich in eine Leitung münden, die schon in den Vortex führt
+    for (const x of this.linien)
+      if (x !== l)
+        for (const a of x.abnehmer)
+          // ein Band trägt 60 je Minute: höchstens zwei Linien teilen sich eines
+          if (a.art === 'vortex' && !a.muendet && !this.linien.some((o) => o.abnehmer.some((q) => q.muendet === a))) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band') {
+            ziel.add(feld(c.x, c.y));
+            in_.set(feld(c.x, c.y), a);
+          }
+    const weg = this.weg(s, this.ausgaenge(m), ziel);
+    if (!weg || !this.baue(s, weg.befehle)) return false;
+    l.abnehmer.push({ art: 'vortex', befehle: weg.befehle, fehltSeit: 0, muendet: in_.get(weg.ende) });
+    return true;
+  }
+
+  private zumPosten(s: Sim, l: Linie, m: Modul): boolean {
+    if (s.posten(this.p) >= 1 + s.seiten[this.p].forschung.posten) return false;
+    for (const [x, y] of this.postenPlaetze(s).slice(0, 8)) {
+      const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir: 0 }], fehltSeit: 0 };
+      if (!this.baue(s, posten.befehle)) continue;
+      const weg = this.weg(s, this.ausgaenge(m), new Set(felder('posten', x, y, 0)!));
+      if (weg && this.baue(s, weg.befehle)) {
+        l.abnehmer.push({ art: 'posten', befehle: weg.befehle, fehltSeit: 0, posten });
+        return true;
+      }
+      this.reisseAb(s, posten);
+    }
+    return false;
+  }
+
+  /** Wenn nichts zu bauen ist: den hintersten Frontposten nach vorne holen */
+  private stelleUm(s: Sim) {
+    if (s.posten(this.p) < 1 + s.seiten[this.p].forschung.posten || (this.gesperrt.get('um') ?? 0) > s.tick) return;
+    this.gesperrt.set('um', s.tick + 45 * TICKS_PRO_SEKUNDE);
+    const [zx, zy] = this.ziel(s);
+    const abstand = (g: Gruppe) => {
+      const b = g.befehle[0] as Extract<Befehl, { t: 'place' }>;
+      return (b.x + 1 - zx) ** 2 + (b.y + 1 - zy) ** 2;
+    };
+    const alle = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.posten).map((a) => [l, a] as const));
+    if (!alle.length) return;
+    alle.sort((a, b) => abstand(b[1].posten!) - abstand(a[1].posten!));
+    const [l, a] = alle[0];
+    const neu = this.postenPlaetze(s)[0];
+    // nur umsetzen, wenn es deutlich nach vorne geht
+    if (!neu || Math.sqrt(abstand(a.posten!)) - Math.sqrt((neu[0] + 1 - zx) ** 2 + (neu[1] + 1 - zy) ** 2) < 6) return;
+    this.entferne(s, l, a);
+    this.zumPosten(s, l, l.module[l.module.length - 1]);
+  }
+
+  /** Nichts geht mehr: einen Weg abräumen, am liebsten den zum hintersten Posten, und neu planen */
+  private raeumeAuf(s: Sim) {
+    const [zx, zy] = this.ziel(s);
+    let wahl: [Linie, Abnehmer] | null = null, weite = -1;
+    for (const l of this.linien)
+      for (const a of l.abnehmer) {
+        const c = a.posten?.befehle[0];
+        const d = c?.t === 'place' ? (c.x - zx) ** 2 + (c.y - zy) ** 2 : 0;
+        if (d > weite) wahl = [l, a], weite = d;
+      }
+    if (wahl) this.entferne(s, ...wahl);
+    this.gesperrt.clear();
+  }
+
+  // ---------- Pflege ----------
+  private steht(s: Sim, c: Setzen): boolean {
+    const b = c.t === 'place' ? s.bei(c.x, c.y) : s.bei(c.x0, c.y0);
+    return !!b && b.p === this.p && b.art === (c.t === 'place' ? c.art : 'untergrund');
+  }
+
+  /** Fehlendes neu setzen. false, wenn die Gruppe verloren ist und aufgegeben werden soll. */
+  private heile(s: Sim, g: Gruppe): boolean {
+    let fehlt = false;
+    for (const c of g.befehle) {
+      if (this.steht(s, c)) continue;
+      s.anwenden(c);
+      if (!this.steht(s, c)) fehlt = true;
+    }
+    if (!fehlt) g.fehltSeit = 0;
+    else g.fehltSeit ||= s.tick;
+    return !fehlt || s.tick - g.fehltSeit < AUFGEBEN;
+  }
+
+  private pflege(s: Sim) {
+    for (const l of [...this.linien]) {
+      // ein verlorenes Modul reißt alles mit, was davon abhängt
+      let gut = 0;
+      while (gut < l.module.length) {
+        const m = l.module[gut];
+        if (!this.heile(s, m) || !m.zuleitungen.every((z) => !z || this.heile(s, z))) break;
+        gut++;
+      }
+      if (gut < l.module.length) {
+        for (const a of [...l.abnehmer]) this.entferne(s, l, a);
+        for (const m of l.module.splice(gut)) this.reisseModul(s, m);
+      }
+      for (const a of [...l.abnehmer])
+        if (l.abnehmer.includes(a) && ((a.posten && !this.heile(s, a.posten)) || !this.heile(s, a))) this.entferne(s, l, a);
+      // findet eine Linie zwei Minuten lang keinen Abnehmer, ist sie verbaut: abreißen und anderswo neu
+      if (l.abnehmer.length) l.leerSeit = 0;
+      else l.leerSeit ||= s.tick;
+      if (l.leerSeit && s.tick - l.leerSeit > 120 * TICKS_PRO_SEKUNDE) for (const m of l.module.splice(0)) this.reisseModul(s, m);
+      if (!l.module.length) this.linien.splice(this.linien.indexOf(l), 1);
+    }
+  }
+
+  /** Weg (und Posten) abreißen, samt allem, was seitlich in ihn mündet */
+  private entferne(s: Sim, l: Linie, a: Abnehmer) {
+    const i = l.abnehmer.indexOf(a);
+    if (i < 0) return;
+    l.abnehmer.splice(i, 1);
+    this.reisseAb(s, a);
+    if (a.posten) this.reisseAb(s, a.posten);
+    for (const x of this.linien) for (const b of [...x.abnehmer]) if (b.muendet === a) this.entferne(s, x, b);
+  }
+
+  private reisseModul(s: Sim, m: Modul) {
+    for (const z of m.zuleitungen) if (z) this.reisseAb(s, z);
+    this.reisseAb(s, m);
+  }
+
+  private reisseAb(s: Sim, g: Gruppe) {
+    for (const c of g.befehle) {
+      if (!this.steht(s, c)) continue;
+      const [x, y] = c.t === 'place' ? [c.x, c.y] : [c.x0, c.y0];
+      s.anwenden({ t: 'remove', p: this.p, x, y });
+    }
+  }
+
+  /** Alle Befehle ausführen; geht einer nicht, wird alles zurückgenommen */
+  private baue(s: Sim, befehle: Setzen[]): boolean {
+    for (let i = 0; i < befehle.length; i++) {
+      const c = befehle[i];
+      const frei = c.t === 'place' ? !s.bei(c.x, c.y) : !s.bei(c.x0, c.y0) && !s.bei(c.x1, c.y1);
+      if (frei) s.anwenden(c);
+      if (!frei || !this.steht(s, c)) {
+        this.reisseAb(s, { befehle: befehle.slice(0, i), fehltSeit: 0 });
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // ---------- Platz und Wege ----------
+  /** Eigene Koordinaten: für Seite 1 gespiegelt, damit beide Seiten gleich suchen */
+  private rang(f: number) {
+    return this.p ? W * H - 1 - f : f;
+  }
+
+  /** Felder, in die schon ein Gebäude hineinliefert, und Plätze vor noch freien Eingängen */
+  private belegtVorne(s: Sim): Set<number> {
+    const out = new Set<number>();
+    for (const b of s.bauten.values()) {
+      if (b.art === 'vortex' || b.art === 'posten' || b.art === 'muell') continue;
+      if (b.art === 'untergrund' && b.einstieg) continue;
+      for (const f of b.felder)
+        for (let d = 0; d < 4; d++) if (b.art === 'verteiler' || d === b.dir) out.add(nachbar(f, d));
+    }
+    return out;
+  }
+
+  private nutzbar(s: Sim, f: number) {
+    return f >= 0 && !s.belegt[f] && !s.vorkommen[f] && s.eigen(this.p, f);
+  }
+
+  private rand?: Uint8Array;
+  private vorkommenRand(s: Sim): Uint8Array {
+    if (this.rand) return this.rand;
+    this.rand = new Uint8Array(W * H);
+    for (let f = 0; f < W * H; f++) {
+      if (!s.vorkommen[f]) continue;
+      for (let j = -2; j <= 2; j++)
+        for (let i = -2; i <= 2; i++) if (inKarte(f % W + i, Math.floor(f / W) + j)) this.rand[feld(f % W + i, Math.floor(f / W) + j)] = 1;
+    }
+    return this.rand;
+  }
+
+  /** freie eigene Vorkommensfelder dieser Ware, die nächsten zum Vortex zuerst */
+  private quellen(s: Sim, ware: number): number[] {
+    const out: number[] = [];
+    for (let f = 0; f < W * H; f++) if (s.vorkommen[f] === ware && !s.belegt[f] && s.eigen(this.p, f)) out.push(f);
+    const v = s.vortex(this.p).felder[4];
+    const d = (f: number) => (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
+    return out.sort((a, b) => d(a) - d(b) || this.rang(a) - this.rang(b));
+  }
+
+  private ausgaenge(m: Modul): Start[] {
+    const v = feld(m.x + m.plan.ausgang.x, m.y + m.plan.ausgang.y);
+    return [0, 1, 2, 3].map((d) => ({ f: nachbar(v, d), d }));
+  }
+
+  private baueModul(s: Sim, stufe: number, vor: Modul | null): Modul | null {
+    if (stufe > 1 && !vor) return null;
+    const basis = BAUPLAENE[stufe - 1];
+    if (basis.teile.some((q) => (AB_STUFE[q.art] ?? 1) > s.stufe(this.p))) return null;
+    // Wohin es zieht: zur Vorstufe und zu den Vorkommen
+    const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
+    for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
+      const q = this.quellen(s, WARE[e.zutat])[0];
+      if (q === undefined) return null;
+      anker.push(q);
+    }
+    const sperre = this.belegtVorne(s);
+    const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
+    for (let n = 0; n < 4; n++) {
+      const plan = gedreht(basis, n);
+      for (let y = 1; y + plan.hoch < H; y += 2)
+        for (let x = 1; x + plan.breit < W; x += 2) {
+          let wert = 0;
+          for (const a of anker) wert += Math.abs((a % W) - x - (plan.breit >> 1)) + Math.abs(Math.floor(a / W) - y - (plan.hoch >> 1));
+          plaetze.push({ x, y, n, plan, wert });
+        }
+    }
+    plaetze.sort((a, b) => a.wert - b.wert || a.n - b.n || this.rang(feld(a.x, a.y)) - this.rang(feld(b.x, b.y)));
+    let versuche = 0;
+    for (const { x, y, n, plan } of plaetze) {
+      // rundherum ein Feld Luft, hinter den Eingängen zwei
+      let frei = true;
+      for (let j = -1; j <= plan.hoch && frei; j++)
+        for (let i = -1; i <= plan.breit && frei; i++) frei = inKarte(x + i, y + j) && this.nutzbar(s, feld(x + i, y + j)) && !sperre.has(feld(x + i, y + j)) && !this.vorkommenRand(s)[feld(x + i, y + j)];
+      const hinten = plan.eingaenge.map((e) => [x + e.x - DX[n], y + e.y - DY[n]] as const);
+      frei &&= hinten.every(([a, b]) => inKarte(a - DX[n], b - DY[n]) && this.nutzbar(s, feld(a, b)) && this.nutzbar(s, feld(a - DX[n], b - DY[n])));
+      if (!frei) continue;
+      const befehle: Setzen[] = plan.teile.map((q) => ({ t: 'place', p: this.p, art: q.art, x: x + q.x, y: y + q.y, dir: q.dir, spiegel: q.spiegel }));
+      if (!this.baue(s, befehle)) continue;
+      const m: Modul = { stufe, plan, x, y, befehle, fehltSeit: 0, zuleitungen: [] };
+      if (this.verbinde(s, m, vor, n)) return m;
+      this.reisseModul(s, m);
+      if (++versuche >= 6) break;
+    }
+    return null;
+  }
+
+  private verbinde(s: Sim, m: Modul, vor: Modul | null, n: number): boolean {
+    const stummel = m.plan.eingaenge.map((e) => feld(m.x + e.x, m.y + e.y));
+    // Platz vor den noch offenen Eingängen freihalten
+    const offen = new Set(stummel.map((f) => nachbar(f, gegen(n))));
+    for (let i = 0; i < stummel.length; i++) {
+      const e = m.plan.eingaenge[i];
+      offen.delete(nachbar(stummel[i], gegen(n)));
+      const starts: Start[] = [];
+      if (e.zutat === 'vorstufe') starts.push(...this.ausgaenge(vor!));
+      else
+        for (const q of this.quellen(s, WARE[e.zutat]))
+          for (let d = 0; d < 4; d++) starts.push({ f: nachbar(q, d), d, quelle: q });
+      const weg = this.weg(s, starts, new Set([stummel[i]]), offen, gegen(n));
+      if (!weg) return false;
+      const befehle: Setzen[] = weg.quelle === undefined ? weg.befehle
+        : [{ t: 'place', p: this.p, art: 'extraktor', x: weg.quelle % W, y: Math.floor(weg.quelle / W), dir: weg.startDir }, ...weg.befehle];
+      if (!this.baue(s, befehle)) return false;
+      m.zuleitungen.push({ befehle, fehltSeit: 0 });
+    }
+    return true;
+  }
+
+  /**
+   * Billigster Weg für ein Band von einem der Starts in ein Zielfeld, mit Untergrund über Hindernisse.
+   * verboten: Richtung, mit der nicht ins Ziel geliefert werden darf.
+   */
+  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1): Weg | null {
+    const sperre = this.belegtVorne(s);
+    // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
+    const rand = this.vorkommenRand(s);
+    const eng = (f: number) => (rand[f] ? 5 : 0);
+    const offenes = (f: number) => this.nutzbar(s, f) && !meide.has(f);
+    const tunnelZu = (f: number) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund';
+    // Zustand = Feld * 4 + Richtung, in der die Ware dort ankommt
+    const n = W * H * 4, kosten = new Int32Array(n).fill(1 << 30), von = new Int32Array(n).fill(-1), sprung = new Int32Array(n);
+    const eimer: number[][] = [];
+    const lege = (z: number, k: number, v: number, t = 0) => {
+      if (k >= kosten[z]) return;
+      kosten[z] = k;
+      von[z] = v;
+      sprung[z] = t;
+      (eimer[k] ??= []).push(z);
+    };
+    const start = new Map<number, Start>();
+    for (const a of starts) {
+      if (a.f < 0) continue;
+      if (ziel.has(a.f)) continue;
+      const fremd = sperre.has(a.f) && a.quelle !== undefined;
+      if (!offenes(a.f) || fremd) continue;
+      const z = a.f * 4 + a.d;
+      if (!start.has(z)) {
+        start.set(z, a);
+        lege(z, a.quelle === undefined ? 0 : 0, -1);
+      }
+    }
+    for (let k = 0; k < eimer.length; k++)
+      for (const z of eimer[k] ?? []) {
+        if (kosten[z] !== k) continue;
+        const c = z >> 2, d = z & 3;
+        // gerade oder mit Kurve weiter
+        for (let e = 0; e < 4; e++) {
+          if (e === gegen(d)) continue;
+          const f = nachbar(c, e);
+          if (ziel.has(f) && e !== verboten) return this.zurueck(s, z, e, 0, von, sprung, start, f);
+          if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + e, k + 1 + eng(f), z);
+        }
+        // unter einem Hindernis durch: Einstieg hier, Ausstieg weiter vorn
+        let x = c;
+        for (let weit = 1; weit <= 10 && weit <= UNTERGRUND_MAX; weit++) {
+          x = nachbar(x, d);
+          if (x < 0 || tunnelZu(x)) break;
+          if (weit < 2 || !offenes(x) || sperre.has(x)) continue;
+          const f = nachbar(x, d);
+          if (ziel.has(f) && d !== verboten) return this.zurueck(s, z, d, weit, von, sprung, start, f);
+          if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + d, k + weit + 4 + eng(f), z, weit);
+        }
+      }
+    return null;
+  }
+
+  private zurueck(s: Sim, z: number, e: number, weit: number, von: Int32Array, sprung: Int32Array, start: Map<number, Start>, ende: number): Weg | null {
+    const befehle: Setzen[] = [], belegt = new Set<number>();
+    let ok = true;
+    const setze = (c: number, ein: number, aus: number, tunnel: number) => {
+      const felderHier = [c];
+      if (tunnel) {
+        let x = c;
+        for (let i = 0; i < tunnel; i++) x = nachbar(x, ein);
+        felderHier.push(x);
+        const pfad = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', c, x);
+        if (!pfad) ok = false;
+        befehle.push({ t: 'dig', p: this.p, x0: c % W, y0: Math.floor(c / W), x1: x % W, y1: Math.floor(x / W), dir: ein, einDir: ein });
+      } else befehle.push({ t: 'place', p: this.p, art: 'band', x: c % W, y: Math.floor(c / W), dir: aus });
+      for (const f of felderHier) {
+        if (belegt.has(f)) ok = false; // der Weg kreuzt sich selbst
+        belegt.add(f);
+      }
+    };
+    // letztes Stück, dann rückwärts bis zum Start
+    setze(z >> 2, z & 3, e, weit);
+    let q = z;
+    while (von[q] >= 0) {
+      const v = von[q];
+      setze(v >> 2, v & 3, q & 3, sprung[q]);
+      q = v;
+    }
+    const a = start.get(q)!;
+    if (a.quelle !== undefined && belegt.has(a.quelle)) ok = false;
+    return ok ? { befehle: befehle.reverse(), quelle: a.quelle, startDir: a.d, ende } : null;
+  }
+
+  // ---------- Front ----------
+  /** Wohin die Front soll: zum nächsten fehlenden Vorkommen, sonst zum gegnerischen Vortex */
+  private ziel(s: Sim): [number, number] {
+    for (const ware of [WARE.rot, WARE.blau, WARE.stern, WARE.gruen]) {
+      if (this.quellen(s, ware).length) continue;
+      let beste = -1, wert = Infinity;
+      const v = s.vortex(this.p).felder[4];
+      for (let f = 0; f < W * H; f++) {
+        if (s.vorkommen[f] !== ware) continue;
+        const d = (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
+        if (d < wert || (d === wert && this.rang(f) < this.rang(beste))) beste = f, wert = d;
+      }
+      if (beste >= 0) return [beste % W, Math.floor(beste / W)];
+    }
+    // erst die eigene Hälfte ausbauen, dann auf den gegnerischen Vortex
+    const g = s.stufe(this.p) < KI_PROFILE[this.profil].angriffAb ? this.rang(feld(W >> 1, H >> 1)) : s.vortex(1 - this.p).felder[4];
+    return [g % W, Math.floor(g / W)];
+  }
+
+  /** freie 3×3-Plätze, die dem Ziel am nächsten liegen und Abstand zu den eigenen Posten halten */
+  private postenPlaetze(s: Sim): [number, number][] {
+    const [zx, zy] = this.ziel(s);
+    const eigene = [...s.bauten.values()].filter((b) => b.art === 'posten' && b.p === this.p);
+    const sperre = this.belegtVorne(s);
+    const out: [number, number, number][] = [];
+    const n = GEBAEUDE.posten.breit;
+    for (let y = 1; y + n < H; y += 2)
+      for (let x = 1; x + n < W; x += 2) {
+        if (eigene.some((b) => Math.abs(b.x - x) < 6 && Math.abs(b.y - y) < 6)) continue;
+        const fs = felder('posten' as Art, x, y, 0)!;
+        if (!fs.every((f) => this.nutzbar(s, f) && !sperre.has(f))) continue;
+        out.push([x, y, (x + 1 - zx) ** 2 + (y + 1 - zy) ** 2]);
+      }
+    out.sort((a, b) => a[2] - b[2] || this.rang(feld(a[0], a[1])) - this.rang(feld(b[0], b[1])));
+    return out.map(([x, y]) => [x, y]);
+  }
+}
+
+interface Start { f: number; d: number; quelle?: number }
+interface Weg { befehle: Setzen[]; quelle?: number; startDir: number; ende: number }

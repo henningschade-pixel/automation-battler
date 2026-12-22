@@ -1,12 +1,12 @@
 // Oberfläche: Kamera, Bauleiste, Eingabe, Infokarte, Zielleiste.
-import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, STUFEN } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, KI_PROFILE, STUFEN } from './config';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, FORSCHUNGEN, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
-import type { AnWorker, BauBild, InfoBild, VonWorker } from './protokoll';
+import type { AnWorker, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
@@ -325,6 +325,8 @@ function setzeTempo(v: number) {
 
 function taste(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
+  // wer zuschaut, baut nicht
+  if (document.body.classList.contains('zuschauen') && !['t', 'u', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
@@ -426,6 +428,21 @@ function baueLeisten() {
   $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
   $('ganz').addEventListener('click', () => einpassen(true));
   $('neustart').addEventListener('click', () => { if (confirm('Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
+  // Gegnerwahl: merken und gleich neu beginnen
+  for (const id of ['blau', 'rot']) {
+    const w = $(id) as HTMLSelectElement;
+    for (const [wert, p] of Object.entries(KI_PROFILE)) w.add(new Option(`KI ${p.name}`, wert));
+    const gemerkt = localStorage.getItem(`neu-${id}`);
+    w.value = gemerkt && [...w.options].some((o) => o.value === gemerkt) ? gemerkt : id === 'rot' ? 'normal' : 'mensch';
+    w.dataset.war = w.value;
+    w.addEventListener('change', () => {
+      w.blur();
+      if (beendet || confirm('Neu beginnen? Alles Gebaute geht verloren.')) {
+        localStorage.setItem(`neu-${id}`, (w.dataset.war = w.value));
+        starte();
+      } else w.value = w.dataset.war!;
+    });
+  }
   $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
   for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: 0, was: k.dataset.was as Forschung } }));
   $('forschknopf').addEventListener('click', () => ($('forschung').hidden = !$('forschung').hidden));
@@ -445,7 +462,10 @@ function starte() {
   zug = einstieg = rahmen = vorlage = null;
   auswahl = new Set();
   $('kopieren').hidden = $('loeschen').hidden = true;
-  sende({ t: 'neu', lasttest: lasttest() });
+  const blau = ($('blau') as HTMLSelectElement).value as Spieler, rot = ($('rot') as HTMLSelectElement).value as Gegner;
+  document.body.classList.toggle('zuschauen', blau !== 'mensch');
+  if (blau !== 'mensch') { waehle(null); grundhinweis = $('hinweis').textContent = 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.'; }
+  sende({ t: 'neu', lasttest: lasttest(), blau, rot });
   beendet = false;
   $('ende').hidden = $('forschung').hidden = true;
   setzeTempo(1);
@@ -477,10 +497,11 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     $('anteil').title = `Gebiet: du ${zonen[0]} Zonen, Gegner ${zonen[1]}`;
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
-      $('endtitel').textContent = m.sieger === 0 ? 'Gewonnen' : m.sieger === 1 ? 'Verloren' : 'Unentschieden';
+      const zu = document.body.classList.contains('zuschauen');
+      $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : m.sieger === 0 ? 'Gewonnen' : 'Verloren';
       $('endtext').textContent = m.grund === 'vortex'
-        ? (m.sieger === 0 ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
-        : `Zeit abgelaufen. Gebiet: du ${zonen[0]} Zonen, Gegner ${zonen[1]}.`;
+        ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : m.sieger === 0 ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
+        : `Zeit abgelaufen. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[0]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[1]}.`;
       $('ende').hidden = false;
     }
     if (infoId) zeigeInfo(m.info);

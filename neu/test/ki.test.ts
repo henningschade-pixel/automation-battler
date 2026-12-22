@@ -1,0 +1,73 @@
+// Etappe 5. Die schnellen Prüfungen laufen immer; die Abnahme mit 20 Partien dauert viele Minuten und läuft
+// nur auf Wunsch: KI_PARTIEN=20 npx vitest run --dir neu/test ki (KI_AB wählt die erste Partie).
+import { describe, expect, it } from 'vitest';
+import { TICKS_PRO_SEKUNDE, Profil } from '../src/config';
+import { KI } from '../src/sim/ki';
+import { Sim } from '../src/sim/sim';
+
+const MINUTE = 60 * TICKS_PRO_SEKUNDE;
+const PROFILE: Profil[] = ['normal', 'aggressiv', 'oekonom'];
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+
+/** Partie spielen; ab und zu Luft holen, damit der Testläufer erreichbar bleibt */
+async function spiele(s: Sim, ki: KI[], ticks: number, nach?: () => void) {
+  while (s.tick < ticks && s.sieger < 0) {
+    for (const k of ki) k.schritt(s);
+    s.schritt();
+    nach?.();
+    if (s.tick % 2000 === 0) await new Promise((r) => setTimeout(r));
+  }
+}
+
+describe('KI-Gegner', () => {
+  it('erreicht allein Stufe 3, liefert an die Front und dehnt ihr Gebiet aus', { timeout: 120000 }, async () => {
+    const s = new Sim(1), ki = new KI(1, 'normal');
+    const start = () => s.gebiet.anteile()[1];
+    const anfang = start();
+    await spiele(s, [ki], 12 * MINUTE);
+    expect(s.stufe(1)).toBeGreaterThanOrEqual(3);
+    expect(s.posten(1)).toBeGreaterThan(1);
+    expect(start()).toBeGreaterThan(anfang);
+    expect(s.seiten[1].geliefert[1]).toBeGreaterThan(0);
+  });
+
+  it('zwei KI spielen auf zwei Rechnern gleich', { timeout: 120000 }, async () => {
+    const lauf = async () => {
+      const s = new Sim(7);
+      await spiele(s, [new KI(0, 'aggressiv'), new KI(1, 'oekonom')], 8 * MINUTE);
+      return s.pruefsumme();
+    };
+    expect(await lauf()).toBe(await lauf());
+  });
+
+  it('baut ihre zerstörten Bänder wieder auf', { timeout: 60000 }, async () => {
+    const s = new Sim(1), ki = new KI(0, 'normal');
+    await spiele(s, [ki], 2 * MINUTE);
+    const baender = () => [...s.bauten.values()].filter((b) => b.art === 'band' && b.p === 0);
+    const vorher = baender().length;
+    for (const b of baender().slice(0, 5)) s.entferne(b);
+    await spiele(s, [ki], s.tick + 5 * TICKS_PRO_SEKUNDE);
+    expect(baender().length).toBeGreaterThanOrEqual(vorher);
+  });
+});
+
+// Gemessen ohne Gegendruck: fällt der leere gegnerische Vortex, läuft die Partie für die Messung weiter.
+const anzahl = Number(env.KI_PARTIEN ?? 0), ab = Number(env.KI_AB ?? 0);
+describe.runIf(anzahl > 0)('Abnahme über viele Partien', () => {
+  const stufen: number[] = [];
+  it.each(Array.from({ length: anzahl }, (_, i) => ab + i))('Partie %i', { timeout: 300000 }, async (i) => {
+    const s = new Sim(i + 1), ki = new KI(0, PROFILE[i % 3]);
+    let pause = 0;
+    while (s.tick < 40 * MINUTE) {
+      await spiele(s, [ki], 40 * MINUTE, () => (pause = Math.max(pause, s.tick - ki.zuletzt)));
+      s.sieger = -1;
+    }
+    stufen.push(s.stufe(0));
+    console.log(`Partie ${i} ${ki.profil}: Stufe ${s.stufe(0)}, längste Pause ${(pause / MINUTE).toFixed(1)} min`);
+    expect(s.stufe(0)).toBeGreaterThanOrEqual(3);
+    expect(pause).toBeLessThanOrEqual(3 * MINUTE);
+  });
+  it('erreicht in mindestens drei Vierteln davon Stufe 5', () => {
+    expect(stufen.filter((n) => n === 5).length, stufen.join()).toBeGreaterThanOrEqual(Math.ceil(anzahl * 0.75));
+  });
+});

@@ -11,6 +11,8 @@
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:#12161a;color:var(--ink);font:13px/1.45 system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);overflow:hidden}
+select{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+body.zuschauen footer>:not(#hinweis){display:none}
 button{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer}
 button:hover{border-color:#4a5562}
 button.an{background:var(--blau);border-color:var(--blau);color:#06121f}
@@ -64,6 +66,9 @@ button.gesperrt{opacity:.4}
     <button data-tempo="0">Pause</button><button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="4">4×</button><button data-tempo="8">8×</button><button data-tempo="16">16×</button>
     <button id="unterknopf">Untergrund <kbd>U</kbd></button>
     <button id="ganz">Ganze Karte <kbd>F</kbd></button>
+    <select id="blau" title="Wer spielt Blau"><option value="mensch">Du</option></select>
+    <span style="color:var(--dim)">gegen</span>
+    <select id="rot" title="Gegner"><option value="uebung">Übungsgegner</option></select>
     <button id="neustart">Neu</button>
     <button id="hilfeknopf">Hilfe</button>
   </div>
@@ -88,7 +93,7 @@ button.gesperrt{opacity:.4}
   <div>
     <h2>Die Werkstatt</h2>
     <p>Fördere Formen, verarbeite sie und liefere Zielformen. Im <b>Vortex</b> (Wirbel links) bringen sie Forschungspunkte, im <b>Frontposten</b> (Taste <kbd>0</kbd>) Druck, der dein blaues Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
-    <p>Du gewinnst, wenn der rote Vortex fällt, oder nach 40 Minuten mit mehr Gebiet. Der rote Gegner ist ein <b>Übungsgegner</b>: seine Posten kommen nach festem Zeitplan, der erste nach 2 Minuten.</p>
+    <p>Du gewinnst, wenn der rote Vortex fällt, oder nach 40 Minuten mit mehr Gebiet. Oben wählst du den Gegner: die <b>KI</b> baut selbst Fabriken und forscht, der <b>Übungsgegner</b> stellt nur Posten nach Zeitplan. Stellst du statt „Du“ eine KI ein, schaust du beiden zu.</p>
     <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>
     <p><kbd>1</kbd>–<kbd>0</kbd> Gebäude wählen, <kbd>T</kbd> Forschung, <kbd>R</kbd> drehen, <kbd>M</kbd> spiegeln, <kbd>X</kbd> oder rechte Maustaste abreißen, <kbd>Esc</kbd> abwählen, <kbd>Leertaste</kbd> Pause, <kbd>WASD</kbd> Karte schieben. Bänder mit der Maus ziehen; <kbd>C</kbd> setzt dabei einen Anker, <kbd>Rücktaste</kbd> oder rechte Taste nimmt ihn zurück. Mit <kbd>V</kbd> oder <kbd>Umschalt</kbd>+Ziehen mehrere Gebäude wählen, dann <kbd>C</kbd> kopieren oder <kbd>Entf</kbd> löschen.</p>
     <ol id="rezepte"></ol>
