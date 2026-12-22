@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import { FORSCHUNG, GEBIET, STUFEN } from '../src/config';
+import { parse } from '../src/sim/formen';
+import { druckVon, ZH, ZW } from '../src/sim/gebiet';
+import { feld, H, W } from '../src/sim/raster';
+import { Bau, Sim } from '../src/sim/sim';
+import { lauf } from './hilfen';
+
+const neu = (opt = {}) => new Sim(1, { ohneVorkommen: true, ...opt });
+const MINUTE = 1200;
+
+/** Posten (für Seite 1 um 180° gedreht), der dauerhaft mit Formen der Stufe versorgt wird */
+function posten(s: Sim, p: number, x: number, y: number) {
+  return s.setze('posten', p, p ? W - x - 3 : x, p ? H - y - 3 : y, 0);
+}
+function versorgt(s: Sim, ticks: number, ziele: [Bau, number][]) {
+  for (let t = 0; t < ticks; t++) {
+    for (const [b, stufe] of ziele) if (s.bauten.has(b.id) && !b.vorrat.length) b.vorrat.push(stufe);
+    s.schritt();
+  }
+}
+const symmetrisch = (s: Sim) => s.gebiet.herr.every((h, z) => [0, 2, 1][h] === s.gebiet.herr[ZW * ZH - 1 - z]);
+
+describe('Front', () => {
+  it('beginnt gespiegelt, jeder Vortex auf eigenem Gebiet', () => {
+    const s = neu();
+    expect(symmetrisch(s)).toBe(true);
+    const [a, b] = s.gebiet.anteile();
+    expect(a).toBe(b);
+    expect(a).toBeGreaterThan(20);
+    for (const p of [0, 1]) for (const f of s.vortex(p).felder) expect(s.gebiet.besitzer(f)).toBe(p + 1);
+  });
+
+  it('gleicher Druck lässt die Front ruhen', () => {
+    const s = neu();
+    const ziele: [Bau, number][] = [[posten(s, 0, 33, 27), 3], [posten(s, 1, 33, 27), 3]];
+    // beide Posten liegen auf neutralem Grund: für den Test ohne Bauregel gesetzt
+    versorgt(s, 10 * MINUTE, ziele);
+    expect(symmetrisch(s)).toBe(true);
+    const vorher = [...s.gebiet.herr];
+    versorgt(s, 5 * MINUTE, ziele);
+    expect(s.gebiet.herr).toEqual(vorher);
+    expect(s.sieger).toBe(-1);
+  });
+
+  it('mehr Druck verschiebt die Front messbar', () => {
+    const s = neu();
+    versorgt(s, 6 * MINUTE, [[posten(s, 0, 33, 27), 4], [posten(s, 1, 33, 27), 1]]);
+    const [a, b] = s.gebiet.anteile();
+    expect(a).toBeGreaterThan(b + 20);
+  });
+
+  it('nimmt Gebäude auf verlorenem Gebiet weg', () => {
+    const s = neu();
+    const band = s.setze('band', 1, 80, 30, 2);
+    expect(s.gebiet.besitzer(band.felder[0])).toBe(2);
+    versorgt(s, 4 * MINUTE, [[posten(s, 0, 70, 28), 5], [posten(s, 0, 70, 22), 5]]);
+    expect(s.gebiet.besitzer(feld(80, 30))).toBe(1);
+    expect(s.bauten.has(band.id)).toBe(false);
+  });
+
+  it.each([0, 1])('Seite %i gewinnt, wenn der gegnerische Vortex fällt', (p) => {
+    const s = neu();
+    versorgt(s, 6 * MINUTE, [[posten(s, p, 68, 28), 5], [posten(s, p, 68, 22), 5], [posten(s, p, 68, 34), 5]]);
+    expect([s.sieger, s.grund]).toEqual([p, 'vortex']);
+    const tick = s.tick;
+    s.schritt();
+    expect(s.tick).toBe(tick); // nach dem Ende steht das Spiel
+  });
+
+  it('nach 40 Minuten entscheidet der Gebietsanteil', () => {
+    const s = neu();
+    s.tick = GEBIET.zeitlimit - 5;
+    s.gebiet.herr[s.gebiet.herr.indexOf(0)] = 1;
+    lauf(s, 5);
+    expect([s.sieger, s.grund]).toEqual([0, 'zeit']);
+  });
+
+  it('gebaut wird nur auf eigenem Gebiet', () => {
+    const s = neu();
+    expect(s.darfSetzen('band', 15, 28, 0)).toBe(true);
+    expect(s.darfSetzen('band', 45, 28, 0)).toBe(false); // niemandes
+    expect(s.darfSetzen('band', 80, 30, 0)).toBe(false); // gegnerisch
+    s.anwenden({ t: 'dig', p: 0, x0: 15, y0: 25, x1: 45, y1: 25, dir: 0 });
+    expect(s.bei(15, 25)).toBeUndefined();
+  });
+});
+
+describe('Frontposten', () => {
+  it('nimmt nur erforschte Zielformen, verbraucht eine je 3 Sekunden und baut 45 Sekunden auf', () => {
+    const s = neu();
+    const b = posten(s, 0, 15, 27);
+    expect(s.annehmen(0, b.felder[0], 0, parse(STUFEN[1].form))).toBe(false);
+    expect(s.annehmen(0, b.felder[0], 0, parse('CuCuCuCu'))).toBe(false);
+    for (let i = 0; i < 4; i++) expect(s.annehmen(0, b.felder[0], 0, parse(STUFEN[0].form))).toBe(true);
+    expect(s.annehmen(0, b.felder[0], 0, parse(STUFEN[0].form))).toBe(false); // voll
+    lauf(s, 121);
+    expect(b.vorrat).toHaveLength(1);
+    expect(druckVon(s, b)[0]).toBeLessThan(15);
+    versorgt(s, 900, [[b, 1]]);
+    expect(druckVon(s, b)[0]).toBe(80);
+  });
+});
+
+describe('Forschung', () => {
+  const reich = () => {
+    const s = neu();
+    s.seiten[0].punkte = 100000;
+    return s;
+  };
+  const forsche = (s: Sim, was: keyof typeof FORSCHUNG, mal = 1) => { for (let i = 0; i < mal; i++) s.anwenden({ t: 'research', p: 0, was }); };
+
+  it('kostet Punkte, geht nicht ohne und endet beim letzten Schritt', () => {
+    const s = neu();
+    s.seiten[0].punkte = 39;
+    forsche(s, 'posten');
+    expect(s.seiten[0].forschung.posten).toBe(0);
+    s.seiten[0].punkte = 40;
+    forsche(s, 'posten');
+    expect([s.seiten[0].forschung.posten, s.seiten[0].punkte]).toEqual([1, 0]);
+    s.seiten[0].punkte = 100000;
+    forsche(s, 'band', 9);
+    expect(s.seiten[0].forschung.band).toBe(FORSCHUNG.band.length);
+  });
+
+  it.each([1, 2, 3, 4])('%i Stufenschritte: Vortex und Posten nehmen die nächste Form an', (n) => {
+    const s = reich();
+    const form = parse(STUFEN[n].form), v = s.vortex(0);
+    expect(s.annehmen(0, v.felder[0], 0, form)).toBe(false);
+    forsche(s, 'stufe', n);
+    expect(s.annehmen(0, v.felder[0], 0, form)).toBe(true);
+    expect(s.annehmen(0, posten(s, 0, 15, 27).felder[0], 0, form)).toBe(true);
+  });
+
+  it('Stufe 2 gibt den Stapler frei, Stufe 3 den Färber', () => {
+    const s = reich();
+    expect([s.darfSetzen('stapler', 15, 25, 0), s.darfSetzen('faerber', 15, 25, 0)]).toEqual([false, false]);
+    forsche(s, 'stufe');
+    expect([s.darfSetzen('stapler', 15, 25, 0), s.darfSetzen('faerber', 15, 25, 0)]).toEqual([true, false]);
+    forsche(s, 'stufe');
+    expect(s.darfSetzen('faerber', 15, 25, 0)).toBe(true);
+  });
+
+  it('jeder Postenschritt erlaubt einen Frontposten mehr, höchstens zehn', () => {
+    const s = reich();
+    s.anwenden({ t: 'place', p: 0, art: 'posten', x: 13, y: 24, dir: 0 });
+    expect([s.posten(0), s.darfSetzen('posten', 13, 30, 0)]).toEqual([1, false]);
+    forsche(s, 'posten');
+    expect(s.darfSetzen('posten', 13, 30, 0)).toBe(true);
+    forsche(s, 'posten', 20);
+    expect(s.seiten[0].forschung.posten).toBe(9);
+  });
+
+  it('Bandtempo und Maschinentempo wirken', () => {
+    const s = reich();
+    s.anwenden({ t: 'place', p: 0, art: 'band', x: 15, y: 25, dir: 0 });
+    s.anwenden({ t: 'place', p: 0, art: 'band', x: 16, y: 25, dir: 0 });
+    s.anwenden({ t: 'place', p: 0, art: 'rotor', x: 15, y: 30, dir: 0 });
+    const dauer = () => {
+      const a = s.bei(15, 25)!, b = s.bei(16, 25)!, r = s.bei(15, 30)!;
+      a.ware = b.ware = 0;
+      a.ware = 5; a.alter = 0;
+      r.laeuft = false; r.aus = [0, 0]; r.fortschritt = 0; r.ein = [parse('CuCu----'), 0];
+      let band = 0, rotor = 0;
+      for (let t = 1; t < 60; t++) {
+        s.schritt();
+        if (!band && b.ware) band = t;
+        if (!rotor && r.aus[0]) rotor = t;
+      }
+      return [band, rotor];
+    };
+    const langsam = dauer();
+    forsche(s, 'band', 3);
+    forsche(s, 'maschine', 3);
+    const schnell = dauer();
+    expect(schnell[0]).toBeLessThan(langsam[0]);
+    expect(schnell[1]).toBeLessThan(langsam[1]);
+  });
+
+  it('Druckstärke erhöht den Druck um 20 % je Schritt', () => {
+    const s = reich(), b = posten(s, 0, 15, 27);
+    b.kraft = 1;
+    b.aufbau = 900;
+    forsche(s, 'druck', 2);
+    expect(druckVon(s, b)[0]).toBe(112);
+  });
+});
+
+describe('Übungsgegner', () => {
+  it('wird mit der Zeit stärker und gewinnt gegen Nichtstun', () => {
+    const s = neu({ uebung: true });
+    const start = s.gebiet.anteile()[1];
+    lauf(s, 12 * MINUTE);
+    const [, mitte] = s.gebiet.anteile();
+    expect(s.posten(1)).toBeGreaterThanOrEqual(3);
+    expect(mitte).toBeGreaterThan(start);
+    lauf(s, 29 * MINUTE);
+    expect(s.sieger).toBe(1);
+    expect(s.gebiet.anteile()[1]).toBeGreaterThan(mitte);
+  });
+
+  it('läuft auf zwei Rechnern gleich', () => {
+    const partie = () => {
+      const s = neu({ uebung: true });
+      posten(s, 0, 15, 27);
+      for (let t = 0; t < 10 * MINUTE; t++) {
+        const b = s.bei(15, 27);
+        if (b && !b.vorrat.length) b.vorrat.push(1);
+        s.schritt();
+      }
+      return s.pruefsumme();
+    };
+    expect(partie()).toBe(partie());
+  });
+});

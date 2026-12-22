@@ -31,6 +31,7 @@ export const GEBAEUDE = {
   stapler: { breit: 2, takt: 40 },
   faerber: { breit: 2, takt: 40 },
   vortex: { breit: 3, takt: 0 },
+  posten: { breit: 3, takt: 0 },
 } as const;
 
 /** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte */
@@ -53,3 +54,45 @@ export const KARTE = {
     { ware: 'gruen', x: 44, y: 34, r: 2.3 },
   ],
 } as const;
+
+/** Gebiet in Zonen zu zone × zone Feldern; Besitzwert von -max (Seite 1) bis +max (Seite 0) */
+export const GEBIET = {
+  zone: 3,
+  max: 1000,
+  kritisch: 600, // ab diesem Wert wechselt eine Zone den Besitzer
+  startRadius: 11, // um den Vortex, in Feldern
+  alle: 5, // Ticks zwischen zwei Verrechnungen
+  verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
+  zeitlimit: 40 * 60 * TICKS_PRO_SEKUNDE, // danach entscheidet der Gebietsanteil
+} as const;
+
+/** staerke: Druck in der Mitte; reichweite: Felder, nach denen er auf 37 % gefallen ist */
+export const FRONTPOSTEN = { staerke: 8, reichweite: 11, takt: 60, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
+export const VORTEX_DRUCK = { staerke: 10, reichweite: 6 } as const;
+
+export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'druck';
+/** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
+export const FORSCHUNG: Record<Forschung, readonly number[]> = {
+  stufe: [150, 500, 1500, 4000],
+  posten: [40, 80, 150, 250, 400, 600, 900, 1300, 1800],
+  band: [200, 800, 2500],
+  maschine: [200, 800, 2500],
+  druck: [300, 900, 2000, 4000],
+};
+export const DRUCK_PLUS = 20; // % mehr Druck je Schritt
+/** ab dieser Stufe darf das Gebäude gebaut werden */
+export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3 };
+
+/**
+ * Übungsgegner: feste Frontposten, die nach Zeitplan dazukommen und stärker werden.
+ * Lagen wie für Seite 0 angegeben und um 180° gedreht. Ein Posten entsteht nur auf Gebiet, das dem Gegner gehört.
+ */
+export const UEBUNG = [
+  { minute: 2, stufe: 1, neu: [{ x: 15, y: 27 }] },
+  { minute: 7, stufe: 1, neu: [{ x: 14, y: 18 }, { x: 14, y: 36 }] },
+  { minute: 11, stufe: 2, neu: [] },
+  { minute: 14, stufe: 2, neu: [{ x: 24, y: 27 }] },
+  { minute: 19, stufe: 3, neu: [{ x: 23, y: 15 }, { x: 23, y: 39 }] },
+  { minute: 25, stufe: 4, neu: [{ x: 33, y: 27 }] },
+  { minute: 31, stufe: 5, neu: [{ x: 33, y: 15 }, { x: 33, y: 39 }] },
+] as const;

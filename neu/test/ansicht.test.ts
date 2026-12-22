@@ -32,13 +32,13 @@ describe('Bänder ziehen', () => {
 
 describe('Infokarte erklärt, warum eine Maschine steht', () => {
   const info = (teil: Partial<InfoBild>): InfoBild => ({
-    id: 1, art: 'stapler', ware: 0, wartet: false, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, anteil: 0, auslastung: 0, unterwegs: 0, vorkommen: 0, ...teil,
+    id: 1, art: 'stapler', ware: 0, wartet: false, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, anteil: 0, auslastung: 0, unterwegs: 0, vorkommen: 0, vorrat: [], kraft: 0, aufbau: 0, ...teil,
   });
   it.each([
     [{ ein: [parse('CuCu----'), 0] }, 'Es fehlt: Form am rechten Eingang.'],
     [{ art: 'faerber' as const, ein: [parse('CuCu----'), 0] }, 'Es fehlt: Farbe am rechten Eingang.'],
     [{ aus: [parse('CuCuRuRu'), 0] }, 'Ausgang voll: CuCuRuRu wartet. Davor muss ein Band oder eine passende Maschine sein.'],
     [{ laeuft: true }, 'arbeitet'],
-    [{ art: 'band' as const, ware: parse('CuCuCuCu'), wartet: true }, 'Stau: CuCuCuCu kommt nicht weiter (der Vortex nimmt diese Form nicht an).'],
+    [{ art: 'band' as const, ware: parse('CuCuCuCu'), wartet: true }, 'Stau: CuCuCuCu kommt nicht weiter (Vortex und Frontposten nehmen diese Form nicht an).'],
   ])('%o', (teil, text) => expect(lageText(info(teil)).text).toBe(text));
 });

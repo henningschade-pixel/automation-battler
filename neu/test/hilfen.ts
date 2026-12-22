@@ -3,7 +3,7 @@ import { parse } from '../src/sim/formen';
 import { Art, DX, DY, feld } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 
-export const leer = () => new Sim(1, { ohneVorkommen: true });
+export const leer = () => new Sim(1, { ohneVorkommen: true, frei: true });
 export const lauf = (s: Sim, ticks: number) => { for (let i = 0; i < ticks; i++) s.schritt(); };
 
 /** Gebäude per Befehl setzen und prüfen, dass es steht */

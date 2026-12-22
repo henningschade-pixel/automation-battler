@@ -1,8 +1,10 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { GEBAEUDE, KARTE, STUFEN } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG } from '../config';
+import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { vorkommenKarte } from './karte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, felder, gegen, H, richtung, W } from './raster';
+import { bauverbot } from './regeln';
 import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
 
@@ -10,7 +12,8 @@ export type Befehl =
   | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number }
   /** Untergrund von (x0, y0) nach (x1, y1). dir: Laufrichtung am Ausstieg, einDir: am Einstieg (sonst wie dir) */
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
-  | { t: 'remove'; p: number; x: number; y: number };
+  | { t: 'remove'; p: number; x: number; y: number }
+  | { t: 'research'; p: number; was: Forschung };
 
 export interface Bau {
   id: number;
@@ -36,12 +39,24 @@ export interface Bau {
   einstieg: boolean;
   weg: number[]; // nur Einstieg: Felder unter der Erde
   schlange: [ware: number, ankunft: number][]; // nur Einstieg: unterwegs
+  // Frontposten
+  vorrat: number[]; // wartende Formen als Stufen
+  brennt: number; // Ticks, die die laufende Form noch reicht
+  kraft: number; // Druckfaktor der laufenden Form, 0 = keine
+  aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
+  uebung: number; // Übungsgegner: feste Stufe ohne Nachschub, 0 = normaler Posten
 }
 
 export interface Seite {
-  forschung: { band: number; maschine: number };
-  punkte: number;
+  forschung: Record<Forschung, number>; // erledigte Schritte
+  punkte: number; // noch nicht ausgegeben
   geliefert: number[]; // je Stufe 1..5 an Index 0..4
+}
+
+export interface Optionen {
+  ohneVorkommen?: boolean;
+  frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
+  uebung?: boolean; // Seite 1 ist der Übungsgegner
 }
 
 export class Sim {
@@ -53,13 +68,47 @@ export class Sim {
   naechste = 1;
   stand = 0; // zählt jede Änderung an Gebäuden, nur für die Anzeige
   befehle: Befehl[] = [];
-  seiten: Seite[] = [0, 1].map(() => ({ forschung: { band: 0, maschine: 0 }, punkte: 0, geliefert: STUFEN.map(() => 0) }));
+  seiten: Seite[];
+  gebiet = new Gebiet();
+  sieger = -1; // 0, 1 oder 2 = unentschieden
+  grund: '' | 'vortex' | 'zeit' = '';
+  readonly frei: boolean;
+  readonly uebung: boolean;
 
-  constructor(seed = 1, opt: { ohneVorkommen?: boolean } = {}) {
+  constructor(seed = 1, opt: Optionen = {}) {
+    this.frei = !!opt.frei;
+    this.uebung = !!opt.uebung;
+    this.seiten = [0, 1].map(() => ({
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, druck: 0 },
+      punkte: 0,
+      geliefert: STUFEN.map(() => 0),
+    }));
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : vorkommenKarte(seed);
     const { x, y } = KARTE.vortex, n = GEBAEUDE.vortex.breit;
     this.setze('vortex', 0, x, y, 0);
     this.setze('vortex', 1, W - x - n, H - y - n, 2);
+    for (let p = 0; p < 2; p++) this.gebiet.start(this.vortex(p), p);
+  }
+
+  vortex(p: number): Bau {
+    return this.bauten.get(p + 1)!; // die ersten beiden Gebäude
+  }
+
+  /** höchste erforschte Stufe */
+  stufe(p: number) {
+    return 1 + this.seiten[p].forschung.stufe;
+  }
+
+  /** Stufe, mit der die Ware an Front oder Vortex zählt; 0 = wird nicht angenommen */
+  zaehlt(p: number, ware: number) {
+    const s = stufeVon(ware);
+    return s <= this.stufe(p) ? s : 0;
+  }
+
+  posten(p: number) {
+    let n = 0;
+    for (const b of this.bauten.values()) if (b.art === 'posten' && b.p === p) n++;
+    return n;
   }
 
   bei(x: number, y: number): Bau | undefined {
@@ -71,7 +120,7 @@ export class Sim {
     const b: Bau = {
       id: this.naechste++, art, p, x, y, dir, felder: felder(art, x, y, dir)!,
       ware: 0, alter: 0, rr: 0, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
-      partner: 0, einstieg: false, weg: [], schlange: [],
+      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
     this.bauten.set(b.id, b);
     this.stand++;
@@ -79,11 +128,27 @@ export class Sim {
     return b;
   }
 
-  darfSetzen(art: Art, x: number, y: number, dir: number): boolean {
-    if (art === 'vortex' || art === 'untergrund') return false;
-    const fs = felder(art, x, y, dir);
-    if (!fs || fs.some((f) => this.belegt[f])) return false;
-    return art !== 'extraktor' || this.vorkommen[fs[0]] > 0;
+  darfSetzen(art: Art, x: number, y: number, dir: number, p = 0): boolean {
+    return bauverbot(art, felder(art, x, y, dir), {
+      belegt: (f) => !!this.belegt[f],
+      eigen: (f) => this.eigen(p, f),
+      vorkommen: (f) => this.vorkommen[f],
+      stufe: this.stufe(p),
+      posten: art === 'posten' ? this.posten(p) : 0,
+      postenMax: 1 + this.seiten[p].forschung.posten,
+    }) === null;
+  }
+
+  /** Darf die Seite hier bauen? */
+  eigen(p: number, f: number) {
+    return this.frei || this.gebiet.besitzer(f) === p + 1;
+  }
+
+  erforsche(p: number, was: Forschung) {
+    const s = this.seiten[p], kosten = FORSCHUNG[was]?.[s.forschung[was]];
+    if (kosten === undefined || s.punkte < kosten) return;
+    s.punkte -= kosten;
+    s.forschung[was]++;
   }
 
   entferne(b: Bau) {
@@ -102,8 +167,9 @@ export class Sim {
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
       if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
-      else if (this.darfSetzen(c.art, c.x, c.y, dir)) this.setze(c.art, c.p, c.x, c.y, dir);
+      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p)) this.setze(c.art, c.p, c.x, c.y, dir);
     } else if (c.t === 'dig') graben(this, c);
+    else if (c.t === 'research') this.erforsche(c.p, c.was);
     else {
       const b = this.bei(c.x, c.y);
       if (b && b.p === c.p && b.art !== 'vortex') this.entferne(b);
@@ -127,8 +193,14 @@ export class Sim {
         return true;
       case 'muell':
         return true;
+      case 'posten': {
+        const stufe = this.zaehlt(p, ware);
+        if (!stufe || b.uebung || b.vorrat.length >= FRONTPOSTEN.vorrat) return false;
+        b.vorrat.push(stufe);
+        return true;
+      }
       case 'vortex': {
-        const stufe = stufeVon(ware);
+        const stufe = this.zaehlt(p, ware);
         if (!stufe) return false;
         this.seiten[p].punkte += STUFEN[stufe - 1].punkte;
         this.seiten[p].geliefert[stufe - 1]++;
@@ -146,7 +218,22 @@ export class Sim {
     return b.art === 'band' && d !== gegen(b.dir); // hinten und seitlich
   }
 
+  /** Übungsgegner nach Zeitplan */
+  private ueben() {
+    for (const e of UEBUNG) {
+      if (this.tick !== e.minute * 60 * TICKS_PRO_SEKUNDE) continue;
+      for (const b of this.bauten.values()) if (b.uebung) b.uebung = e.stufe;
+      for (const l of e.neu) {
+        const n = GEBAEUDE.posten.breit, x = W - l.x - n, y = H - l.y - n;
+        const fs = felder('posten', x, y, 0)!;
+        if (fs.every((f) => !this.belegt[f] && this.gebiet.besitzer(f) === 2)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
+      }
+    }
+  }
+
   schritt() {
+    if (this.sieger >= 0) return;
+    if (this.uebung) this.ueben();
     const befehle = this.befehle;
     this.befehle = [];
     for (const c of befehle) this.anwenden(c);
@@ -155,7 +242,9 @@ export class Sim {
     tunnelAusgeben(this);
     ausgeben(this);
     maschinenStart(this);
+    postenSchritt(this);
     this.tick++;
+    if (!this.frei && this.tick % GEBIET.alle === 0) gebietSchritt(this);
   }
 
   /** FNV-1a über den ganzen Zustand. Waren sind größer als 32 Bit: beide Hälften zählen. */
@@ -171,12 +260,15 @@ export class Sim {
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, b.ware, b.alter, b.rr,
-        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg].forEach(add);
-      liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat());
+        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.kraft, b.aufbau, b.uebung].forEach(add);
+      liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
     for (const s of this.seiten) {
-      add(s.forschung.band); add(s.forschung.maschine); add(s.punkte); liste(s.geliefert);
+      Object.values(s.forschung).forEach(add); add(s.punkte); liste(s.geliefert);
     }
+    this.gebiet.wert.forEach(add);
+    this.gebiet.herr.forEach(add);
+    add(this.sieger);
     return h >>> 0;
   }
 }

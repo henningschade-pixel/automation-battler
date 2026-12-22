@@ -48,7 +48,7 @@ export const bandBild = (kurve: -1 | 0 | 1) =>
 export function bauBild(art: Art, einstieg = true): HTMLCanvasElement {
   const K = KACHEL, n = GEBAEUDE[art].breit;
   if (art === 'band') return bandBild(0);
-  const breit = art === 'vortex' ? n * K : K, hoch = n * K;
+  const breit = art === 'vortex' || art === 'posten' ? n * K : K, hoch = n * K;
   return leinwand(breit, hoch, (c) => {
     if (art === 'vortex') {
       for (let i = 0; i < 6; i++) {
@@ -58,6 +58,16 @@ export function bauBild(art: Art, einstieg = true): HTMLCanvasElement {
         c.arc(breit / 2, hoch / 2, breit / 2 - 8 - i * 13, i, i + 5);
         c.stroke();
       }
+      return;
+    }
+    if (art === 'posten') {
+      c.fillStyle = '#31506e';
+      c.strokeStyle = '#d7dde4';
+      c.lineWidth = 5;
+      c.beginPath(); c.roundRect(8, 8, breit - 16, hoch - 16, 24); c.fill(); c.stroke();
+      for (const r of [62, 40]) { c.beginPath(); c.arc(breit / 2, hoch / 2, r, 0, 7); c.stroke(); }
+      c.fillStyle = '#fff';
+      c.beginPath(); c.arc(breit / 2, hoch / 2, 18, 0, 7); c.fill();
       return;
     }
     if (art === 'untergrund') {

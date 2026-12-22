@@ -1,14 +1,16 @@
 // Oberfläche: Kamera, Bauleiste, Eingabe, Infokarte, Zielleiste.
-import { STUFEN } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, STUFEN } from './config';
 import { planeBaender, strecke } from './ansicht/bauen';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
-import { ERKLAERUNG, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, FORSCHUNGEN, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import type { AnWorker, BauBild, InfoBild, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
+import { bauverbot } from './sim/regeln';
+import { zoneVon } from './sim/gebiet';
 import { untergrundWeg } from './sim/transport';
 
 declare const __BUILD__: string;
@@ -21,7 +23,7 @@ const sende = (m: AnWorker) => worker.postMessage(m);
 type Werkzeug = Art | 'abriss' | null;
 const WERKZEUGE: [Werkzeug, string, string][] = [
   ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['untergrund', '4', 'Untergrund'], ['muell', '5', 'Müll'],
-  ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['abriss', 'X', 'Abreißen'],
+  ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['posten', '0', 'Frontposten'], ['abriss', 'X', 'Abreißen'],
 ];
 
 let werkzeug: Werkzeug = null;
@@ -36,6 +38,8 @@ let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
 let grundhinweis = '';
+let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, druck: 0 } as Record<Forschung, number> };
+let beendet = false;
 
 // ---------- Kamera ----------
 function einpassen(ganz: boolean) {
@@ -55,10 +59,19 @@ function zoome(faktor: number, x: number, y: number) {
 // ---------- Eingabe ----------
 const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
 
-function darf(art: Art, x: number, y: number, d: number) {
-  const fs = felder(art, x, y, d);
-  return !!fs && fs.every((f) => !karte.belegt.has(f)) && (art !== 'extraktor' || karte.vorkommen[fs[0]] > 0);
-}
+const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === 1;
+const verbot = (art: Art, x: number, y: number, d: number) =>
+  bauverbot(art, felder(art, x, y, d), {
+    belegt: (f) => karte.belegt.has(f),
+    eigen,
+    vorkommen: (f) => karte.vorkommen[f],
+    stufe: lasttest() ? STUFEN.length : stand.stufe,
+    posten: stand.posten,
+    postenMax: 1 + stand.forschung.posten,
+  });
+const darf = (art: Art, x: number, y: number, d: number) => verbot(art, x, y, d) === null;
+/** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
+const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
 function setze(art: Art, x: number, y: number) {
   sende({ t: 'befehl', c: { t: 'place', p: 0, art, x, y, dir } });
 }
@@ -78,19 +91,21 @@ const gesperrtUnten = () => {
 function grabung(x: number, y: number) {
   if (!einstieg) return null;
   const gesperrt = gesperrtUnten(), a = feld(...einstieg), e = feld(x, y);
-  if (a === e || karte.belegt.has(e) || gesperrt.has(e) || gesperrt.has(a) || karte.belegt.has(a)) return null;
+  if (a === e || karte.belegt.has(e) || gesperrt.has(e) || gesperrt.has(a) || karte.belegt.has(a) || !eigen(a) || !eigen(e)) return null;
   return untergrundWeg((f) => gesperrt.has(f), a, e);
 }
 
 function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
-  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + grundhinweis;
+  let nein: string | null = null;
+  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
+  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + (nein && !b ? nein : grundhinweis);
   karte.zeigeUnter(untergrundAn || werkzeug === 'untergrund', b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([]);
   const [x, y] = maus;
   if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === 0 && b.art !== 'vortex' ? b : null);
-  if (!werkzeug) return karte.vorschau([]);
+  if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
   if (werkzeug === 'band' && zug) return karte.vorschau(bandPlan().map((s): Geist => ({ art: 'band', ...s })));
   if (werkzeug === 'untergrund') {
     if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir, ok: !b, einstieg: true }]);
@@ -100,7 +115,8 @@ function vorschau() {
       weg ?? [],
     );
   }
-  karte.vorschau([{ art: werkzeug, x, y, dir, ok: darf(werkzeug, x, y, dir) }]);
+  const [ax, ay] = anker(werkzeug, x, y);
+  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
 }
 
 function waehle(w: Werkzeug) {
@@ -131,6 +147,8 @@ function zeiger() {
       infoId = bei(x, y)?.id ?? 0;
       sende({ t: 'info', id: infoId });
       if (!infoId) zeigeInfo(null);
+      const ziel = bei(x, y);
+      if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === 0) $('forschung').hidden = false;
     } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
     else if (werkzeug === 'band') zug = { x, y, xZuerst: null };
     else if (werkzeug === 'untergrund') {
@@ -139,7 +157,7 @@ function zeiger() {
         sende({ t: 'befehl', c: { t: 'dig', p: 0, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
         einstieg = null;
       }
-    } else if (darf(werkzeug, x, y, dir)) setze(werkzeug, x, y);
+    } else if (darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
     vorschau();
   });
   c.addEventListener('pointermove', (e) => {
@@ -188,8 +206,9 @@ function taste(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
   if (w) waehle(w[0]);
+  else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
   else if (k === 'r') { dir = (dir + (e.shiftKey ? 3 : 1)) % 4; vorschau(); zeigeRichtung(); }
-  else if (k === 'escape') { if (zug || einstieg) zug = einstieg = null; else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
+  else if (k === 'escape') { $('forschung').hidden = true; if (zug || einstieg) zug = einstieg = null; else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
   else if (k === 'u') { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); }
   else if (k === 'f') einpassen(true);
   else if (k === 'p' || k === ' ') { e.preventDefault(); setzeTempo(tempo ? 0 : 1); }
@@ -226,6 +245,29 @@ function zeigeInfo(i: InfoBild | null) {
   if (teile !== infoText) el.innerHTML = infoText = teile;
 }
 
+let forschText = '';
+function zeigeForschung() {
+  const t = JSON.stringify(stand);
+  if (t === forschText) return;
+  forschText = t;
+  $('guthaben').textContent = String(Math.floor(stand.punkte));
+  for (const { was, wirkung } of FORSCHUNGEN) {
+    const n = stand.forschung[was], kosten = FORSCHUNG[was][n];
+    $(`w-${was}`).textContent = `${wirkung(n)} · Schritt ${n}/${FORSCHUNG[was].length}`;
+    const k = $(`k-${was}`) as HTMLButtonElement;
+    k.textContent = kosten === undefined ? 'fertig' : `${kosten} Punkte`;
+    k.disabled = kosten === undefined || stand.punkte < kosten;
+  }
+  // Marke am Knopf, sobald etwas bezahlbar ist
+  $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
+  for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
+    const art = k.dataset.w as Art;
+    k.classList.toggle('gesperrt', !lasttest() && (AB_STUFE[art] ?? 1) > stand.stufe);
+    if (art === 'posten') k.querySelector('span')!.textContent = `Frontposten ${stand.posten}/${1 + stand.forschung.posten}`;
+  }
+  $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
+}
+
 let zielText = '';
 function zeigeZiele(punkte: number, geliefert: number[]) {
   const t = `${punkte}|${geliefert}`;
@@ -252,6 +294,12 @@ function baueLeisten() {
   $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
   $('ganz').addEventListener('click', () => einpassen(true));
   $('neustart').addEventListener('click', () => { if (confirm('Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
+  $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
+  for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: 0, was: k.dataset.was as Forschung } }));
+  $('forschknopf').addEventListener('click', () => ($('forschung').hidden = !$('forschung').hidden));
+  $('forschzu').addEventListener('click', () => ($('forschung').hidden = true));
+  $('nochmal').addEventListener('click', () => starte());
+  $('ansehen').addEventListener('click', () => ($('ende').hidden = true));
   $('hilfeknopf').addEventListener('click', () => ($('hilfe').hidden = false));
   $('hilfezu').addEventListener('click', () => ($('hilfe').hidden = true));
   $('rezepte').innerHTML = REZEPTE.map((r, i) => `<li>${warenBild(parse(STUFEN[i].form), 26)} <span>${r}</span></li>`).join('');
@@ -264,6 +312,8 @@ function starte() {
   zeigeInfo(null);
   zug = einstieg = null;
   sende({ t: 'neu', lasttest: lasttest() });
+  beendet = false;
+  $('ende').hidden = $('forschung').hidden = true;
   setzeTempo(1);
 }
 
@@ -273,9 +323,27 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
   else if (m.t === 'bauten') { karte.setzeBauten(m.liste); vorschau(); }
   else {
     karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen);
+    karte.setzeLand(m.herr, m.wert);
+    karte.setzeWarnungen(m.warnungen);
     zeigeZiele(m.punkte, m.geliefert);
+    const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
+    stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
+    zeigeForschung();
+    if (geaendert) vorschau();
     const s = Math.floor(m.tick / 20);
-    $('zeit').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('zeit').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} / ${GEBIET.zeitlimit / 20 / 60}:00`;
+    const zonen = [1, 2].map((p) => m.herr.filter((h) => h === p).length);
+    ($('anteil0') as HTMLElement).style.width = `${(100 * zonen[0]) / m.herr.length}%`;
+    ($('anteil1') as HTMLElement).style.width = `${(100 * zonen[1]) / m.herr.length}%`;
+    $('anteil').title = `Gebiet: du ${zonen[0]} Zonen, Gegner ${zonen[1]}`;
+    if (m.sieger >= 0 && !beendet) {
+      beendet = true;
+      $('endtitel').textContent = m.sieger === 0 ? 'Gewonnen' : m.sieger === 1 ? 'Verloren' : 'Unentschieden';
+      $('endtext').textContent = m.grund === 'vortex'
+        ? (m.sieger === 0 ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
+        : `Zeit abgelaufen. Gebiet: du ${zonen[0]} Zonen, Gegner ${zonen[1]}.`;
+      $('ende').hidden = false;
+    }
     if (infoId) zeigeInfo(m.info);
   }
 };
@@ -291,6 +359,8 @@ await karte.init($('spiel'));
 baueLeisten();
 zeiger();
 addEventListener('keydown', taste);
+// Erst die Fläche an die gefüllten Leisten anpassen, sonst sitzt der erste Ausschnitt daneben
+karte.app.resize();
 einpassen(false);
 waehle(null);
 zeigeRichtung();
