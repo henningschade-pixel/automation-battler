@@ -4,7 +4,7 @@ import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
-import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
+import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
@@ -66,6 +66,8 @@ let auswahl = new Set<number>();
 let vorlage: Vorlage | null = null; // Kopie an der Maus
 let einstieg: [number, number] | null = null; // gesetzter, noch nicht gegrabener Untergrund-Einstieg
 let abreissen = false;
+let bauen = false; // linke Taste gehalten: auf jedem neuen Feld wird gebaut
+let raeumen: [number, number] | null = null; // Ecke des Rechtecks, das mit Umschalt abgerissen wird
 let schieben: { x: number; y: number } | null = null;
 let infoId = 0;
 let info: InfoBild | null = null;
@@ -134,6 +136,13 @@ function setze(art: Art, x: number, y: number) {
 function abriss(x: number, y: number) {
   const b = bei(x, y);
   if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) sende({ t: 'befehl', c: { t: 'remove', p: ich, x, y } });
+}
+/** alles Eigene, was ein Abriss-Rechteck bis hierhin berührt */
+const imRechteck = (bis: [number, number]) =>
+  waehleAus([...karte.bauten.values()], raeumen!, bis, ich).filter((b) => !b.felder.some(fremdGesperrt));
+function baue(x: number, y: number) {
+  if (werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band' && werkzeug !== 'untergrund'
+    && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
 }
 const bandPlan = () => {
   if (!zug || !maus) return [];
@@ -261,7 +270,7 @@ function ruhehinweis() {
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
   if (!habe.has('zerschneider')) return 'Führe das Band (Taste 2) in einen Zerschneider (Taste 6). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.';
-  return 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
+  return 'Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
 }
 
 function vorschau() {
@@ -274,6 +283,7 @@ function vorschau() {
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
+  if (raeumen) return karte.vorschau([], [], { felder: imRechteck(maus).flatMap((b) => b.felder) }, null, [], [...raeumen, x, y]);
   if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt) ? b : null);
   if (werkzeug === 'sperre') return karte.vorschau([], [], null, null, [], rahmen && [...rahmen, x, y]);
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
@@ -299,12 +309,12 @@ function vorschau() {
 
 function waehle(w: Werkzeug) {
   werkzeug = w === werkzeug ? null : w;
-  zug = einstieg = rahmen = vorlage = null;
+  zug = einstieg = rahmen = raeumen = vorlage = null;
   auswahl = new Set();
   zeigeAktionen();
   $('filterwahl').hidden = werkzeug !== 'filter';
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.classList.toggle('an', k.dataset.w === werkzeug);
-  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.'
+  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab, mit Umschalt ein ganzes Rechteck.'
     : werkzeug === 'sperre' ? 'Rechteck ziehen sperrt den Bereich für deinen Partner. In der eigenen Sperre beginnen hebt sie wieder auf.'
     : werkzeug ? ERKLAERUNG[werkzeug] : '';
   vorschau();
@@ -328,6 +338,13 @@ function setzeEingang(e: PointerEvent): boolean {
   return true;
 }
 
+/** Brücke vom gesetzten Einstieg bis hierhin graben, wenn das geht */
+function grabe(x: number, y: number) {
+  if (!einstieg || (einstieg[0] === x && einstieg[1] === y) || !grabung(x, y)) return;
+  sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
+  einstieg = null;
+}
+
 function zeiger() {
   const c = karte.app.canvas;
   c.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -338,12 +355,15 @@ function zeiger() {
     if (e.button === 0 && setzeEingang(e)) return;
     if (e.button === 2) {
       if (zug || einstieg) zug = einstieg = null;
-      else if (werkzeug === 'auswahl') { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
+      else if (vorlage || auswahl.size) { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
+      else if (e.shiftKey) raeumen = [x, y];
       else abreissen = true, abriss(x, y);
     } else if (e.button === 0 && werkzeug === 'sperre') {
       rahmen = [x, y];
-    } else if (e.button === 0 && (werkzeug === 'auswahl' || (!werkzeug && e.shiftKey))) {
-      if (!werkzeug) waehle('auswahl');
+    } else if (e.button === 0 && e.shiftKey && werkzeug === 'abriss') {
+      raeumen = [x, y];
+    } else if (e.button === 0 && (werkzeug === 'auswahl' || e.shiftKey)) {
+      if (werkzeug !== 'auswahl') waehle('auswahl');
       if (vorlage) fuegeEin(x, y);
       else rahmen = [x, y];
     } else if (e.button === 1 || !werkzeug) {
@@ -357,11 +377,8 @@ function zeiger() {
     else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null };
     else if (werkzeug === 'untergrund') {
       if (!einstieg) { if (inKarte(x, y) && !fest(feld(x, y))) einstieg = [x, y]; }
-      else if (grabung(x, y)) {
-        sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
-        einstieg = null;
-      }
-    } else if (werkzeug !== 'auswahl' && werkzeug !== 'sperre' && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
+      else grabe(x, y);
+    } else bauen = true, baue(x, y);
     vorschau();
   });
   c.addEventListener('pointermove', (e) => {
@@ -376,7 +393,7 @@ function zeiger() {
       schieben = { x: e.clientX, y: e.clientY };
       return;
     }
-    const neu = feldVon(e);
+    const neu = feldVon(e), vorher = maus;
     if (maus && neu[0] === maus[0] && neu[1] === maus[1]) return;
     maus = neu;
     // die erste Bewegung des Zugs legt fest, welches gerade Stück zuerst kommt
@@ -384,7 +401,8 @@ function zeiger() {
       const a = zug.anker[zug.anker.length - 1];
       zug.xZuerst = Math.abs(maus[0] - a.x) >= Math.abs(maus[1] - a.y);
     }
-    if (abreissen) abriss(...maus);
+    if (abreissen) for (const f of strecke(vorher ?? neu, neu)) abriss(...f);
+    if (bauen) for (const f of strecke(vorher ?? neu, neu)) baue(...f);
     vorschau();
   });
   const ende = (e: PointerEvent) => {
@@ -405,13 +423,19 @@ function zeiger() {
       rahmen = null;
       zeigeAuswahl();
     }
-    abreissen = false;
+    if (raeumen) {
+      for (const b of imRechteck(feldVon(e))) sende({ t: 'befehl', c: { t: 'remove', p: ich, x: b.x, y: b.y } });
+      raeumen = null;
+    }
+    // Brücke in einem Zug: am Einstieg drücken, am Ausstieg loslassen
+    if (werkzeug === 'untergrund' && einstieg && e.button === 0) grabe(...feldVon(e));
+    abreissen = bauen = false;
     schieben = null;
     vorschau();
   };
   c.addEventListener('pointerup', ende);
-  c.addEventListener('pointercancel', () => { zug = rahmen = null; abreissen = false; schieben = null; });
-  c.addEventListener('pointerleave', () => { if (!zug && !rahmen) { maus = null; vorschau(); } });
+  c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = null; abreissen = bauen = false; schieben = null; });
+  c.addEventListener('pointerleave', () => { if (!zug && !rahmen && !raeumen) { maus = null; vorschau(); } });
   c.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = c.getBoundingClientRect();

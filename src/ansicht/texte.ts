@@ -27,7 +27,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
 
-export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf).';
+export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf). Umschalt + rechts ziehen löscht sofort.';
 
 export const felderWort = (n: number) => (n === 1 ? '1 Feld' : `${n} Felder`);
 export const FARBNAMEN = ['', 'Rot', 'Grün', 'Blau'];

@@ -16,6 +16,12 @@ export function waehleAus(bauten: BauBild[], a: [number, number], b: [number, nu
   return bauten.filter((q) => treffer.has(q.id) || (q.art === 'untergrund' && treffer.has(q.partner)));
 }
 
+/** Felder auf der Strecke von a (ohne) nach b (mit): eine schnelle Mausbewegung überspringt so keines */
+export function strecke(a: [number, number], b: [number, number]): [number, number][] {
+  const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+  return Array.from({ length: n }, (_, i) => [a[0] + Math.round(((b[0] - a[0]) * (i + 1)) / n), a[1] + Math.round(((b[1] - a[1]) * (i + 1)) / n)]);
+}
+
 export function kopiere(auswahl: BauBild[]): Vorlage {
   const felder = auswahl.flatMap((b) => b.felder);
   const mitte = (w: number[]) => Math.floor((Math.min(...w) + Math.max(...w)) / 2);
