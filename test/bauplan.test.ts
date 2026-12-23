@@ -18,15 +18,22 @@ function liefert(schritt: Schritt, vor: number, stufe: number, n: number) {
   }
   const x = ax + p.ausgang.x + DX[n], y = ay + p.ausgang.y + DY[n];
   baue(s, 'band', x, y, n);
-  lauf(s, 600);
+  lauf(s, 1200); // Dreiviertel brauchen zwei Zerschneider, zwei Stapler und bis zu drei Rotoren
   return s.bei(x, y)!.ware;
 }
 
 // jeder Schritt, so wie er in irgendeiner Folge vorkommt, je einmal
 const faelle = new Map<string, [schritt: Schritt, vor: number, stufe: number, ziel: number]>();
+const vorstufen = new Map<string, number>();
 for (const schritte of FOLGEN) {
   const waren = stufenWaren({ formen: FORMEN, farben: FARBEN, schritte });
-  schritte.forEach((q, i) => faelle.set(`${i + 1} ${q.bau} ${q.form ?? ''} auf ${i ? code(waren[i - 1]) : '-'}`, [q, i ? waren[i - 1] : 0, i + 1, waren[i]]));
+  schritte.forEach((q, i) => {
+    const was = `${i + 1} ${q.bau} ${q.form ?? ''}`, name = `${was} auf ${i ? code(waren[i - 1]) : '-'}`;
+    // je Schritt bis zu vier verschiedene Vorstufen: alle Folgen wären zehntausende
+    if (faelle.has(name) || (vorstufen.get(was) ?? 0) >= 4) return;
+    vorstufen.set(was, (vorstufen.get(was) ?? 0) + 1);
+    faelle.set(name, [q, i ? waren[i - 1] : 0, i + 1, waren[i]]);
+  });
 }
 
 /** k Maschinen nebeneinander mit k Quellen je Zuband: Stück je Minute und Ware am Ausgang */
@@ -64,6 +71,15 @@ describe('Baupläne', () => {
       expect(code(r.ware), `Stufe ${i + 1}`).toBe(code(waren[i]));
       expect(Math.abs(r.jeMinute - 15 * k), `Stufe ${i + 1}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
     });
+  });
+
+  it.each([1, 3])('die Viertel und Dreiviertel liefern auch %i-fach nebeneinander voll', { timeout: 120000 }, (k) => {
+    for (const bau of ['eck0', 'eck3', 'drei0', 'drei3'] as const) {
+      const [q, vor, stufe, ziel] = [...faelle.values()].find(([q]) => q.bau === bau)!;
+      const r = block(q, vor, stufe, k, 0);
+      expect(code(r.ware), bau).toBe(code(ziel));
+      expect(Math.abs(r.jeMinute - 15 * k), `${bau}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
+    }
   });
 
   it.each([1, 2, 3])('stehen auch %i-mal gedreht nebeneinander', { timeout: 120000 }, (n) => {

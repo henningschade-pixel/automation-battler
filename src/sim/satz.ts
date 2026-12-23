@@ -1,19 +1,22 @@
 // Die Zielformen einer Partie. Jede Stufe baut auf der vorigen auf, aber welcher Schritt dazukommt, wird je Partie
 // ausgelost, dazu ob Kreis oder Quadrat und ob Rot oder Blau wo liegt. Stern und Grün bleiben an die hohen Stufen gebunden.
 import { FARBE } from '../config';
-import { code, cut, paint, parse, rotate, stack, toLayers } from './formen';
+import { canon, code, cut, paint, parse, rotate, stack, toLayers } from './formen';
 import { rng } from './rng';
 
 export type Typ = 'C' | 'R' | 'S';
 /** Welches Stück dazukommt: eine Hälfte (wie sie aus dem Zerschneider kommt: ost oder west, oder einmal gedreht: sued) oder die ganze Form */
 export type Stueck = 'ost' | 'west' | 'sued' | 'ganz';
+/** nur auf Stufe 2: ein Viertel oder Dreiviertel, die Zahl sagt, wie es zur Vorstufe liegt */
+export type Ecke = `${'eck' | 'drei'}${0 | 1 | 2 | 3}`;
 export type Bauart =
   | 'halb' // zerschneiden
   | 'viertel' // zerschneiden, drehen, noch einmal zerschneiden
   | 'faerben' // oberste Ebene färben
   // ein Stück auf die Vorstufe stapeln: ist dort Platz, rückt es daneben, sonst bildet es eine neue Ebene
   | Stueck
-  | `${Stueck}Farbig`;
+  | `${Stueck}Farbig`
+  | Ecke;
 
 /** form: 0 und 1 die beiden Formen an der Basis, 2 die in der Kartenmitte */
 export interface Schritt { bau: Bauart; form?: 0 | 1 | 2 }
@@ -30,10 +33,11 @@ export const farbStelle = (stufe: number) => Math.max(0, stufe - 3) as 0 | 1 | 2
 const s = (bau: Bauart, form?: 0 | 1 | 2): Schritt => (form === undefined ? { bau } : { bau, form });
 const STUECKE: Stueck[] = ['ost', 'west', 'sued', 'ganz'];
 const stapeln = (farbig: boolean, ...formen: (0 | 1 | 2)[]) => formen.flatMap((f) => STUECKE.map((t) => s(farbig ? `${t}Farbig` : t, f)));
+const ECKEN = (['eck', 'drei'] as const).flatMap((art) => ([0, 1, 2, 3] as const).map((n): Ecke => `${art}${n}`));
 // Stufe 2 nur Basisformen, ab Stufe 3 immer die Farbe der Stufe, Stufe 5 immer die Form aus der Mitte
 const AUSWAHL: Schritt[][] = [
   [s('halb', 0), s('viertel', 0)],
-  stapeln(false, 0, 1),
+  [...stapeln(false, 0, 1), ...[0, 1].flatMap((f) => ECKEN.map((e) => s(e, f as 0 | 1)))],
   [s('faerben'), ...stapeln(true, 0, 1)],
   [s('faerben'), ...stapeln(true, 0, 1)],
   stapeln(true, 2),
@@ -46,6 +50,16 @@ const FARBEN: Satz['farben'][] = [[FARBE.rot, FARBE.blau, FARBE.gruen], [FARBE.b
 
 const viertelZahl = (w: number) => toLayers(w).reduce((n, l) => n + [0, 4, 8, 12].filter((i) => (l >> i) & 15).length, 0);
 
+const drehe = (w: number, n: number): number => (n ? drehe(rotate(w), n - 1) : w);
+
+/** Das Stück, so wie es aus den Maschinen kommt. Viertel: Lage 0 bis 3; Dreiviertel: linke Hälfte plus Viertel, n-mal gedreht */
+function stueck(name: Stueck | Ecke, ganz: number): number {
+  const [ost, west] = cut(ganz);
+  if (name.startsWith('eck')) return drehe(cut(rotate(ost))[0], (+name[3] + 3) % 4); // das Viertel kommt an Lage 1 heraus
+  if (name.startsWith('drei')) return drehe(stack(ost, cut(rotate(west))[1]), +name[4]);
+  return { ost, west, sued: rotate(ost), ganz }[name as Stueck];
+}
+
 /** Was der Schritt aus der Vorstufe macht; 0, wenn er hier nicht geht */
 export function wende(schritt: Schritt, vor: number, formen: readonly Typ[], farbe: number): number {
   const ganz = schritt.form === undefined ? 0 : parse(`${formen[schritt.form]}u`.repeat(4));
@@ -57,8 +71,7 @@ export function wende(schritt: Schritt, vor: number, formen: readonly Typ[], far
     // nur eine noch ungefärbte oberste Ebene: sonst verschwände eine frühere Farbe
     case 'faerben': return /[CRS][rgb]/.test(oberste) ? 0 : paint(vor, farbe);
   }
-  const stueck = schritt.bau.replace('Farbig', '') as Stueck;
-  let teil = { ost: halb, west: cut(ganz)[1], sued: rotate(halb), ganz }[stueck];
+  let teil = stueck(schritt.bau.replace('Farbig', '') as Stueck | Ecke, ganz);
   if (schritt.bau.endsWith('Farbig')) teil = paint(teil, farbe);
   const n = stack(vor, teil);
   // passt nichts mehr drauf, fiele ein Teil weg
@@ -78,7 +91,7 @@ const ROH = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
 export const FOLGEN: Schritt[][] = AUSWAHL.reduce<Schritt[][]>(
   (folgen, wahl, i) => folgen.flatMap((f) => wahl.map((w) => [...f, w]).filter((g) => {
     const w5 = stufenWaren({ formen: ['C', 'R', 'S'], farben: [1, 3, 2], schritte: g });
-    return w5[i] !== 0 && !ROH.includes(w5[i]) && w5.indexOf(w5[i]) === i;
+    return w5[i] !== 0 && !ROH.includes(w5[i]) && !w5.slice(0, i).some((w) => canon(w) === canon(w5[i]));
   })),
   [[]],
 );
@@ -92,7 +105,24 @@ export const KLASSISCH: Satz = {
 export function zieheSatz(seed: number): Satz {
   const zufall = rng(seed ^ 0x5a7a);
   const zieh = <T>(a: T[]) => a[Math.floor(zufall() * a.length)];
-  return { formen: zieh(FORMEN), farben: zieh(FARBEN), schritte: zieh(FOLGEN) };
+  const formen = zieh(FORMEN), farben = zieh(FARBEN);
+  // Stufe für Stufe: erst die Art (Viertel, Hälfte, Dreiviertel ...), dann der genaue Schritt. So kommt jede Art
+  // gleich oft vor, egal in wie vielen Spielarten es sie gibt
+  let folgen = FOLGEN;
+  for (let i = 0; i < AUSWAHL.length; i++) {
+    const art = zieh([...new Set(folgen.map((f) => artVon(f[i])))]);
+    const schritt = zieh([...new Set(folgen.filter((f) => artVon(f[i]) === art).map((f) => f[i]))]);
+    folgen = folgen.filter((f) => f[i] === schritt);
+  }
+  return { formen, farben, schritte: folgen[0] };
+}
+
+/** wie ein Schritt aussieht, ohne Lage und Form */
+export function artVon({ bau }: Schritt): 'viertel' | 'halb' | 'dreiviertel' | 'ganz' | 'faerben' {
+  if (bau === 'viertel' || bau.startsWith('eck')) return 'viertel';
+  if (bau.startsWith('drei')) return 'dreiviertel';
+  if (bau.startsWith('ganz')) return 'ganz';
+  return bau === 'faerben' ? 'faerben' : 'halb';
 }
 
 /** Stelle auf der Karte, wie sie in KARTE.vorkommen benannt ist, zu dem, was dort in diesem Satz liegt */
