@@ -1,5 +1,5 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS } from '../config';
 import { postenEingang, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
@@ -11,7 +11,9 @@ type Setzen = Extract<Befehl, { t: 'place' | 'dig' }>;
 /** Was zusammen gebaut wurde und zusammen repariert oder abgerissen wird */
 interface Gruppe { befehle: Setzen[]; fehltSeit: number }
 /** Ein Modul in einer Linie, mit seinen Zuleitungen */
-interface Modul extends Gruppe { stufe: number; breite: number; plan: Bauplan; x: number; y: number; zuleitungen: (Gruppe | null)[] }
+interface Modul extends Gruppe { stufe: number; breite: number; plan: Bauplan; x: number; y: number; zuleitungen: Zuleitung[] }
+/** eingang: welchen Eingang ein Extraktorweg speist; ohne: Band von der Vorstufe */
+interface Zuleitung extends Gruppe { eingang?: number }
 interface Abnehmer extends Gruppe { art: 'vortex' | 'posten'; posten?: Gruppe; muendet?: Abnehmer }
 interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
 
@@ -77,6 +79,7 @@ export class KI {
     }
     // 2. Abnehmer für freie Ausgänge
     if (this.linien.some((l, i) => this.versuche(s, `ab${i}`, () => this.verteile(s, l, i)))) return true;
+    if (this.legeNach(s)) return true;
     // 3. noch eine Linie
     // erst wenige Linien und die ausbauen: viele kurze Linien verstellen den Platz für die höheren Stufen
     if (this.linien.length < Math.min(KI_PROFILE[this.profil].linien, s.stufe(this.p) + 1) && this.versuche(s, 'linie', () => this.neueLinie(s))) return true;
@@ -125,7 +128,7 @@ export class KI {
   private verteile(s: Sim, l: Linie, i: number): boolean {
     const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
     const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
-    const traegt = (m.breite * jeMinute(GEBAEUDE.extraktor.takt) * (100 + FOERDER_PLUS * f.foerderung)) / 100;
+    const traegt = (m.breite * jeMinute(GEBAEUDE.extraktor.takt) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
     const platz = Math.max(1, Math.min(3, Math.floor(traegt / jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))));
     if (l.abnehmer.length >= platz) return false;
     if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
@@ -251,7 +254,7 @@ export class KI {
       let gut = 0;
       while (gut < l.module.length) {
         const m = l.module[gut];
-        if (!this.heile(s, m) || !m.zuleitungen.every((z) => !z || this.heile(s, z))) break;
+        if (!this.heile(s, m) || !m.zuleitungen.every((z) => this.heile(s, z))) break;
         gut++;
       }
       if (gut < l.module.length) {
@@ -274,7 +277,7 @@ export class KI {
     let sperre: Set<number> | undefined;
     for (const l of this.linien)
       for (const g of [...l.abnehmer, ...l.module.flatMap((m) => m.zuleitungen)])
-        for (let i = 0; g && i < g.befehle.length; i++) {
+        for (let i = 0; i < g.befehle.length; i++) {
           const c = g.befehle[i];
           if (c.t !== 'dig' || !this.steht(s, c)) continue;
           const weg = s.bei(c.x0, c.y0)!.weg;
@@ -303,7 +306,7 @@ export class KI {
   }
 
   private reisseModul(s: Sim, m: Modul) {
-    for (const z of m.zuleitungen) if (z) this.reisseAb(s, z);
+    for (const z of m.zuleitungen) this.reisseAb(s, z);
     this.reisseAb(s, m);
   }
 
@@ -464,25 +467,51 @@ export class KI {
         m.zuleitungen.push({ befehle: weg.befehle, fehltSeit: 0 });
         continue;
       }
-      // ein Extraktor je Maschine: der erste Weg führt zum Stummel, die weiteren münden seitlich ein
+      // bei gleichem Tempo ein Extraktor je Maschine: der erste Weg führt zum Stummel, die weiteren münden seitlich ein
       const baender = new Map<number, number>(); // Feld eines Zubands -> seine Richtung
-      for (let k = 0; k < m.breite; k++) {
-        const starts: Start[] = [];
-        for (const q of this.quellen(s, ware(s, m.stufe, e.zutat)))
-          for (let d = 0; d < 4; d++) starts.push({ f: nachbar(q, d), d, quelle: q });
-        const weg = k ? this.weg(s, starts, new Set(baender.keys()), offen, -1, undefined, baender)
-          : this.weg(s, starts, ziel, offen, gegen(e.dir));
-        const befehle: Setzen[] = !weg || weg.quelle === undefined ? []
-          : [{ t: 'place', p: this.p, art: 'extraktor', x: weg.quelle % W, y: Math.floor(weg.quelle / W), dir: weg.startDir }, ...weg.befehle];
-        if (!befehle.length || !this.baue(s, befehle)) {
+      const soll = this.extraktorenJe(s, m);
+      for (let k = 0; k < soll; k++) {
+        if (!this.zufuhr(s, m, i, baender, k ? null : stummel[i], offen)) {
           if (2 * k < m.breite) return false; // halb leer lohnt nicht: dann lieber schmaler
           break;
         }
-        m.zuleitungen.push({ befehle, fehltSeit: 0 });
-        for (const c of befehle) if (c.t === 'place' && c.art === 'band') baender.set(feld(c.x, c.y), c.dir);
       }
     }
     return true;
+  }
+
+  /** Ein weiterer Extraktor für den Eingang i: zum Stummel, sonst seitlich in das Zuband */
+  private zufuhr(s: Sim, m: Modul, i: number, baender: Map<number, number>, stummel: number | null, meide?: Set<number>): boolean {
+    const e = m.plan.eingaenge[i], starts: Start[] = [];
+    if (e.zutat === 'vorstufe') return false;
+    for (const q of this.quellen(s, ware(s, m.stufe, e.zutat)))
+      for (let d = 0; d < 4; d++) starts.push({ f: nachbar(q, d), d, quelle: q });
+    const weg = stummel === null ? this.weg(s, starts, new Set(baender.keys()), meide, -1, undefined, baender)
+      : this.weg(s, starts, new Set([stummel]), meide, gegen(e.dir));
+    if (!weg || weg.quelle === undefined) return false;
+    const befehle: Setzen[] = [{ t: 'place', p: this.p, art: 'extraktor', x: weg.quelle % W, y: Math.floor(weg.quelle / W), dir: weg.startDir }, ...weg.befehle];
+    if (!this.baue(s, befehle)) return false;
+    m.zuleitungen.push({ befehle, fehltSeit: 0, eingang: i });
+    for (const c of befehle) if (c.t === 'place' && c.art === 'band') baender.set(feld(c.x, c.y), c.dir);
+    return true;
+  }
+
+  /** So viele Extraktoren braucht jeder Eingang eines Blocks bei den erforschten Tempi; mehr als das Band trägt nie */
+  private extraktorenJe(s: Sim, m: Modul): number {
+    const f = s.seiten[this.p].forschung, foerder = 100 + FOERDER_PLUS * f.foerderung;
+    const band = Math.floor((GEBAEUDE.extraktor.takt * 100) / (BAND_TICKS[f.band] * foerder));
+    return Math.max(1, Math.min(band, Math.ceil((m.breite * (100 + MASCHINEN_PLUS * f.maschine)) / foerder)));
+  }
+
+  /** Sind die Maschinen schneller geworden, einen Extraktor nachlegen */
+  private legeNach(s: Sim): boolean {
+    return this.linien.some((l, n) => l.module.some((m, k) => m.plan.eingaenge.some((_, i) => {
+      const da = m.zuleitungen.filter((z) => z.eingang === i);
+      if (!da.length || da.length >= this.extraktorenJe(s, m)) return false;
+      const baender = new Map<number, number>();
+      for (const z of da) for (const c of z.befehle) if (c.t === 'place' && c.art === 'band') baender.set(feld(c.x, c.y), c.dir);
+      return baender.size > 0 && this.versuche(s, `zu${n}-${k}-${i}`, () => this.zufuhr(s, m, i, baender, null), 60);
+    })));
   }
 
   /**
