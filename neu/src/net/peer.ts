@@ -15,6 +15,10 @@ export interface Room {
   srv?: string;
   err?: string;
   ice?: string;
+  /** beim Vermittlungsserver angemeldet? */
+  angemeldet(): boolean;
+  /** Gastgeber: wie oft ein Mitspieler angeklopft hat */
+  klopfen: number;
 }
 
 const PREFIX = 'abattler-neu-'; // eigener Namensraum, damit sich altes und neues Spiel nie treffen
@@ -145,7 +149,9 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
             try { peer.destroy(); } catch {}
           } else dial();
         }
-      } else if (had && now - Math.max(lostAt, cycleAt) > 20000) {
+      } else if (had ? now - Math.max(lostAt, cycleAt) > 20000 : now - Math.max(sigAt, cycleAt) > 30000) {
+        // Anmeldung auffrischen, auch beim Warten auf den ersten Mitspieler: nach einem Netz- oder VPN-Wechsel
+        // bleibt sie sonst unbemerkt tot, und Anfragen laufen ins Leere
         cycleAt = now;
         try { peer.disconnect(); } catch {}
       }
@@ -174,6 +180,8 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         };
       },
       online: isOn,
+      angemeldet: () => !!peer && peer.open && !peer.disconnected,
+      klopfen: 0,
       onPeers(f) {
         pl.add(f);
         return () => pl.delete(f);
@@ -202,7 +210,9 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         dial();
       });
       p.on('connection', (c) => {
-        if (host && peer === p) attach(c);
+        if (!host || peer !== p) return;
+        room.klopfen++;
+        attach(c);
       });
       p.on('error', (e: any) => {
         if (peer !== p) return;
