@@ -128,7 +128,7 @@ export class Sim {
     const n4 = this.teams.length;
     this.lebt = this.teams.map(() => true);
     this.seiten = this.teams.map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
       plaetze: [] as number[],

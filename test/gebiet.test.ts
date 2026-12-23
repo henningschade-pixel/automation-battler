@@ -175,9 +175,26 @@ describe('Forschung', () => {
     const langsam = dauer();
     forsche(s, 'band', 3);
     forsche(s, 'maschine', 3);
+    forsche(s, 'foerderung', 3);
     const schnell = dauer();
     expect(schnell[0]).toBeLessThan(langsam[0]);
     expect(schnell[1]).toBeLessThan(langsam[1]);
+  });
+
+  it('Fördertempo und Maschinentempo sind getrennt', () => {
+    const lauf = (was: 'foerderung' | 'maschine') => {
+      const s = reich();
+      const e = s.setze('extraktor', 0, 15, 25, 0), r = s.setze('rotor', 0, 15, 30, 0);
+      s.vorkommen[e.felder[0]] = parse('CuCu----');
+      r.ein = [parse('CuCu----'), 0];
+      forsche(s, was, 3);
+      s.schritt();
+      s.schritt();
+      return [e.fortschritt, r.fortschritt];
+    };
+    const [e0, r0] = lauf('foerderung'), [e1, r1] = lauf('maschine');
+    expect(e0 / r0).toBeCloseTo(1.75);
+    expect(r1 / e1).toBeCloseTo(1.75);
   });
 
   it('Frontpostentempo: jeder Schritt verbraucht schneller und drückt entsprechend stärker', () => {

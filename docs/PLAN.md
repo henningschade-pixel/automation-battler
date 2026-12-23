@@ -107,7 +107,8 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Stufe 5 | Form 5 | 1.600 |
 | Postenlimit, 9 Schritte | je ein weiterer Frontposten | 80, 160, 250, 350, 450, 600, 900, 1.300, 1.800 |
 | Bandtempo, 3 Schritte | 60 → 75 → 100 → 120 Stück/min | 200, 800, 2.500 |
-| Maschinentempo, 3 Schritte | je +25 % für Extraktor und Maschinen | 200, 800, 2.500 |
+| Fördertempo, 3 Schritte | je +25 % für Extraktoren | 200, 800, 2.500 |
+| Maschinentempo, 3 Schritte | je +25 % für die übrigen Maschinen | 200, 800, 2.500 |
 | Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 300, 900, 2.000, 4.000 |
 
 Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.

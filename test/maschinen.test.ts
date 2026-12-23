@@ -88,7 +88,7 @@ describe('Maschinen', () => {
 
   it.each([[0, 15], [1, 18.75], [2, 22.5], [3, 26.25]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
     const s = leer();
-    s.seiten[0].forschung.maschine = stufe;
+    s.seiten[0].forschung.foerderung = stufe;
     quelle(s, 'CuCu----', 8, 28, 0); // direkt am Vortex, der jede Ware zählt
     lauf(s, 24000); // 20 Minuten
     expect(Math.abs(s.seiten[0].geliefert[0] - jeMinute * 20)).toBeLessThanOrEqual(1);

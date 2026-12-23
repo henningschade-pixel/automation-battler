@@ -1,5 +1,5 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, MASCHINEN_PLUS } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS } from '../config';
 import { postenEingang, RAND_STELLEN, ueblich, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
@@ -56,7 +56,7 @@ export class KI {
     const liste = (KI_PROFILE[this.profil].reihenfolge as readonly Forschung[]).filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'maschine', 'frontTempo', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
+      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
@@ -138,7 +138,7 @@ export class KI {
   private verteile(s: Sim, l: Linie, i: number): boolean {
     const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
     const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
-    const traegt = (m.breite * jeMinute(GEBAEUDE.extraktor.takt) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
+    const traegt = (m.breite * jeMinute(GEBAEUDE.extraktor.takt) * (100 + FOERDER_PLUS * f.foerderung)) / 100;
     const platz = Math.max(1, Math.min(3, Math.floor(traegt / jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))));
     if (l.abnehmer.length >= platz) return false;
     if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
