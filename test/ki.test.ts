@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PRO_SEKUNDE, Profil } from '../src/config';
 import { KI } from '../src/sim/ki';
+import { feld, H, W } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 
 const MINUTE = 60 * TICKS_PRO_SEKUNDE;
@@ -29,6 +30,41 @@ describe('KI-Gegner', () => {
     expect(s.posten(1)).toBeGreaterThan(1);
     expect(start()).toBeGreaterThan(anfang);
     expect(s.seiten[1].geliefert[1]).toBeGreaterThan(0);
+  });
+
+  it('gräbt nur unter echten Hindernissen und ebnet verwaiste Brücken ein', () => {
+    const s = new Sim(1), ki = new KI(0, 'normal') as any;
+    const frei = (f: number) => !s.belegt[f] && !s.vorkommen[f] && !s.loch[f] && s.eigen(0, f);
+    const nah = (f: number) => [-2, -1, 0, 1, 2].some((j) => [-2, -1, 0, 1, 2].some((i) => s.vorkommen[f + i + j * W]));
+    // eine freie Strecke von 10 Feldern direkt am Vorkommen, mit Platz zum Ausweichen
+    let a = -1;
+    for (let f = 0; f < W * H && a < 0; f++) {
+      const reihe = Array.from({ length: 10 }, (_, i) => f + i);
+      if (reihe.every((g) => frei(g)) && reihe.slice(2, 8).every(nah) && reihe.every((g) => !nah(g + 4 * W) && frei(g + 4 * W))) a = f;
+    }
+    expect(a).toBeGreaterThanOrEqual(0);
+    // ein Gang ohne Ausweg zur Seite
+    for (const zeile of [a - W, a + W]) for (let f = zeile; f < zeile + 10; f++) if (!s.belegt[f] && !s.loch[f]) s.setze('band', 0, f % W, Math.floor(f / W), 0);
+    const suche = () => ki.weg(s, [{ f: a, d: 0 }], new Set([a + 9]));
+    expect(suche().befehle.filter((c: { t: string }) => c.t === 'dig')).toEqual([]);
+    // eine Mauer quer zur Strecke: jetzt lohnt die Brücke
+    const mauer = [];
+    for (let j = -12; j <= 12; j++) {
+      const f = a + 4 + j * W;
+      if (f >= 0 && f < W * H && !s.belegt[f] && !s.loch[f]) mauer.push(s.setze('band', 0, f % W, Math.floor(f / W), 1));
+    }
+    const weg = suche();
+    expect(weg.befehle.some((c: { t: string }) => c.t === 'dig')).toBe(true);
+    const zug = { befehle: weg.befehle, fehltSeit: 0 };
+    expect(ki.baue(s, zug.befehle)).toBe(true);
+    ki.linien = [{ module: [], abnehmer: [zug] }];
+    ki.ebne(s);
+    expect(s.bei((a + 4) % W, Math.floor(a / W))!.art).toBe('band');
+    expect([...s.bauten.values()].some((b) => b.art === 'untergrund')).toBe(true);
+    for (const b of mauer) s.entferne(b);
+    ki.ebne(s);
+    expect([...s.bauten.values()].some((b) => b.art === 'untergrund')).toBe(false);
+    expect(zug.befehle.every((c: { t: string }) => c.t === 'place' && ki.steht(s, c))).toBe(true);
   });
 
   it('zwei KI spielen auf zwei Rechnern gleich', { timeout: 120000 }, async () => {
