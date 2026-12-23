@@ -279,6 +279,30 @@ export class KI {
       if (l.leerSeit && s.tick - l.leerSeit > 120 * TICKS_PRO_SEKUNDE) for (const m of l.module.splice(0)) this.reisseModul(s, m);
       if (!l.module.length) this.linien.splice(this.linien.indexOf(l), 1);
     }
+    this.ebne(s);
+  }
+
+  /** Brücken, unter denen nichts mehr liegt (das Hindernis wurde abgerissen), werden wieder Band */
+  private ebne(s: Sim) {
+    let sperre: Set<number> | undefined;
+    for (const l of this.linien)
+      for (const g of [...l.abnehmer, ...l.module.flatMap((m) => m.zuleitungen)])
+        for (let i = 0; g && i < g.befehle.length; i++) {
+          const c = g.befehle[i];
+          if (c.t !== 'dig' || !this.steht(s, c)) continue;
+          const weg = s.bei(c.x0, c.y0)!.weg;
+          if (!weg.length) continue;
+          if (!sperre) this.gassen(s, (sperre = this.belegtVorne(s)));
+          if (!weg.every((f) => !s.belegt[f] && !s.loch[f] && s.eigen(this.p, f) && !sperre!.has(f))) continue;
+          const felder = [feld(c.x0, c.y0), ...weg, feld(c.x1, c.y1)];
+          const band = felder.map((f): Setzen => ({ t: 'place', p: this.p, art: 'band', x: f % W, y: Math.floor(f / W), dir: c.dir }));
+          s.anwenden({ t: 'remove', p: this.p, x: c.x0, y: c.y0 });
+          if (this.steht(s, c)) continue; // vom Partner gesperrt
+          for (const b of band) s.anwenden(b);
+          g.befehle.splice(i, 1, ...band);
+          i += band.length - 1;
+          sperre = undefined;
+        }
   }
 
   /** Weg (und Posten) abreißen, samt allem, was seitlich in ihn mündet */
@@ -338,6 +362,12 @@ export class KI {
         for (let d = 0; d < 4; d++) if (b.art === 'verteiler' || d === b.dir) out.add(nachbar(f, d));
     }
     return out;
+  }
+
+  /** Vor jedem freien Vortex-Eingang eine Gasse bis ins Freie: sonst mauern die Leitungen den Zugang von weiter außen ein */
+  private gassen(s: Sim, sperre: Set<number>, ziel?: Set<number>) {
+    for (const e of s.eingaenge(s.vortex(this.p)))
+      if (!ziel?.has(e.f)) for (let k = 0, f = e.f; k < 6; k++) sperre.add((f = nachbar(f, gegen(e.d))));
   }
 
   private nutzbar(s: Sim, f: number) {
@@ -477,12 +507,7 @@ export class KI {
     const passt = (f: number, d: number) => (nur.get(f) ?? d) === d && !(quer?.has(f) && d === gegen(quer.get(f)!));
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
-    const v = s.vortex(this.p);
-    for (const e of s.eingaenge(v))
-      if (!ziel.has(e.f)) {
-        // eine Gasse bis ins Freie: sonst mauern die Leitungen den Zugang von weiter außen ein
-        for (let k = 0, f = e.f; k < 6; k++) sperre.add((f = nachbar(f, gegen(e.d))));
-      }
+    this.gassen(s, sperre, ziel);
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
     const eng = (f: number) => (rand[f] && !(ernte && s.vorkommen[f]) ? 5 : 0);
@@ -535,11 +560,16 @@ export class KI {
           if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + e, k + 1 + eng(f), z);
         }
         // unter einem Hindernis durch: Einstieg hier (nicht über einem fremden Weg), Ausstieg weiter vorn
-        let x = c;
+        // Nur ein echtes Hindernis rechtfertigt sie, nie bloß der Aufschlag am Vorkommen
+        let x = c, hindernis = false;
         for (let weit = 1; !s.unter[c] && weit <= 10 && weit <= UNTERGRUND_LAENGE[s.seiten[this.p].forschung.tunnel] + 1; weit++) {
           x = nachbar(x, d);
           if (x < 0 || tunnelZu(x)) break;
-          if (weit < 2 || !offenes(x) || sperre.has(x)) continue;
+          const frei = offenes(x) && !sperre.has(x);
+          if (weit < 2 || !frei || !hindernis) {
+            hindernis ||= !frei; // ab dem nächsten Ausstieg liegt dieses Feld unter der Brücke
+            continue;
+          }
           const f = nachbar(x, d);
           if (ziel.has(f) && d !== verboten && passt(f, d)) return this.zurueck(s, z, d, weit, von, sprung, start, f);
           if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + d, k + weit + 4 + eng(f), z, weit);
