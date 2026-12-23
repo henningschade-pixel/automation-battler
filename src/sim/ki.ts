@@ -432,7 +432,11 @@ export class KI {
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
     const v = s.vortex(this.p);
-    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), 1 + s.seiten[this.p].forschung.eingang)) if (!ziel.has(e.f)) sperre.add(nachbar(e.f, gegen(e.d)));
+    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), 1 + s.seiten[this.p].forschung.eingang))
+      if (!ziel.has(e.f)) {
+        // eine Gasse bis ins Freie: sonst mauern die Leitungen den Zugang von weiter außen ein
+        for (let k = 0, f = e.f; k < 6; k++) sperre.add((f = nachbar(f, gegen(e.d))));
+      }
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
     const eng = (f: number) => (rand[f] ? 5 : 0);

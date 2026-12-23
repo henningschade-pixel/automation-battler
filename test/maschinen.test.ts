@@ -1,3 +1,4 @@
+import './klein';
 import { describe, expect, it } from 'vitest';
 import { code, parse } from '../src/sim/formen';
 import { Art, DX, DY, rechts } from '../src/sim/raster';

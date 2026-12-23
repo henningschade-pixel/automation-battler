@@ -1,4 +1,5 @@
 // Mehrere Spieler und Teams: Karte, Gebiet, Ausscheiden, Sieg.
+import './klein';
 import { describe, expect, it } from 'vitest';
 import { GEBIET, TICKS_PRO_SEKUNDE } from '../src/config';
 import { ZW } from '../src/sim/gebiet';

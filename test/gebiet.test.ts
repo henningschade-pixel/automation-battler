@@ -1,3 +1,4 @@
+import './klein';
 import { describe, expect, it } from 'vitest';
 import { FORSCHUNG, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';

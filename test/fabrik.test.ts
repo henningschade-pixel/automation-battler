@@ -1,3 +1,4 @@
+import './klein';
 import { describe, expect, it } from 'vitest';
 import { STUFEN } from '../src/config';
 import { code, parse } from '../src/sim/formen';
