@@ -77,7 +77,7 @@ function einpassen(ganz: boolean) {
   const z = ganz ? Math.min(width / (W * T), (height - oben - unten) / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
   karte.welt.scale.set(z);
   if (ganz) karte.welt.position.set((width - W * T * z) / 2, oben + (height - oben - unten - H * T * z) / 2);
-  else karte.welt.position.set(width / 2 - (ich ? W - 18 : 18) * T * z, height / 2 - (ich ? H - 28.5 : 28.5) * T * z); // eigene Basis
+  else karte.welt.position.set(width / 2 - (ich ? W - 15 : 15) * T * z, height / 2 - (ich ? H - 28.5 : 28.5) * T * z); // eigene Basis
 }
 function zoome(faktor: number, x: number, y: number) {
   const w = karte.welt, z = Math.max(0.18, Math.min(3, w.scale.x * faktor)), f = z / w.scale.x;

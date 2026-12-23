@@ -47,9 +47,9 @@ export const KARTE = {
   hoehe: 60,
   vortex: { x: 9, y: 27 },
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 10, y: 21, r: 2.3 }, // an der Basis
-    { ware: 'RuRuRuRu', x: 10, y: 36, r: 2.3 },
-    { ware: 'rot', x: 24, y: 14, r: 2.5 }, // eigene Hälfte, außerhalb des Startgebiets
+    { ware: 'CuCuCuCu', x: 4, y: 22, r: 2.3 }, // Grundformen im Hinterland, hinter dem Vortex
+    { ware: 'RuRuRuRu', x: 4, y: 34, r: 2.3 },
+    { ware: 'rot', x: 31, y: 14, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
     { ware: 'blau', x: 43, y: 10, r: 2.5 }, // nahe der Mittellinie
     { ware: 'SuSuSuSu', x: 44, y: 26, r: 2.3 }, // Kartenmitte
     { ware: 'gruen', x: 44, y: 34, r: 2.3 },
