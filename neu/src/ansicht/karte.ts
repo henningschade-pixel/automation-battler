@@ -134,7 +134,9 @@ export class Karte {
     this.belegt = new Map(liste.flatMap((b) => b.felder.map((f) => [f, b] as const)));
     this.zulaeufe.clear();
     this.gebaeude.removeChildren().forEach((c) => c.destroy());
-    for (const b of liste) {
+    // Bänder zuerst: die Ein- und Ausgänge der Gebäude ragen über ihr Feld und sollen darauf liegen
+    const unten = (b: BauBild) => (b.art === 'band' || b.art === 'untergrund' ? 0 : 1);
+    for (const b of [...liste].sort((a, b) => unten(a) - unten(b))) {
       let t: Texture;
       if (b.art === 'band') {
         const z = zulauf(b.dir, (d) => this.liefert(b.felder[0], d));

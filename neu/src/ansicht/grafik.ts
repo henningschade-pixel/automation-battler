@@ -4,6 +4,8 @@ import type { Art } from '../sim/raster';
 
 export const KACHEL = 64; // Bildpunkte je Feld in den Vorlagen
 const EIN = '#59d98e', AUS = '#ffb020';
+/** so weit dürfen Ein- und Ausgänge über das Feld hinausragen; rundum gleich, damit das Bild mittig bleibt */
+const RAND = 14;
 const TOENE: Partial<Record<Art, string>> = {
   extraktor: '#7a6a4f', verteiler: '#4d6b8a', filter: '#3f6b63', muell: '#6e4a4a', zerschneider: '#7a5a8a', rotor: '#46787a', stapler: '#8a6b45', faerber: '#8a4d68',
 };
@@ -17,7 +19,7 @@ function leinwand(b: number, h: number, male: (c: CanvasRenderingContext2D) => v
 }
 
 /** Dreieck an der Stelle (x, y), Spitze nach Osten */
-function pfeil(c: CanvasRenderingContext2D, x: number, y: number, farbe: string, g = 9) {
+function pfeil(c: CanvasRenderingContext2D, x: number, y: number, farbe: string, g = 9, rand = true) {
   c.fillStyle = farbe;
   c.strokeStyle = '#0b0e12';
   c.lineWidth = 2;
@@ -27,8 +29,11 @@ function pfeil(c: CanvasRenderingContext2D, x: number, y: number, farbe: string,
   c.lineTo(x - g / 2, y + g);
   c.closePath();
   c.fill();
-  c.stroke();
+  if (rand) c.stroke();
 }
+
+/** Ein- oder Ausgang: sitzt auf der Kante seines Felds und ragt darüber hinaus */
+const anschluss = (c: CanvasRenderingContext2D, x: number, y: number, farbe: string) => pfeil(c, x - 2, y, farbe, 13);
 
 /** Band: 0 gerade, 1 Zulauf von Norden, -1 Zulauf von Süden; Ausgang immer Osten */
 export const bandBild = (kurve: -1 | 0 | 1) =>
@@ -49,7 +54,8 @@ export function bauBild(art: Art): HTMLCanvasElement {
   const K = KACHEL, n = GEBAEUDE[art].breit;
   if (art === 'band') return bandBild(0);
   const breit = art === 'vortex' || art === 'posten' ? n * K : K, hoch = n * K;
-  return leinwand(breit, hoch, (c) => {
+  return leinwand(breit + 2 * RAND, hoch + 2 * RAND, (c) => {
+    c.translate(RAND, RAND);
     if (art === 'vortex') {
       for (let i = 0; i < 6; i++) {
         c.strokeStyle = `hsl(${265 + i * 8} 80% ${30 + i * 8}%)`;
@@ -77,6 +83,13 @@ export function bauBild(art: Art): HTMLCanvasElement {
       pfeil(c, K / 2, K / 2, AUS, 8);
       return;
     }
+    if (art === 'muell') { // ein schwarzes Loch
+      const g = c.createRadialGradient(K / 2, K / 2, 8, K / 2, K / 2, K / 2 - 4);
+      g.addColorStop(0, '#000'); g.addColorStop(0.65, '#000'); g.addColorStop(0.85, '#4a3470'); g.addColorStop(1, 'rgba(120, 90, 170, 0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(K / 2, K / 2, K / 2 - 4, 0, 7); c.fill();
+      return;
+    }
     c.fillStyle = TOENE[art]!;
     c.strokeStyle = '#d7dde4';
     c.lineWidth = 2;
@@ -88,24 +101,23 @@ export function bauBild(art: Art): HTMLCanvasElement {
     if (art === 'extraktor') { c.arc(mx, my, 14, 0, 7); c.stroke(); c.beginPath(); c.arc(mx, my, 4, 0, 7); c.fill(); }
     else if (art === 'verteiler') { for (const [x, y] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { c.moveTo(mx, my); c.lineTo(mx + x * 18, my + y * 18); } c.stroke(); }
     else if (art === 'filter') { c.moveTo(mx - 15, my - 13); c.lineTo(mx + 15, my - 13); c.lineTo(mx + 4, my + 1); c.lineTo(mx + 4, my + 13); c.lineTo(mx - 4, my + 13); c.lineTo(mx - 4, my + 1); c.closePath(); c.stroke(); }
-    else if (art === 'muell') { c.moveTo(mx - 13, my - 13); c.lineTo(mx + 13, my + 13); c.moveTo(mx + 13, my - 13); c.lineTo(mx - 13, my + 13); c.stroke(); }
-    else if (art === 'zerschneider') { c.setLineDash([10, 9]); c.moveTo(mx, 16); c.lineTo(mx, hoch - 16); c.stroke(); }
-    else if (art === 'rotor') { c.arc(mx, my, 15, -0.4, 4.6); c.stroke(); pfeil(c, mx + 2, my - 15, '#fff', 7); }
+    else if (art === 'zerschneider') { c.lineWidth = 7; c.moveTo(mx - 17, my - 17); c.lineTo(mx + 17, my + 17); c.moveTo(mx + 17, my - 17); c.lineTo(mx - 17, my + 17); c.stroke(); }
+    else if (art === 'rotor') { c.arc(mx, my, 15, -0.4, 4.6); c.stroke(); pfeil(c, mx + 2, my - 15, '#fff', 8, false); }
     else if (art === 'stapler') { for (const y of [-12, 2, 16]) { c.moveTo(mx - 15, my + y); c.lineTo(mx, my + y - 9); c.lineTo(mx + 15, my + y); } c.stroke(); }
     else { c.moveTo(mx, my - 20); c.bezierCurveTo(mx + 9, my - 6, mx + 15, my + 2, mx + 15, my + 7); c.arc(mx, my + 7, 15, 0, Math.PI); c.bezierCurveTo(mx - 15, my + 2, mx - 9, my - 6, mx, my - 20); c.fill(); }
     // Ein- und Ausgänge
     const zelle = (i: number) => K / 2 + i * K;
     if (art === 'filter') {
-      pfeil(c, 9, K / 2, EIN);
-      pfeil(c, K - 11, K / 2, AUS);
+      anschluss(c, 0, K / 2, EIN);
+      anschluss(c, K, K / 2, AUS);
       // Ausschuss: nach rechts in Blickrichtung
-      c.save(); c.translate(K / 2, K - 11); c.rotate(Math.PI / 2); pfeil(c, 0, 0, '#ff6b6b'); c.restore();
+      c.save(); c.translate(K / 2, K); c.rotate(Math.PI / 2); anschluss(c, 0, 0, '#ff6b6b'); c.restore();
       return;
     }
-    if (art === 'verteiler' || art === 'muell') return;
+    if (art === 'verteiler') return;
     const eingaenge = { extraktor: 0, rotor: 1, zerschneider: 1, stapler: 2, faerber: 2 }[art];
     const ausgaenge = art === 'zerschneider' ? 2 : 1;
-    for (let i = 0; i < eingaenge; i++) pfeil(c, 9, zelle(i), EIN);
-    for (let i = 0; i < ausgaenge; i++) pfeil(c, K - 11, zelle(i), AUS);
+    for (let i = 0; i < eingaenge; i++) anschluss(c, 0, zelle(i), EIN);
+    for (let i = 0; i < ausgaenge; i++) anschluss(c, K, zelle(i), AUS);
   });
 }
