@@ -1,6 +1,6 @@
 // Zielformen je Partie: ausgeloste Bauschritte, Formen und Farben.
 import { describe, expect, it } from 'vitest';
-import { STUFEN } from '../src/config';
+import { FARBE, STUFEN } from '../src/config';
 import { canon, code, parse } from '../src/sim/formen';
 import { farbStelle, FOLGEN, KLASSISCH, stufenFormen, stufenWaren, vorkommenWare, zieheSatz } from '../src/sim/satz';
 import { Sim } from '../src/sim/sim';
@@ -17,6 +17,16 @@ describe('Zielformen je Partie', () => {
     expect(zieheSatz(7)).toEqual(zieheSatz(7));
     expect(new Set(VIELE.map((s) => s.schritte.map((q) => q.bau).join())).size).toBeGreaterThan(60);
     for (let i = 0; i < 5; i++) expect(new Set(VIELE.map((s) => s.schritte[i].bau)).size, `Stufe ${i + 1}`).toBeGreaterThan(1);
+  });
+
+  it('Kreis und Quadrat bleiben Grundformen, Stern und Grün kommen erst später', () => {
+    for (const s of VIELE) {
+      expect([...s.formen.slice(0, 2)].sort()).toEqual(['C', 'R']);
+      expect(s.formen[2]).toBe('S');
+      expect([...s.farben.slice(0, 2)].sort()).toEqual([FARBE.rot, FARBE.blau].sort());
+      expect(s.farben[2]).toBe(FARBE.gruen);
+      stufenFormen(s).slice(0, 4).forEach((f) => expect(f).not.toMatch(/S|g/));
+    }
   });
 
   it('jede Folge ergibt fünf verschiedene Formen aus höchstens drei Ebenen', () => {

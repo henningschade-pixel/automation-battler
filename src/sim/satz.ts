@@ -1,6 +1,5 @@
 // Die Zielformen einer Partie. Jede Stufe baut auf der vorigen auf, aber welcher Schritt dazukommt, wird je Partie
-// ausgelost, ebenso welche Form und Farbe an welcher Stelle der Karte liegt. Was weit draußen liegt, bleibt dabei
-// an die hohen Stufen gebunden, damit die Schwierigkeit gleich bleibt.
+// ausgelost, dazu ob Kreis oder Quadrat und ob Rot oder Blau wo liegt. Stern und Grün bleiben an die hohen Stufen gebunden.
 import { FARBE } from '../config';
 import { code, cut, paint, parse, rotate, stack, toLayers } from './formen';
 import { rng } from './rng';
@@ -40,9 +39,10 @@ const AUSWAHL: Schritt[][] = [
   stapeln(true, 2),
 ];
 
-const reihen = <T>(a: T, b: T, c: T): [T, T, T][] => [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]];
-const FORMEN = reihen<Typ>('C', 'R', 'S');
-const FARBEN = reihen<number>(FARBE.rot, FARBE.blau, FARBE.gruen);
+// Die Logik bleibt: Kreis und Quadrat sind die Grundformen und der Stern kommt erst aus der Mitte,
+// Rot und Blau sind die ersten Farben und Grün kommt zuletzt. Getauscht wird nur innerhalb dieser Paare.
+const FORMEN: Satz['formen'][] = [['C', 'R', 'S'], ['R', 'C', 'S']];
+const FARBEN: Satz['farben'][] = [[FARBE.rot, FARBE.blau, FARBE.gruen], [FARBE.blau, FARBE.rot, FARBE.gruen]];
 
 const viertelZahl = (w: number) => toLayers(w).reduce((n, l) => n + [0, 4, 8, 12].filter((i) => (l >> i) & 15).length, 0);
 
