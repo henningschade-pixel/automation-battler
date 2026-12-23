@@ -67,6 +67,24 @@ describe('KI-Gegner', () => {
     expect(zug.befehle.every((c: { t: string }) => c.t === 'place' && ki.steht(s, c))).toBe(true);
   });
 
+  it('legt Extraktoren nach, wenn ihre Maschinen schneller werden', { timeout: 120000 }, async () => {
+    const lauf = async (maschine: number) => {
+      const s = new Sim(1), ki = new KI(0, 'normal') as any;
+      await spiele(s, [ki], 6 * MINUTE);
+      s.seiten[0].forschung.maschine = maschine;
+      s.seiten[0].forschung.band = 3; // sonst trägt das Zuband nur vier Extraktoren
+      await spiele(s, [ki], 10 * MINUTE);
+      // Extraktorwege je Eingang im Verhältnis zur Breite des Blocks
+      return Math.max(...ki.linien.flatMap((l: any) => l.module.map((m: any) => {
+        const je = new Map<number, number>();
+        for (const z of m.zuleitungen) if (z.eingang !== undefined) je.set(z.eingang, (je.get(z.eingang) ?? 0) + 1);
+        return Math.max(0, ...je.values()) / m.breite;
+      })));
+    };
+    expect(await lauf(0)).toBeLessThanOrEqual(1);
+    expect(await lauf(3)).toBeGreaterThan(1);
+  });
+
   it('zwei KI spielen auf zwei Rechnern gleich', { timeout: 120000 }, async () => {
     const lauf = async () => {
       const s = new Sim(7);
