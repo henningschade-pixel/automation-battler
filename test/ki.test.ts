@@ -34,6 +34,7 @@ describe('KI-Gegner', () => {
 
   it('gräbt nur unter echten Hindernissen und ebnet verwaiste Brücken ein', () => {
     const s = new Sim(1), ki = new KI(0, 'normal') as any;
+    s.seiten[0].forschung.tunnel = 1; // ohne Ausbau gäbe es keine Brücken
     const frei = (f: number) => !s.belegt[f] && !s.vorkommen[f] && !s.loch[f] && s.eigen(0, f);
     const nah = (f: number) => [-2, -1, 0, 1, 2].some((j) => [-2, -1, 0, 1, 2].some((i) => s.vorkommen[f + i + j * W]));
     // eine freie Strecke von 10 Feldern direkt am Vorkommen, mit Platz zum Ausweichen

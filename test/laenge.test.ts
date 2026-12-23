@@ -16,7 +16,7 @@ describe('Höchstlänge des Untergrunds', () => {
   it('jeder Ausbauschritt erlaubt längere Strecken, darüber hinaus wird nicht gebaut', () => {
     expect(UNTERGRUND_LAENGE).toHaveLength(FORSCHUNG.tunnel.length + 1);
     UNTERGRUND_LAENGE.forEach((max, stufe) => {
-      expect(grabe(stufe, max), `Schritt ${stufe}`).toBe(true);
+      expect(grabe(stufe, max), `Schritt ${stufe}`).toBe(max > 0); // ohne Ausbau gar keine Brücke
       expect(grabe(stufe, max + 1), `Schritt ${stufe}`).toBe(false);
     });
   });

@@ -143,7 +143,9 @@ export function graben(s: Sim, c: Extract<Befehl, { t: 'dig' }>) {
   const fest = (b: typeof va) => !!b && (b.art !== 'band' || b.p !== c.p);
   if (a === e || fest(va) || fest(ve) || s.unter[a] || s.unter[e]) return;
   if (!s.eigen(c.p, a) || !s.eigen(c.p, e) || s.loch[a] || s.loch[e]) return;
-  const weg = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', a, e, UNTERGRUND_LAENGE[s.seiten[c.p].forschung.tunnel]);
+  const laenge = UNTERGRUND_LAENGE[s.seiten[c.p].forschung.tunnel];
+  if (!laenge) return; // noch nicht erforscht
+  const weg = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', a, e, laenge);
   if (!weg) return;
   if (va) s.entferne(va);
   if (ve) s.entferne(ve);

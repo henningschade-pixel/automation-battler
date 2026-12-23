@@ -96,6 +96,7 @@ export type VonWorker =
       forschung: Record<Forschung, number>;
       stufe: number;
       posten: number;
+      gebaeude: number; // gezählte Gebäude (Limit)
       warnungen: number[]; // Felder, auf denen eine Form nicht angenommen wird
       sieger: number; // Siegerteam oder UNENTSCHIEDEN, -1 = läuft
       grund: '' | 'vortex' | 'zeit' | 'gebiet';
