@@ -401,7 +401,7 @@ export class Karte {
   }
 
   /** Bauvorschau: halbtransparente Gebäude, Brückenweg und Abriss-Markierung */
-  vorschau(geister: Geist[], weg: number[] = [], abriss: BauBild | null = null, reichweite: [number, number] | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
+  vorschau(geister: Geist[], weg: number[] = [], abriss: { felder: number[] } | null = null, reichweite: [number, number] | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
     this.oben.removeChildren().forEach((c) => c.destroy());
     const g = new Graphics();
     this.oben.addChild(g);

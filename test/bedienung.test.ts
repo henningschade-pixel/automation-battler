@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drehe, kopiere, spiegle, waehleAus } from '../src/ansicht/auswahl';
+import { drehe, kopiere, spiegle, strecke, waehleAus } from '../src/ansicht/auswahl';
 import { planeBaender, wegUeber, kurveVon } from '../src/ansicht/bauen';
 import { lageText } from '../src/ansicht/texte';
 import type { BauBild } from '../src/protokoll';
@@ -147,5 +147,13 @@ describe('Kreuzung auf ein bestehendes Band setzen', () => {
     for (const x of [6, 8]) s.anwenden({ t: 'place', p: 0, art: 'verteiler', x, y: 5, dir: 0 });
     s.anwenden({ t: 'dig', p: 0, x0: 3, y0: 5, x1: 6, y1: 5, dir: 0 });
     expect([s.bei(6, 5)!.art, s.bei(8, 5)!.art, s.bei(3, 5)]).toEqual(['band', 'muell', undefined]);
+  });
+});
+
+describe('Strecke der Maus', () => {
+  it('nennt jedes Feld bis zum Ziel, ohne den Start', () => {
+    expect(strecke([2, 2], [5, 2])).toEqual([[3, 2], [4, 2], [5, 2]]);
+    expect(strecke([3, 3], [1, 1])).toEqual([[2, 2], [1, 1]]);
+    expect(strecke([4, 4], [4, 4])).toEqual([]);
   });
 });
