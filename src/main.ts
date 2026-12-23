@@ -9,7 +9,7 @@ import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahla
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
@@ -331,7 +331,9 @@ function waehle(w: Werkzeug) {
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.classList.toggle('an', k.dataset.w === werkzeug);
   grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab, mit Umschalt ein ganzes Rechteck.'
     : werkzeug === 'sperre' ? 'Rechteck ziehen sperrt den Bereich für deinen Partner. In der eigenen Sperre beginnen hebt sie wieder auf.'
-    : werkzeug ? ERKLAERUNG[werkzeug] : '';
+    : ''; // was ein Gebäude tut, steht in der Infokarte
+  if (werkzeug) { infoId = 0; sende({ t: 'info', id: 0 }); }
+  zeigeInfo(null);
   vorschau();
 }
 
@@ -515,13 +517,22 @@ let infoText = '';
 function zeigeInfo(i: InfoBild | null) {
   info = i;
   const el = $('info');
-  el.hidden = !info;
-  if (!info) return void (infoText = el.innerHTML = '');
-  const l = lageText(info, stufenFormen(satz).map(parse));
   const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
+  const ratenZeilen = (art: Art) => raten(art, stand.forschung).map(([name, wert]) => zeile(name, wert)).join('');
+  // ohne angeklicktes Gebäude beschreibt die Karte das, was gerade gebaut wird
+  const bau = !info && werkzeug && werkzeug in NAMEN ? (werkzeug as Art) : null;
+  el.hidden = !info && !bau;
+  if (!info) {
+    const neu = bau ? `<h3>${NAMEN[bau]}</h3><p>${ERKLAERUNG[bau]}</p>${ratenZeilen(bau)}` : '';
+    if (neu !== infoText) el.innerHTML = infoText = neu;
+    return;
+  }
+  const l = lageText(info, stufenFormen(satz).map(parse));
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
   let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
   if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
+  // die eigene Forschung sagt nichts über fremde Gebäude
+  if (karte.bauten.get(info.id)?.p === ich) teile += ratenZeilen(info.art);
   if (info.art === 'filter') teile += zeile('Lässt durch', info.filter ? ware(info.filter) : 'alle Zielformen');
   if (istMaschine(info.art)) {
     for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${!!k !== info!.spiegel ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
@@ -556,6 +567,7 @@ function zeigeForschung() {
     k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe || (art === 'untergrund' && !stand.forschung.tunnel)));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${1 + stand.forschung.posten}`;
   }
+  if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
   $('gebaeude').textContent = `${stand.gebaeude}/${GEBAEUDE_MAX[stand.forschung.gebaeude]} Gebäude`;
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
