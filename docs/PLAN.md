@@ -9,7 +9,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 | Bereich | Kommt ins Spiel | Bleibt draußen |
 |---|---|---|
 | Raster | Quadrate, vier Richtungen | Sechsecke |
-| Transport | Förderband, Verteiler, Filter, Untergrund, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
+| Transport | Förderband, Verteiler, Filter, Brücke, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
 | Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
 | Farben | Rot, Grün, Blau als Anstrich einer Form | Mischfarben, Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
 | Front | Ein Gebäude: der Frontposten | Türme, Belagerer, Front-Regler, farbabhängiger Druck |
@@ -58,7 +58,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Förderband | 1×1 | hinten und seitlich | vorne | 60 Stück/min |
 | Verteiler | 1×1 | jede Seite | reihum auf wegführende Bänder | wie Band |
 | Filter | hinten | vorne (gewählte Ware oder jede Zielform), rechts der Rest; gespiegelt links | wie Band |
-| Untergrund | Einstieg und Ausstieg | hinten | vorne | wie Band |
+| Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; höchstens 10 Felder, ausbaubar auf 16, 24, 32 |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
 | Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 2 s |
 | Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 1 s |
@@ -383,6 +383,6 @@ Der Plan ist ohne weitere Antworten umsetzbar. Diese Punkte sind Auslegungen und
 | Farbe | kommt als Ware über das Band | Rohre wie in Shapez 2 | Etappe 2 |
 | Zielformen | je Partie neu ausgelost, auch die Bauschritte (Henning, 23.12.2026) | fünf feste Formen | erledigt |
 | Filter | ja (Henning, 23.12.2026: gegen Stau durch falsche Formen) | kein Filter | erledigt |
-| Untergrund | bleibt wie in 0.30 | einfacher gerader Tunnel | Etappe 2 |
+| Brücke statt Untergrund | Brücke, Länge im Vortex ausbaubar (Henning, 23.12.2026) | Tunnel wie in 0.30 | erledigt |
 | Limits | nur Frontposten, 1 bis 10 | auch Transport begrenzen | Etappe 4 |
 | Zeitlimit | nach 40 Minuten zählt der Gebietsanteil | ohne Zeitlimit | Etappe 4 |

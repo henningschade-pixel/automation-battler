@@ -45,7 +45,7 @@ export const bandBild = (kurve: -1 | 0 | 1) =>
     c.beginPath(); c.moveTo(K * 0.56, K * 0.34); c.lineTo(K * 0.74, K * 0.5); c.lineTo(K * 0.56, K * 0.66); c.stroke();
   });
 
-export function bauBild(art: Art, einstieg = true): HTMLCanvasElement {
+export function bauBild(art: Art): HTMLCanvasElement {
   const K = KACHEL, n = GEBAEUDE[art].breit;
   if (art === 'band') return bandBild(0);
   const breit = art === 'vortex' || art === 'posten' ? n * K : K, hoch = n * K;
@@ -70,12 +70,11 @@ export function bauBild(art: Art, einstieg = true): HTMLCanvasElement {
       c.beginPath(); c.arc(breit / 2, hoch / 2, 18, 0, 7); c.fill();
       return;
     }
-    if (art === 'untergrund') {
-      c.fillStyle = '#4d5663';
-      c.beginPath(); c.roundRect(4, 8, K - 8, K - 16, 10); c.fill();
-      c.fillStyle = '#0b0e12';
-      c.beginPath(); c.ellipse(einstieg ? K * 0.66 : K * 0.34, K / 2, 9, 18, 0, 0, 7); c.fill();
-      pfeil(c, einstieg ? K * 0.24 : K * 0.76, K / 2, einstieg ? EIN : AUS);
+    if (art === 'untergrund') { // Zeichen für die Brücke: Band unten, Fahrbahn quer darüber
+      c.fillStyle = '#59636f'; c.fillRect(K * 0.34, 4, K * 0.32, K - 8);
+      c.fillStyle = '#9fb3c8'; c.fillRect(4, K * 0.3, K - 8, K * 0.4);
+      c.fillStyle = '#39424d'; c.fillRect(4, K * 0.37, K - 8, K * 0.26);
+      pfeil(c, K / 2, K / 2, AUS, 8);
       return;
     }
     c.fillStyle = TOENE[art]!;

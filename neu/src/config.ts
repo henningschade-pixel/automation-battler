@@ -35,8 +35,8 @@ export const GEBAEUDE = {
   filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
 } as const;
 
-/** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte */
-export const UNTERGRUND_MAX = 40;
+/** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte, je Ausbauschritt (FORSCHUNG.tunnel) */
+export const UNTERGRUND_LAENGE = [10, 16, 24, 32] as const;
 
 /**
  * Karte. Alles gilt für Seite 0; Seite 1 ist um 180° gedreht.
@@ -71,7 +71,7 @@ export const GEBIET = {
 export const FRONTPOSTEN = { staerke: 8, reichweite: 11, takt: 60, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
 export const VORTEX_DRUCK = { staerke: 10, reichweite: 6 } as const;
 
-export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'druck';
+export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'druck' | 'tunnel';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [150, 500, 1500, 4000],
@@ -79,6 +79,7 @@ export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   band: [200, 800, 2500],
   maschine: [200, 800, 2500],
   druck: [300, 900, 2000, 4000],
+  tunnel: [100, 400, 1200],
 };
 export const DRUCK_PLUS = 20; // % mehr Druck je Schritt
 /** ab dieser Stufe darf das Gebäude gebaut werden */

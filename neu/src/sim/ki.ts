@@ -1,5 +1,5 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_MAX } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
 import { BAUPLAENE, Bauplan, gedreht, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
@@ -50,7 +50,7 @@ export class KI {
   // ---------- Forschung ----------
   private forsche(s: Sim) {
     const liste = KI_PROFILE[this.profil].reihenfolge, f = s.seiten[this.p].forschung;
-    let was = liste[this.forschung];
+    let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
       const offen = (['stufe', 'posten', 'band', 'maschine', 'druck'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
@@ -444,7 +444,7 @@ export class KI {
         }
         // unter einem Hindernis durch: Einstieg hier, Ausstieg weiter vorn
         let x = c;
-        for (let weit = 1; weit <= 10 && weit <= UNTERGRUND_MAX; weit++) {
+        for (let weit = 1; weit <= 10 && weit <= UNTERGRUND_LAENGE[s.seiten[this.p].forschung.tunnel] + 1; weit++) {
           x = nachbar(x, d);
           if (x < 0 || tunnelZu(x)) break;
           if (weit < 2 || !offenes(x) || sperre.has(x)) continue;
@@ -465,7 +465,7 @@ export class KI {
         let x = c;
         for (let i = 0; i < tunnel; i++) x = nachbar(x, ein);
         felderHier.push(x);
-        const pfad = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', c, x);
+        const pfad = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', c, x, UNTERGRUND_LAENGE[s.seiten[this.p].forschung.tunnel]);
         if (!pfad) ok = false;
         befehle.push({ t: 'dig', p: this.p, x0: c % W, y0: Math.floor(c / W), x1: x % W, y1: Math.floor(x / W), dir: ein, einDir: ein });
       } else befehle.push({ t: 'place', p: this.p, art: 'band', x: c % W, y: Math.floor(c / W), dir: aus });
