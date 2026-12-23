@@ -13,10 +13,10 @@ import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
-import { lochKarte } from './sim/karte';
+import { gewaehlteKarte, ladeKarten, waehleKarte } from './karten';
 import { KLASSISCH, Satz, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
-import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
+import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
 import { bauverbot } from './sim/regeln';
 import { zoneVon } from './sim/gebiet';
 import { untergrundWeg } from './sim/transport';
@@ -69,9 +69,9 @@ let forschText = '';
 let grundhinweis = '';
 let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, druck: 0, tunnel: 0, eingang: 0 } as Record<Forschung, number> };
 let beendet = false;
+let kartenLage = '';
 
 // ---------- Kamera ----------
-const LOCH = lochKarte();
 function einpassen(ganz: boolean) {
   const { width, height } = karte.app.screen;
   // Start: beide Vorkommen an der Basis samt Namen im Bild
@@ -79,7 +79,12 @@ function einpassen(ganz: boolean) {
   const z = ganz ? Math.min(width / (W * T), (height - oben - unten) / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
   karte.welt.scale.set(z);
   if (ganz) karte.welt.position.set((width - W * T * z) / 2, oben + (height - oben - unten - H * T * z) / 2);
-  else karte.welt.position.set(width / 2 - (ich ? W - 15 : 15) * T * z, height / 2 - (ich ? H - 28.5 : 28.5) * T * z); // eigene Basis
+  else {
+    // eigene Basis, ein Stück zur Front hin
+    const v = karte.vortex[ich];
+    const x = v ? v.x + 1.5 + 4.5 * DX[v.front] : W / 2, y = v ? v.y + 1.5 + 4.5 * DY[v.front] : H / 2;
+    karte.welt.position.set(width / 2 - x * T * z, height / 2 - y * T * z);
+  }
 }
 function zoome(faktor: number, x: number, y: number) {
   const w = karte.welt, z = Math.max(0.18, Math.min(3, w.scale.x * faktor)), f = z / w.scale.x;
@@ -101,7 +106,7 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     belegt: (f) => (art === 'verteiler' || art === 'filter' ? !ersetzbar(f) : true) && !(art === 'filter' && eigenerFilter(f)) && karte.belegt.has(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
-    loch: (f) => !lasttest() && !!LOCH[f],
+    loch: (f) => !lasttest() && !!karte.loch[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
     posten: stand.posten,
     postenMax: 1 + stand.forschung.posten,
@@ -249,7 +254,7 @@ function vorschau() {
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
   if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
-  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && LOCH[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b ? nein : werkzeug ? grundhinweis : ruhehinweis());
+  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
@@ -586,15 +591,18 @@ function starte() {
   if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
   const { blau, rot, sieg } = wahl;
+  const eigene = lasttest() ? undefined : meineKarte();
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') waehle(null);
   zeigeNamen();
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
-  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg });
+  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene });
   setzeTempo(1);
 }
 
 // ---------- Menü ----------
+/** die gewählte eigene Karte, ohne die Standardkarte */
+const meineKarte = () => ladeKarten().find((k) => k.name === gewaehlteKarte());
 /** zuletzt gewählte Gegner, im Browser gemerkt */
 const wahl: Wahl = {
   blau: (localStorage.getItem('neu-blau') as Spieler) || 'mensch',
@@ -609,8 +617,14 @@ function waehleSieg(sieg: Sieg) {
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ wahl, laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
+  lage: () => ({ wahl, karten: ladeKarten().map((k) => k.name), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
+  waehleKarte,
+  editor: () => {
+    // eine Online-Partie lässt sich fortsetzen, eine allein gespielte nicht
+    if (begonnen && !beendet && !MP?.started && !confirm('Zum Map-Designer? Die laufende Partie geht dabei verloren.')) return;
+    location.href = 'editor.html';
+  },
   umgeschaltet: () => meldeTempo(),
   starte: (neu) => {
     Object.assign(wahl, neu);
@@ -660,7 +674,7 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p>${siegSatz(wahl.sieg)} Die Siegbedingung bestimmt der Gastgeber im Hauptmenü.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+  status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p>${siegSatz(wahl.sieg)} Karte und Siegbedingung bestimmt der Gastgeber im Hauptmenü.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
     { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
@@ -708,7 +722,15 @@ function zeigeAuswertung(a: Auswertung) {
 worker.onmessage = (e: MessageEvent<VonWorker>) => {
   const m = e.data;
   if (mpFromWorker(m)) return;
-  if (m.t === 'karte') { karte.setzeKarte(m.vorkommen); baueZiele(m.satz); }
+  if (m.t === 'karte') {
+    setzeMasse(m.breite, m.hoehe);
+    // neue Lage auf der Karte: den Ausschnitt neu setzen
+    const lage = JSON.stringify([m.breite, m.hoehe, m.vortex]), neueLage = lage !== kartenLage;
+    kartenLage = lage;
+    karte.setzeKarte(m.vorkommen, m.loch, m.vortex);
+    baueZiele(m.satz);
+    if (neueLage) einpassen(lasttest());
+  }
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste);
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
@@ -766,6 +788,7 @@ waehle(null);
 zeigeRichtung();
 mpInit({
   sieg: () => wahl.sieg,
+  karte: meineKarte,
   worker: (m) => worker.postMessage(m),
   status,
   toast,

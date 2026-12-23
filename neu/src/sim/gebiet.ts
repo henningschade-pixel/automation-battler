@@ -1,10 +1,10 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
 import { DRUCK_PLUS, FRONTPOSTEN, GEBIET, STUFEN, TICKS_PRO_SEKUNDE, VORTEX_DRUCK } from '../config';
-import { H, W } from './raster';
+import { W, ZH, ZW } from './raster';
+
+export { ZH, ZW };
 import type { Bau, Sim } from './sim';
 
-export const ZW = W / GEBIET.zone;
-export const ZH = H / GEBIET.zone;
 export const zoneVon = (f: number) => Math.floor(Math.floor(f / W) / GEBIET.zone) * ZW + Math.floor((f % W) / GEBIET.zone);
 /** Mittelpunkt einer Zone bzw. eines 3×3-Gebäudes in Feldern (Index des mittleren Feldes) */
 const zonenMitte = (z: number): [number, number] => [(z % ZW) * GEBIET.zone + 1, Math.floor(z / ZW) * GEBIET.zone + 1];
@@ -83,20 +83,22 @@ export function postenSchritt(s: Sim) {
 
 export function gebietSchritt(s: Sim) {
   const g = s.gebiet;
-  const druck = [new Array<number>(ZW * ZH).fill(0), new Array<number>(ZW * ZH).fill(0)];
+  // einmal lesen: in den Schleifen zählt jeder Zugriff
+  const zonen = ZW * ZH, mitten = Array.from({ length: zonen }, (_, z) => zonenMitte(z));
+  const druck = [new Array<number>(zonen).fill(0), new Array<number>(zonen).fill(0)];
   for (const b of s.bauten.values()) {
     if (b.art !== 'vortex' && b.art !== 'posten') continue;
     const [staerke, reichweite] = druckVon(s, b);
     if (!staerke) continue;
     const tabelle = falloff(reichweite), [x, y] = bauMitte(b);
-    for (let z = 0; z < ZW * ZH; z++) {
-      const [a, c] = zonenMitte(z);
+    for (let z = 0; z < zonen; z++) {
+      const [a, c] = mitten[z];
       const d = isqrt(100 * ((a - x) ** 2 + (c - y) ** 2)); // in Zehntelfeldern
       if (d < tabelle.length) druck[b.p][z] += Math.trunc((staerke * tabelle[d]) / 65536);
     }
   }
   let gewechselt = false;
-  for (let z = 0; z < ZW * ZH; z++) {
+  for (let z = 0; z < zonen; z++) {
     const herr = g.herr[z];
     const zaehlt = (p: number) => (herr === p + 1 ? Math.trunc((druck[p][z] * GEBIET.verteidigung) / 100) : druck[p][z]);
     const netto = wucht(zaehlt(0)) - wucht(zaehlt(1));

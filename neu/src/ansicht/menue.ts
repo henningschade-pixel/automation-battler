@@ -6,6 +6,8 @@ export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg }
 
 export interface Lage {
   wahl: Wahl;
+  karten: string[]; // Namen der eigenen Karten
+  karte: string; // gewählte Karte, '' = Standardkarte
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
   raum: string | null; // Code der laufenden Online-Partie
   sieg: Sieg; // Siegbedingung der laufenden Partie, sonst die gewählte
@@ -17,6 +19,8 @@ export interface Taten {
   umgeschaltet(): void; // Menü geöffnet oder geschlossen
   starte(wahl: Wahl): void;
   waehleSieg(sieg: Sieg): void;
+  waehleKarte(name: string): void;
+  editor(): void;
   online(): void;
   neuImRaum(): void;
 }
@@ -82,6 +86,11 @@ const siegWahl = ({ art, wert }: Sieg) => {
   return `<h3>Sieg durch</h3>${auswahl('sieg', art, arten)}${wertWahl}`;
 };
 
+/** Namen stammen aus Dateien: nie ungeschützt ins HTML */
+const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const kartenWahl = ({ karten, karte }: Lage) =>
+  `<h3>Karte</h3><div class="reihe links"><select name="karte" aria-label="Karte">${['', ...karten].map((n) => `<option value="${sicher(n)}"${n === karte ? ' selected' : ''}>${n ? sicher(n) : 'Standardkarte'}</option>`).join('')}</select>${knopf('editor', 'Map-Designer')}</div>`;
+
 export function baueMenue(el: HTMLElement, t: Taten) {
   const blatt = el.querySelector<HTMLElement>('.blatt')!;
   let seite: Seite = 'haupt';
@@ -89,26 +98,30 @@ export function baueMenue(el: HTMLElement, t: Taten) {
 
   const gegner = Object.entries(GEGNER).map(([w, [n, text]]): [string, string, string] => [w, n, text]);
 
-  function haupt({ wahl, laeuft, raum }: Lage) {
+  function haupt(lage: Lage) {
+    const { wahl, laeuft, raum } = lage;
     const kopf = `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>`;
     const weiter = laeuft ? knopf('weiter', 'Weiterspielen', 'haupt gross') : '';
     if (raum)
-      return `${kopf}${weiter}<div class="abschnitt">${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>`;
+      return `${kopf}${weiter}<div class="abschnitt">${kartenWahl(lage)}${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>`;
     const rot = wahl.rot;
     return `${kopf}${weiter}
       <div class="abschnitt"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
+      ${kartenWahl(lage)}
       ${siegWahl(wahl.sieg)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
       <div class="abschnitt"><div class="reihe links">${knopf('online', 'Zu zweit online')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div>
       <p class="unter"><a href="../">Zum bisherigen Spiel</a></p></div>`;
   }
 
-  function duell({ wahl }: Lage) {
+  function duell(lage: Lage) {
+    const { wahl } = lage;
     const profile = gegner.filter(([w]) => w !== 'uebung');
     const ki = (w: string) => (w in KI_PROFILE ? (w as Profil) : 'normal');
     return `<div><h2>KI-Duell</h2><p class="unter">Zwei KIs spielen gegeneinander, du schaust zu.</p></div>
       <h3 style="color:var(--blau)">Blau</h3>${auswahl('blau', ki(wahl.blau), profile)}
       <h3 style="color:var(--rot)">Rot</h3>${auswahl('rot', ki(wahl.rot), profile)}
+      ${kartenWahl(lage)}
       ${siegWahl(wahl.sieg)}
       <div class="reihe">${knopf('duellStart', 'Duell starten', 'haupt gross')}${knopf('haupt', 'Zurück', 'gross')}</div>`;
   }
@@ -145,6 +158,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   // die Siegbedingung gilt sofort als gewählt, auch wenn es danach online weitergeht
   blatt.addEventListener('change', (e) => {
     const { name, value } = e.target as HTMLInputElement;
+    if (name === 'karte') return t.waehleKarte(value);
     if (name !== 'sieg' && name !== 'wert') return;
     const alt = t.lage().wahl.sieg;
     t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
@@ -162,6 +176,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     if (!b) return;
     if (b.dataset.reiter) { reiter = b.dataset.reiter as Reiter; return male(); }
     const tat = b.dataset.tat!;
+    if (tat === 'editor') return t.editor(); // das Menü bleibt offen, falls man doch nicht geht
     if (tat === 'haupt' || tat === 'duell' || tat === 'hilfe') return zeige(tat);
     // die Wahl lesen, bevor das Menü schließt
     const { sieg } = t.lage().wahl;

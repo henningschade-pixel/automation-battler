@@ -4,6 +4,7 @@ import type { Sieg } from '../config';
 // need (ab Tick n erneut), desync (Prüfsumme weicht ab → Neuaufbau), bye.
 // Die Partie liegt im Speicher des Browsers, damit sie nach dem Neuladen weitergeht.
 import type { AnWorker, VonWorker } from '../protokoll';
+import { Landkarte, pruefeKarte } from '../sim/landkarte';
 import type { Eintrag, Rahmen } from './gleichlauf';
 import { joinRoom, newCode, type Room } from './peer';
 
@@ -17,6 +18,7 @@ export interface Partie {
   started: boolean;
   seed: number;
   sieg?: Sieg; // Wahl des Gastgebers
+  karte?: Landkarte; // Karte des Gastgebers, ohne die Standardkarte
   log: Eintrag[]; // nur beim Gastgeber
   upTo: number;
   tempo: number; // zuletzt gemeldet
@@ -40,6 +42,8 @@ export interface Hooks {
   solo(): void;
   /** gewählte Siegbedingung; fehlt sie, gilt der Standard */
   sieg?(): Sieg | undefined;
+  /** gewählte eigene Karte; fehlt sie, gilt die Standardkarte */
+  karte?(): Landkarte | undefined;
 }
 
 const KEY = 'abattler-neu-mp';
@@ -54,14 +58,14 @@ export function mpInit(hooks: Hooks) {
 function zumWorker(rolle: 'gastgeber' | 'gast', log: Eintrag[], upTo: number, tempo: number) {
   gen++;
   H.start();
-  H.worker({ t: 'netz', rolle, seed: MP!.seed, log, upTo, tempo, da: MP!.room.online(), sieg: MP!.sieg });
+  H.worker({ t: 'netz', rolle, seed: MP!.seed, log, upTo, tempo, da: MP!.room.online(), sieg: MP!.sieg, karte: MP!.karte });
 }
 
 function save() {
   if (!MP?.started) return;
-  const { code, host, seed, log, upTo, sieg } = MP;
+  const { code, host, seed, log, upTo, sieg, karte } = MP;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, ts: Date.now(), v: BUILD }));
+    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, karte, ts: Date.now(), v: BUILD }));
   } catch { /* Speicher voll oder gesperrt: dann ohne Wiederaufnahme */ }
 }
 export function mpForget() {
@@ -69,7 +73,7 @@ export function mpForget() {
     localStorage.removeItem(KEY);
   } catch { /* gesperrt */ }
 }
-export function mpSaved(): { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg } | null {
+export function mpSaved(): { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg; karte?: Landkarte } | null {
   try {
     const sv = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (sv && sv.code && Array.isArray(sv.log) && sv.v === BUILD && Date.now() - sv.ts < 6 * 3600e3) return sv;
@@ -121,6 +125,7 @@ async function open(code: string, host: boolean): Promise<boolean> {
       MP!.started = true;
       MP!.seed = d.seed;
       MP!.sieg = d.sieg;
+      MP!.karte = pruefeKarte(d.karte) ?? undefined;
       MP!.upTo = d.upTo;
       H.status(null);
       zumWorker('gast', d.log, d.upTo, d.tempo);
@@ -155,9 +160,11 @@ async function open(code: string, host: boolean): Promise<boolean> {
 
 const neuerSeed = () => (Math.random() * 2 ** 31) | 0; // außerhalb der Simulation erlaubt
 
-function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1, sieg = H.sieg?.()) {
+function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1, sieg = H.sieg?.(), ...rest: [karte?: Landkarte]) {
+  const karte = rest.length ? rest[0] : H.karte?.();
   const m = MP!;
   m.sieg = sieg;
+  m.karte = karte;
   Object.assign(m, { started: true, seed, log, upTo, tempo });
   H.status(null);
   zumWorker('gastgeber', [...log], upTo, tempo);
@@ -167,7 +174,7 @@ function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1, sieg = H.
 
 function sendStart() {
   const m = MP!;
-  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, log: m.log, upTo: m.upTo, tempo: m.tempo });
+  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, karte: m.karte, log: m.log, upTo: m.upTo, tempo: m.tempo });
 }
 function sendFrom(from: number) {
   const m = MP!;
@@ -233,7 +240,7 @@ export async function mpHost() {
   H.status('Raum wird geöffnet …', '<p>Verbinde mit dem Vermittlungsserver …</p>', [abbrechen]);
   if (!(await open(code, true))) return;
   const link = raumLink(code);
-  H.status(raum(code), `<p>Schicke deinem Mitspieler den Link. Wer lieber den Code eintippt, muss dafür auch dieses neue Spiel öffnen (Adresse mit /neu/), im bisherigen Spiel findet er den Raum nicht.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau (links oben), dein Gegner Rot (rechts unten).</p><p id="raumstand"></p>`, [
+  H.status(raum(code), `<p>Schicke deinem Mitspieler den Link. Wer lieber den Code eintippt, muss dafür auch dieses neue Spiel öffnen (Adresse mit /neu/), im bisherigen Spiel findet er den Raum nicht.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau, dein Gegner Rot.</p><p id="raumstand"></p>`, [
     { text: 'Link kopieren', tu: () => void navigator.clipboard?.writeText(link).then(() => H.toast('Link kopiert')) },
     abbrechen,
   ]);
@@ -291,7 +298,7 @@ export async function mpResume() {
   if (!sv.host) return mpJoin(sv.code);
   H.status(raum(sv.code), '<p>Partie wird fortgesetzt …</p>', [abbrechen]);
   if (!(await open(sv.code, true))) return;
-  begin(sv.seed, sv.log, sv.upTo, 0, sv.sieg); // fortgesetzte Partie startet angehalten
+  begin(sv.seed, sv.log, sv.upTo, 0, sv.sieg, pruefeKarte(sv.karte) ?? undefined); // fortgesetzte Partie startet angehalten
   H.status(raum(sv.code), `<p>Die Partie ist wiederhergestellt und angehalten. Dein Mitspieler verbindet sich von selbst wieder oder gibt den Code erneut ein.</p><p class="code">${sv.code.toUpperCase()}</p>`, [{ text: 'Weiter', wichtig: true, tu: () => H.status(null) }]);
 }
 

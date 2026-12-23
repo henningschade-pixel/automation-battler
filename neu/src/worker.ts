@@ -6,7 +6,8 @@ import type { AnWorker, Auswertung, Gegner, InfoBild, Spieler, VonWorker } from 
 import { parse } from './sim/formen';
 import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
-import { nachbar } from './sim/raster';
+import type { Landkarte } from './sim/landkarte';
+import { H, nachbar, W } from './sim/raster';
 import { Sim } from './sim/sim';
 
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
@@ -30,6 +31,11 @@ let da = true; // Gastgeber: Mitspieler verbunden? Sonst steht die Partie.
 let abweichungGemeldet = false;
 
 const sende = (m: VonWorker) => postMessage(m);
+
+const meldeKarte = () => sende({
+  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, satz: sim.satz,
+  vortex: [0, 1].map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
+});
 
 /** Ringe voller Waren für den Leistungstest: gut 2.000 Bänder, alle in Bewegung */
 function lasttest() {
@@ -62,24 +68,24 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   tempo = m.tempo;
   rest = 0;
   ich = m.rolle === 'gast' ? 1 : 0;
-  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg) : null;
-  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg) : null;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte) : null;
   sim = (gast ?? gastgeber)!.sim;
-  sende({ t: 'karte', vorkommen: sim.vorkommen, satz: sim.satz });
+  meldeKarte();
 }
 
-function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg) {
+function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg, karte?: Landkarte) {
   gast = gastgeber = null;
   ich = 0;
   frisch();
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
-  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg });
+  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg, karte });
   zuschauen = !last && blau !== 'mensch';
   kis = [];
   if (zuschauen) kis.push(new KI(0, blau as Profil));
   if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
   if (last) lasttest();
-  sende({ t: 'karte', vorkommen: sim.vorkommen, satz: sim.satz });
+  meldeKarte();
 }
 
 function info(): InfoBild | null {
@@ -182,7 +188,7 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg);
+  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte);
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') da = m.da;

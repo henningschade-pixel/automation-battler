@@ -1,0 +1,26 @@
+/* Map-Designer: Werkzeuge links, Karte rechts. Farben und Knöpfe aus stil.css. */
+body.editor { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100%; }
+#leiste { overflow: auto; padding: 16px 18px 24px; background: var(--tafel); border-right: 1px solid var(--linie); display: grid; gap: 14px; align-content: start; }
+#leiste h1 { font-size: 28px; }
+#leiste h2 { font-size: 17px; }
+#leiste section { display: grid; gap: 9px; border-top: 1px solid var(--linie); padding-top: 14px; }
+#leiste input:not([type="checkbox"]):not([type="file"]) { font: inherit; color: inherit; background: var(--nacht); border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
+.zeile { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
+.paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.haken { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
+.haken input { accent-color: var(--signal); margin-top: 3px; }
+.haken small { display: block; color: var(--leise); }
+#werkzeug { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#werkzeug button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: 12px; }
+#werkzeug img, #werkzeug i { width: 26px; height: 26px; }
+#werkzeug i { display: block; border-radius: 6px; }
+#pinsel button { min-width: 38px; }
+#maengel { margin: 0; padding: 0 0 0 18px; color: var(--signal); }
+#maengel:empty::before { content: 'Die Karte ist spielbar.'; color: #59d98e; margin-left: -18px; }
+#flaeche { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+#karte { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#lage { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 12px; white-space: nowrap; pointer-events: none; }
+@media (max-width: 800px) {
+  body.editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55% 45%; }
+  #leiste { order: 2; border-right: 0; border-top: 1px solid var(--linie); }
+}

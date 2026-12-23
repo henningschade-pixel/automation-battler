@@ -152,6 +152,7 @@ body.zuschauen #forschknopf { display: none; }
 .ein { color: #59d98e; }
 .aus { color: var(--signal); }
 #online .code { font: 700 34px ui-monospace, monospace; letter-spacing: 6px; margin: 6px 0; }
+select { font: inherit; font-weight: 600; color: inherit; background: var(--knopf); border: 1px solid var(--linie); border-radius: 10px; padding: 7px 10px; min-width: 12em; max-width: 100%; }
 #online input { font: inherit; color: inherit; background: var(--nacht); border: 1px solid var(--linie); border-radius: 8px; padding: 7px 9px; }
 #raumlink { width: 100%; }
 #raumcode { width: 9em; text-transform: uppercase; }

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map-Designer – Automation-Battler</title>
+<link rel="icon" href="data:,">
+</head>
+<body class="editor">
+<aside id="leiste">
+  <p><a href="./" id="zurueck">← Zum Spiel</a></p>
+  <h1>Map-Designer</h1>
+
+  <section>
+    <label class="zeile">Name <input id="name" maxlength="40" autocomplete="off"></label>
+    <div class="paar">
+      <label class="zeile">Breite <input id="breite" type="number" step="3"></label>
+      <label class="zeile">Höhe <input id="hoehe" type="number" step="3"></label>
+    </div>
+    <label class="zeile">Symmetrie
+      <select id="symmetrie">
+        <option value="dreh">Drehung um 180°</option>
+        <option value="links">Spiegel links / rechts</option>
+        <option value="oben">Spiegel oben / unten</option>
+        <option value="keine">Keine</option>
+      </select>
+    </label>
+    <label class="haken"><input id="auslosen" type="checkbox"> <span>Formen und Farben je Partie auslosen<small>Die Stellen bleiben, was dort liegt, wechselt: ein gemalter Kreis kann in einer Partie ein Stern sein.</small></span></label>
+  </section>
+
+  <section>
+    <h2>Zeichnen</h2>
+    <div id="werkzeug" role="toolbar" aria-label="Zeichenwerkzeug"></div>
+    <div class="zeile">Pinsel <div id="pinsel" class="reihe links"></div></div>
+    <p class="unter">Rechte Maustaste radiert, Mausrad zoomt, mittlere Taste schiebt, Strg+Z nimmt zurück.</p>
+  </section>
+
+  <section>
+    <ul id="maengel" role="status"></ul>
+    <div class="reihe links">
+      <button id="spielen" class="haupt gross">Mit dieser Karte spielen</button>
+      <button id="speichern" class="gross">Speichern</button>
+    </div>
+    <p id="meldung" class="unter" role="status"></p>
+  </section>
+
+  <section>
+    <h2>Karten</h2>
+    <div class="reihe links"><select id="gespeichert" aria-label="Gespeicherte Karten"></select><button id="laden">Öffnen</button><button id="loeschen">Löschen</button></div>
+    <div class="reihe links"><button id="neu">Leere Karte</button><button id="vorlage">Standardkarte als Vorlage</button></div>
+    <div class="reihe links"><button id="export">Als Datei sichern</button><button id="import">Datei öffnen</button><input id="datei" type="file" accept=".json,application/json" hidden></div>
+  </section>
+</aside>
+<main id="flaeche"><canvas id="karte" aria-label="Karte"></canvas><p id="lage" class="tafel"></p></main>
+<script type="module" src="/neu/src/editor/main.ts"></script>
+</body>
+</html>

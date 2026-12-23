@@ -123,6 +123,8 @@ Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich s
 
 **Löcher (Henning, 23.12.2026):** unbebaubare Flächen, zwei Felder breit, nur mit ausgebauter Brücke zu überqueren; außen herum geht es immer. Lage in `KARTE.loecher`.
 
+**Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`neu/editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `neu/src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in beiden Startgebieten.
+
 **Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
 ## Technik

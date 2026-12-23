@@ -1,12 +1,11 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { FRONTPOSTEN, GEBIET, KARTE } from '../config';
+import { FRONTPOSTEN, GEBIET } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
 import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
-import { lochKarte } from '../sim/karte';
 import { warenTextur } from './waren';
 
 export const T = 32; // Weltmaß je Feld
@@ -14,12 +13,35 @@ const MASS = T / KACHEL;
 
 export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1; filter?: number }
 
+/** zusammenhängende Flächen derselben Ware (auch über Eck): Ware, Mitte und oberste Zeile */
+export function felderGruppen(vorkommen: number[]): { ware: number; x: number; y: number }[] {
+  const gesehen = new Set<number>(), out: { ware: number; x: number; y: number }[] = [];
+  vorkommen.forEach((ware, start) => {
+    if (!ware || gesehen.has(start)) return;
+    const flaeche = [start];
+    gesehen.add(start);
+    for (const f of flaeche)
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) {
+          const x = (f % W) + i, y = Math.floor(f / W) + j;
+          if (!inKarte(x, y) || vorkommen[feld(x, y)] !== ware || gesehen.has(feld(x, y))) continue;
+          gesehen.add(feld(x, y));
+          flaeche.push(feld(x, y));
+        }
+    const xs = flaeche.map((f) => f % W);
+    out.push({ ware, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.floor(start / W) });
+  });
+  return out;
+}
+
 export class Karte {
   app = new Application();
   welt = new Container();
   bauten = new Map<number, BauBild>();
   belegt = new Map<number, BauBild>();
   vorkommen: number[] = [];
+  loch: Uint8Array = new Uint8Array(0);
+  vortex: { x: number; y: number; front: number }[] = [];
   private grund = new Container();
   private land = new Graphics();
   private warnt = new Graphics();
@@ -64,8 +86,14 @@ export class Karte {
     return t;
   }
 
-  setzeKarte(vorkommen: number[]) {
+  setzeKarte(vorkommen: number[], loch: Uint8Array, vortex: Karte['vortex']) {
     this.vorkommen = vorkommen;
+    this.loch = loch;
+    this.vortex = vortex;
+    // bis zum ersten Abbild der neuen Partie nichts von der alten zeigen
+    this.herr = [];
+    this.landStand = '';
+    this.land.clear();
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
     this.namen = [];
@@ -76,7 +104,7 @@ export class Karte {
     g.stroke({ width: 1, color: 0x262e4d });
     this.grund.addChild(g);
     // Löcher: dunkle Grube mit hellem Rand an den Kanten
-    const loch = lochKarte(), grube = new Graphics();
+    const grube = new Graphics();
     loch.forEach((l, f) => {
       if (!l) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
@@ -93,15 +121,14 @@ export class Karte {
       g.rect(x + 1, y + 1, T - 2, T - 2).fill({ color: w < 4 ? FARBTOENE[w] : '#c3cad3', alpha: w < 4 ? 0.3 : 0.14 });
       this.grund.addChild(this.warenSprite(w, x + T / 2, y + T / 2, T * 0.72));
     });
-    // Namen an jedem Vorkommen, auch auf der gedrehten Hälfte
-    for (const v of KARTE.vorkommen)
-      for (const [x, y] of [[v.x, v.y], [W - 1 - v.x, H - 1 - v.y]]) {
-        const t = new Text({ text: vorkommenName(vorkommen[feld(x, y)]), style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
-        t.anchor.set(0.5, 1);
-        t.position.set((x + 0.5) * T, (y - Math.floor(v.r)) * T);
-        this.grund.addChild(t);
-        this.namen.push(t);
-      }
+    // ein Name über jedem zusammenhängenden Vorkommen
+    for (const { ware, x, y } of felderGruppen(vorkommen)) {
+      const t = new Text({ text: vorkommenName(ware), style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
+      t.anchor.set(0.5, 1);
+      t.position.set((x + 0.5) * T, y * T);
+      this.grund.addChild(t);
+      this.namen.push(t);
+    }
   }
 
   private warenSprite(ware: number, x: number, y: number, groesse: number) {

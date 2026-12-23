@@ -62,6 +62,14 @@ export const KARTE = {
   ],
 } as const;
 
+/** Grenzen für eigene Karten aus dem Map-Designer, Maße in Feldern (Vielfache von GEBIET.zone) */
+export const KARTEN_GRENZEN = {
+  breite: { von: 48, bis: 144 },
+  hoehe: { von: 36, bis: 96 },
+  vortexRand: 3, // so viel Platz bleibt zwischen Vortex und Kartenrand
+  vortexAbstand: 30, // Felder zwischen den Vortex-Mitten, sonst überlappen die Startgebiete
+} as const;
+
 /** Gebiet in Zonen zu zone × zone Feldern; Besitzwert von -max (Seite 1) bis +max (Seite 0) */
 export const GEBIET = {
   zone: 3,

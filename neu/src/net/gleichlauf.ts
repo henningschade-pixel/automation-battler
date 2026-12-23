@@ -2,6 +2,7 @@ import type { Sieg } from '../config';
 // Gleichlauf (Lockstep): beide Rechner rechnen dieselbe Partie und tauschen nur Befehle aus. Der Gastgeber gibt den
 // Takt vor und sagt, in welchem Tick welcher Befehl ausgeführt wird. Ohne Netz, damit testbar.
 import { FORSCHUNG, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../config';
+import type { Landkarte } from '../sim/landkarte';
 import { Befehl, Sim } from '../sim/sim';
 
 export type Eintrag = [tick: number, befehl: Befehl];
@@ -35,8 +36,8 @@ export class Gastgeber {
   private summen: [number, number][] = [];
 
   /** log und upTo: eine gespeicherte Partie nachrechnen */
-  constructor(readonly seed: number, log: Eintrag[] = [], upTo = 0, nach: (s: Sim) => void = () => {}, sieg?: Sieg) {
-    this.sim = new Sim(seed, { wechselnd: true, sieg });
+  constructor(readonly seed: number, log: Eintrag[] = [], upTo = 0, nach: (s: Sim) => void = () => {}, sieg?: Sieg, karte?: Landkarte) {
+    this.sim = new Sim(seed, { wechselnd: true, sieg, karte });
     let i = 0;
     while (this.sim.tick < upTo && this.sim.sieger < 0) {
       for (; i < log.length && log[i][0] <= this.sim.tick; i++) this.sim.befehle.push(log[i][1]);
@@ -89,8 +90,8 @@ export class Gast {
   private soll = new Map<number, number>();
   private ist = new Map<number, number>();
 
-  constructor(seed: number, log: Eintrag[] = [], upTo = 0, sieg?: Sieg) {
-    this.sim = new Sim(seed, { wechselnd: true, sieg });
+  constructor(seed: number, log: Eintrag[] = [], upTo = 0, sieg?: Sieg, karte?: Landkarte) {
+    this.sim = new Sim(seed, { wechselnd: true, sieg, karte });
     this.nimm({ from: 0, upTo, cmds: log, summen: [], tempo: 1 });
   }
 
