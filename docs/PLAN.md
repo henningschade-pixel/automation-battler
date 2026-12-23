@@ -86,7 +86,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
 - Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Verbrauch: Die Forschung „Frontposten-Tempo“ lässt ihn schneller verbrauchen (20 bis 80 Formen je Minute) und damit stärker drücken. Band, Eingang und Verbrauch begrenzen sich gegenseitig (Henning, 23.12.2026).
-- Der Druck fällt mit der Entfernung exponentiell ab und baut sich nach dem Bau über 45 Sekunden auf.
+- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Die Anzeige zeigt drei Ringe (1/2, 1/4, 1/10).
 - Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
 - Jede Seite beginnt mit einem Frontposten und kann bis zu zehn freischalten.
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
@@ -179,7 +179,7 @@ Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation
 
 ### Feste technische Regeln
 
-1. **Gleichlauf:** Zwei Rechner müssen mit gleichem Startwert und gleichen Befehlen denselben Zustand haben. In der Simulation sind `Math.random`, `Date`, `Math.sin`, `Math.exp` und `Math.hypot` verboten. Ausnahme ist die gerundete Abfalltabelle `falloff`.
+1. **Gleichlauf:** Zwei Rechner müssen mit gleichem Startwert und gleichen Befehlen denselben Zustand haben. In der Simulation sind `Math.random`, `Date`, `Math.sin`, `Math.exp` und `Math.hypot` verboten.
 2. **Befehle:** Mensch, KI und Netzgegner ändern das Spiel nur über Befehle: `place`, `dig`, `remove`, `research`.
 3. **Takt:** 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
 4. **Richtungen:** 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Bei zwei Feldern breiten Maschinen ist der Anker das linke Feld in Blickrichtung.
@@ -361,7 +361,7 @@ Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die 
 
 In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
 
-- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Heute nimmt sie exponentiell ab (`FRONTPOSTEN.reichweite`, `falloff`) und wirkt zu tief ins gegnerische Gebiet.
+- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`).
 - Testreihen mit mindestens 40 Partien, Ergebnisse als Datei ablegen.
 - Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei. Ausnahme ist die Abfallfunktion oben.
 

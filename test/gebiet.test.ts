@@ -1,8 +1,8 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { FORSCHUNG, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
-import { druckVon, ZH, ZW } from '../src/sim/gebiet';
+import { abfall, druckVon, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
 import { lauf, liefere } from './hilfen';
@@ -241,5 +241,19 @@ describe('Übungsgegner', () => {
       return s.pruefsumme();
     };
     expect(partie()).toBe(partie());
+  });
+});
+
+describe('Abfall nach außen', () => {
+  it('ist invers-quadratisch: halb nach einer Halbwertsweite, ein Viertel nach √3, ein Zehntel nach drei', () => {
+    const r = FRONTPOSTEN.halbwert, bei = (dx: number, dy = 0) => abfall(10000, r, dx * dx + dy * dy);
+    expect([bei(0), bei(r), bei(3 * r)]).toEqual([10000, 5000, 1000]);
+    expect(abfall(10000, r, 3 * r * r)).toBe(2500);
+  });
+
+  it('wirkt tief im Gegnergebiet schwächer als früher, hat aber keine harte Grenze', () => {
+    const r = FRONTPOSTEN.halbwert;
+    for (const d of [11, 22, 33]) expect(abfall(10000, r, d * d)).toBeLessThan(10000 * Math.exp(-d / 11));
+    expect(abfall(10000, r, 100 * 100)).toBeGreaterThan(0);
   });
 });

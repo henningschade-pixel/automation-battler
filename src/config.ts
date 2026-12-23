@@ -109,9 +109,14 @@ export const GEBIET = {
 export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet'; wert: number }
 export const SIEG: Sieg = { art: 'zeit', wert: 40 };
 
-/** staerke: Druck in der Mitte; reichweite: Felder, nach denen er auf 37 % gefallen ist */
-export const FRONTPOSTEN = { staerke: 8, reichweite: 11, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
-export const VORTEX_DRUCK = { staerke: 10, reichweite: 6 } as const;
+/**
+ * staerke: Druck in der Mitte; halbwert: Felder, nach denen er halb so stark ist. Nach außen fällt er invers-quadratisch,
+ * halbwert² / (halbwert² + Abstand²), ohne harte Grenze (Henning).
+ */
+export const FRONTPOSTEN = { staerke: 8, halbwert: 7, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
+export const VORTEX_DRUCK = { staerke: 10, halbwert: 4 } as const;
+/** Ringe um den Frontposten: dort ist der Druck auf 1/n gefallen. Nur Anzeige */
+export const POSTEN_RINGE = [2, 4, 10] as const;
 
 export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'frontTempo' | 'tunnel' | 'eingang';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
