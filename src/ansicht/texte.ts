@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -66,7 +66,8 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'stufe', name: 'Nächste Stufe', wirkung: (n) => ['Stapler und Form 2', 'Färber und Form 3', 'Form 4', 'Form 5', 'alle Stufen frei'][n] },
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${n + 1}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
-  { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (auch Extraktoren)` },
+  { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
+  { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren)` },
   { was: 'eingang', name: 'Vortex-Eingänge', wirkung: (n) => `jetzt ${n + 1} von ${FORSCHUNG.eingang.length + 1}` },
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` },
   { was: 'frontTempo', name: 'Frontposten-Tempo', wirkung: (n) => `jetzt ${Math.round((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[n])} Formen je Minute` },
