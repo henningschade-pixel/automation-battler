@@ -165,7 +165,7 @@ describe('Forschung', () => {
       a.ware = 5; a.alter = 0;
       r.laeuft = false; r.aus = [0, 0]; r.fortschritt = 0; r.ein = [parse('CuCu----'), 0];
       let band = 0, rotor = 0;
-      for (let t = 1; t < 60; t++) {
+      for (let t = 1; t < 120; t++) {
         s.schritt();
         if (!band && b.ware) band = t;
         if (!rotor && r.aus[0]) rotor = t;

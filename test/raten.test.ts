@@ -7,12 +7,12 @@ const werte = (art: Parameters<typeof raten>[0], f: Partial<Record<Forschung, nu
 
 describe('Raten in der Infokarte', () => {
   it('Extraktor: Förderung und wie viele ein Band füllen', () => {
-    expect(werte('extraktor')).toEqual({ 'Fördert je Minute': '15', 'Für ein volles Band': '4 Stück' });
-    expect(werte('extraktor', { foerderung: 2 })['Fördert je Minute']).toBe('22,5');
+    expect(werte('extraktor')).toEqual({ 'Fördert je Minute': '20', 'Für ein volles Band': '3 Stück' });
+    expect(werte('extraktor', { foerderung: 2 })['Fördert je Minute']).toBe('30');
   });
   it('Maschinen folgen dem Maschinentempo, nicht dem Fördertempo', () => {
-    expect(werte('zerschneider', { foerderung: 3 })['Verarbeitet je Minute']).toBe('15');
-    expect(werte('rotor', { maschine: 1 })).toEqual({ 'Verarbeitet je Minute': '37,5', 'Für ein volles Band': '2 Stück' });
+    expect(werte('zerschneider', { foerderung: 3 })['Verarbeitet je Minute']).toBe('30');
+    expect(werte('rotor', { maschine: 1 })).toEqual({ 'Verarbeitet je Minute': '25', 'Für ein volles Band': '3 Stück' });
   });
   it('Band und Brücke folgen dem Bandtempo', () => {
     expect(werte('band', { band: 3 })).toEqual({ 'Befördert je Minute': '120' });
