@@ -41,7 +41,38 @@ function haelfte(seite: 'ost' | 'west' | 'sued', farbig: boolean): Bauplan {
   return { breit: ende + 2, hoch: 3, teile, bruecken: [], eingaenge, ausgang: { x: ende + 1, y: 0 } };
 }
 
+/** n Rotoren ab Spalte x in der Zeile der Form, mindestens ein Feld; liefert die Spalte dahinter */
+function dreher(teile: Teil[], x: number, n: number): number {
+  if (!n) teile.push(band(x, 1));
+  for (let i = 0; i < n; i++) teile.push(t('rotor', x + i, 1));
+  return x + Math.max(1, n);
+}
+/** das fertige Stück läuft in Zeile 1 an, die Vorstufe oben vorbei: beide in den Stapler */
+function aufsetzen(teile: Teil[], ende: number): Bauplan {
+  for (let i = 0; i < ende; i++) teile.push(band(i, 0));
+  teile.push(t('stapler', ende, 0), t('verteiler', ende + 1, 0), band(0, 1));
+  const hoch = Math.max(...teile.map((q) => q.y + (q.art === 'zerschneider' || q.art === 'stapler' ? 2 : 1)));
+  return { breit: ende + 2, hoch, teile, bruecken: [], eingaenge: [ein(0, 'vorstufe'), ein(1, 'form')], ausgang: { x: ende + 1, y: 0 } };
+}
+
+/** Viertel an Lage k: zweimal zerschneiden, dann drehen (aus dem Zerschneider kommt es an Lage 1) */
+function viertelEcke(k: number): Bauplan {
+  const teile = [t('zerschneider', 1, 1), t('muell', 2, 2), t('rotor', 2, 1), t('zerschneider', 3, 1), t('muell', 4, 2)];
+  return aufsetzen(teile, dreher(teile, 4, (k + 3) % 4));
+}
+
+/** Dreiviertel: die rechte Hälfte drehen und noch einmal zerschneiden, ihr Viertel auf die linke Hälfte stapeln */
+function dreiviertel(n: number): Bauplan {
+  const teile = [
+    t('zerschneider', 1, 1), band(2, 1), band(3, 1), band(4, 1), band(5, 1),
+    t('rotor', 2, 2), t('zerschneider', 3, 2), t('muell', 4, 2), band(4, 3), band(5, 3, 3), band(5, 2), t('stapler', 6, 1),
+  ];
+  return aufsetzen(teile, dreher(teile, 7, n));
+}
+
 export const BAUPLAENE: Record<Bauart, Bauplan> = {
+  eck0: viertelEcke(0), eck1: viertelEcke(1), eck2: viertelEcke(2), eck3: viertelEcke(3),
+  drei0: dreiviertel(0), drei1: dreiviertel(1), drei2: dreiviertel(2), drei3: dreiviertel(3),
   halb: {
     breit: 3, hoch: 2,
     bruecken: [],

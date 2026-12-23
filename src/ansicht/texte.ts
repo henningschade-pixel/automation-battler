@@ -49,6 +49,11 @@ export function rezepte({ formen, farben, schritte }: Satz): string[] {
     if (bau === 'halb') return `${ganz} fördern und zerschneiden. Die linke Ausgabe ist Stufe 1, die rechte in den Müll.`;
     if (bau === 'viertel') return `${ganz} zerschneiden, die linke Ausgabe einmal drehen und noch einmal zerschneiden. Die linke Ausgabe ist Stufe 1.`;
     if (bau === 'faerben') return `${vor} in den Färber (links), Farbe ${farbe} rechts.`;
+    const mal = (n: number) => (n ? `, dann ${['', 'einmal', 'zweimal', 'dreimal'][n]} drehen` : '');
+    if (bau.startsWith('eck'))
+      return `Ein Viertel schneiden (${ganz}: zerschneiden, linke Ausgabe drehen, noch einmal zerschneiden)${mal((+bau[3] + 3) % 4)}. Im Stapler: ${vor} links, das Viertel rechts.`;
+    if (bau.startsWith('drei'))
+      return `Dreiviertel bauen (${ganz} zerschneiden; rechte Hälfte drehen, zerschneiden, die rechte Ausgabe im Stapler auf die linke Hälfte)${mal(+bau[4])}. Im Stapler: ${vor} links, das Dreiviertel rechts.`;
     const faerben = bau.endsWith('Farbig');
     const stueck = bau.replace('Farbig', '') as Stueck;
     if (stueck === 'ganz') return faerben ? `${ganz} ${farbe} färben. Im Stapler: ${vor} links, die gefärbte Form rechts.` : `Im Stapler: ${vor} links, ${ganz} rechts.`;

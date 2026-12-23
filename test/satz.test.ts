@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { FARBE, STUFEN } from '../src/config';
 import { canon, code, parse } from '../src/sim/formen';
-import { farbStelle, FOLGEN, KLASSISCH, stufenFormen, stufenWaren, vorkommenWare, zieheSatz } from '../src/sim/satz';
+import { artVon, farbStelle, FOLGEN, KLASSISCH, stufenFormen, stufenWaren, vorkommenWare, zieheSatz } from '../src/sim/satz';
 import { Sim } from '../src/sim/sim';
 
 const VIELE = Array.from({ length: 500 }, (_, i) => zieheSatz(i * 977 + 1));
@@ -27,6 +27,22 @@ describe('Zielformen je Partie', () => {
       expect(s.farben[2]).toBe(FARBE.gruen);
       stufenFormen(s).slice(0, 4).forEach((f) => expect(f).not.toMatch(/S|g/));
     }
+  });
+
+  it('der Anfang ist zur Hälfte ein Viertel, zur Hälfte eine Hälfte', () => {
+    const viertel = VIELE.filter((s) => s.schritte[0].bau === 'viertel').length;
+    expect(viertel).toBeGreaterThan(200);
+    expect(viertel).toBeLessThan(300);
+  });
+
+  it('Stufe 2 setzt Viertel, Hälften, Dreiviertel oder ganze Formen auf, auch über Eck und mit beiden Formen', () => {
+    const arten = VIELE.map((s) => artVon(s.schritte[1]));
+    for (const art of ['viertel', 'halb', 'dreiviertel', 'ganz']) expect(arten.filter((a) => a === art).length, art).toBeGreaterThan(60);
+    const zweite = VIELE.map((s) => stufenFormen(s)[1]);
+    expect(zweite.some((f) => /^--[CR]u--[CR]u$|^[CR]u--[CR]u--$/.test(f))).toBe(true); // über Eck
+    expect(zweite.some((f) => f.length === 8 && f.split('--').length === 2)).toBe(true); // drei Viertel in einer Ebene
+    expect(zweite.some((f) => f.includes('C') && f.includes('R'))).toBe(true);
+    expect(new Set(zweite).size).toBeGreaterThan(40);
   });
 
   it('jede Folge ergibt fünf verschiedene Formen aus höchstens drei Ebenen', () => {
