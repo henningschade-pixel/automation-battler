@@ -1,5 +1,6 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
+import { BAND_TICKS, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../src/config';
 import { code, parse } from '../src/sim/formen';
 import { Art, DX, DY, rechts } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
@@ -52,7 +53,7 @@ describe.each([0, 1, 2, 3])('Richtung %i', (d) => {
     const s = leer();
     const e = quelle(s, 'CuCuCuCu', 40, 30, d);
     const band = baue(s, 'band', 40 + DX[d], 30 + DY[d], d);
-    lauf(s, 41);
+    lauf(s, 81);
     expect(code(band.ware)).toBe('CuCuCuCu');
     lauf(s, 500);
     expect([code(e.aus[0]), e.laeuft]).toEqual(['CuCuCuCu', false]);
@@ -60,6 +61,12 @@ describe.each([0, 1, 2, 3])('Richtung %i', (d) => {
 });
 
 describe('Maschinen', () => {
+  it('ein volles Band braucht vier Extraktoren, Zerschneider, Färber oder Stapler nebeneinander', () => {
+    const jeMinute = (art: 'extraktor' | 'zerschneider' | 'faerber' | 'stapler') => (60 * TICKS_PRO_SEKUNDE) / GEBAEUDE[art].takt;
+    const band = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[0];
+    for (const art of ['extraktor', 'zerschneider', 'faerber', 'stapler'] as const) expect(band / jeMinute(art), art).toBe(4);
+  });
+
   it('nimmt nur von hinten und nur passende Ware an', () => {
     const s = leer();
     const m = baue(s, 'faerber', 40, 30, 0);
@@ -75,11 +82,11 @@ describe('Maschinen', () => {
     const s = leer();
     const m = baue(s, 'zerschneider', 40, 30, 0);
     m.ein[0] = parse('CuCu----');
-    lauf(s, 42);
+    lauf(s, 82);
     expect(m.aus.map(code)).toEqual(['CuCu----', '']);
   });
 
-  it.each([[0, 30], [1, 37.5], [2, 45], [3, 52.5]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
+  it.each([[0, 15], [1, 18.75], [2, 22.5], [3, 26.25]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
     const s = leer();
     s.seiten[0].forschung.maschine = stufe;
     quelle(s, 'CuCu----', 8, 28, 0); // direkt am Vortex, der jede Ware zählt

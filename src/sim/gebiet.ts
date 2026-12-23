@@ -16,6 +16,8 @@ export class Gebiet {
   anspruch = new Array<number>(ZW * ZH).fill(0); // Team + 1, das gerade an der Zone baut
   herr = new Array<number>(ZW * ZH).fill(0); // 0 niemand, sonst Team + 1
 
+  private startNah = new Array<number>(ZW * ZH).fill(Infinity);
+
   besitzer(f: number) {
     return this.herr[zoneVon(f)];
   }
@@ -25,9 +27,13 @@ export class Gebiet {
     const [x, y] = bauMitte(vortex), r = GEBIET.startRadius;
     for (let z = 0; z < ZW * ZH; z++) {
       const [a, b] = zonenMitte(z);
-      if ((a - x) ** 2 + (b - y) ** 2 > r * r) continue;
-      this.wert[z] = GEBIET.max;
-      this.anspruch[z] = this.herr[z] = team + 1;
+      const d2 = (a - x) ** 2 + (b - y) ** 2;
+      // liegen Vortexe dicht beieinander (eigene Karten), gehört die Zone dem näheren, bei Gleichstand keinem
+      if (d2 > r * r || d2 > this.startNah[z]) continue;
+      const streit = d2 === this.startNah[z] && this.herr[z] !== team + 1;
+      this.startNah[z] = d2;
+      this.wert[z] = streit ? 0 : GEBIET.max;
+      this.anspruch[z] = this.herr[z] = streit ? 0 : team + 1;
     }
   }
 

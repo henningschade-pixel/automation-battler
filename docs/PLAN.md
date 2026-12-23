@@ -54,18 +54,20 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 
 | Gebäude | Felder | Eingang | Ausgang | Takt |
 |---|---|---|---|---|
-| Extraktor | 1×1 auf Vorkommen | keiner | vorne | 2 s |
+| Extraktor | 1×1 auf Vorkommen | keiner | vorne | 4 s |
 | Förderband | 1×1 | hinten und seitlich | vorne | 60 Stück/min |
 | Verteiler | 1×1 | jede Seite | reihum auf wegführende Bänder | wie Band |
 | Filter | hinten | vorne (gewählte Ware oder jede Zielform), rechts der Rest; gespiegelt links | wie Band |
 | Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; überspringt 1 Feld, ausbaubar auf 2, 3, 4 |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
-| Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 2 s |
-| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 1 s |
-| Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 2 s |
-| Färber | 2×1 | hinten links: Form, hinten rechts: Farbe | vorne links | 2 s |
+| Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 4 s |
+| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 2 s |
+| Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 4 s |
+| Färber | 2×1 | hinten links: Form, hinten rechts: Farbe | vorne links | 4 s |
 | Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
 | Vortex | 3×3 | jede Seite | keiner | sofort |
+
+**Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, eine Maschine schafft 15 (Rotor 30). Ein volles Band braucht also vier Extraktoren, Zerschneider, Stapler oder Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
 
 Das Verhalten der Maschinen folgt dem Vorbild:
 
@@ -91,7 +93,7 @@ Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von
 - Jede Seite beginnt mit einem Frontposten und kann bis zu zehn freischalten.
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
 
-Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 8, Reichweite 11, Vortex-Druck 10 mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 11. Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
+Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 8, Reichweite 11, Vortex-Druck 10 mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
 
 ### Forschung im Vortex
 
@@ -112,14 +114,16 @@ Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle T
 
 ### Karte
 
-Die Karte hat 132×84 Felder (zu dritt und viert 132×132; Henning, 23.12.2026: 96×60 war zu klein) und ist drehsymmetrisch, damit beide Seiten gleich starten.
+Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026: mehr Platz für große Fabriken) und ist drehsymmetrisch, damit beide Seiten gleich starten.
 
-| Vorkommen | Lage | Reicht für |
-|---|---|---|
-| Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | Stufe 1 und 2 |
-| Rot | eigene Hälfte, weiter vorn an der Front | Stufe 3 |
-| Blau | nahe der Mittellinie, umkämpft | Stufe 4 |
-| Stern, Grün | Kartenmitte, umkämpft | Stufe 5 |
+| Vorkommen | Lage | Extraktoren | Reicht für |
+|---|---|---|---|
+| Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | gut 30 (8 Bänder) | Stufe 1 und 2 |
+| Rot | eigene Hälfte, weiter vorn an der Front | 13 (3 Bänder) | Stufe 3 |
+| Blau | nahe der Mittellinie, umkämpft | 10 (2 Bänder) | Stufe 4 |
+| Stern, Grün | Kartenmitte, umkämpft | 4 (1 Band) | Stufe 5 |
+
+**Höhere Stufe, weniger Ausgänge (Henning, 23.12.2026):** Es gibt keine feste Obergrenze. Die Rohstoffe sind so bemessen, dass sich auf Stufe 5 nur ein Ausgang rechnet: Jedes Stück braucht eine Farbe aus der Kartenmitte, und dort passen nur vier Extraktoren hin.
 
 **Löcher (Henning, 23.12.2026):** unbebaubare Flächen, zwei Felder breit, nur mit ausgebauter Brücke zu überqueren; außen herum geht es immer. Lage in `KARTE.loecher`.
 

@@ -52,12 +52,12 @@ describe('Karte zeichnen', () => {
   it('ändert die Größe in Zonenschritten innerhalb der Grenzen', () => {
     const k = beispiel('dreh');
     male(k, 20, 10, 'b', 1);
-    const g = neueMasse(k, 200, 37);
-    expect([g.breite, g.hoehe, g.felder.length]).toEqual([180, 36, 180 * 36]);
+    const g = neueMasse(k, 300, 37);
+    expect([g.breite, g.hoehe, g.felder.length]).toEqual([240, 36, 240 * 36]);
     expect(zeichen(g, 20, 10)).toBe('b');
-    expect(zeichen(g, 180 - 1 - 20, 36 - 1 - 10)).toBe('b');
+    expect(zeichen(g, 240 - 1 - 20, 36 - 1 - 10)).toBe('b');
     // breiter ziehen verdoppelt nichts: nur die Hälfte von Blau zählt, die andere ist ihr Spiegelbild
-    const breit = neueMasse(standardVorlage(), 144, 84), zahl = (t: string) => [...t].filter((z) => z === 'S').length;
+    const breit = neueMasse(standardVorlage(), 240, 120), zahl = (t: string) => [...t].filter((z) => z === 'S').length;
     expect(zahl(breit.felder)).toBe(zahl(standardVorlage().felder));
     // steht Blau rechts, bleibt seine Hälfte am rechten Rand
     const rechts = beispiel('links');
