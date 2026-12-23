@@ -674,7 +674,7 @@ const menue = baueMenue($('menue'), {
 });
 const zuschaut = () => document.body.classList.contains('zuschauen');
 /** wie die Spieler heißen, in der Auswertung */
-const namen = (): string[] => (MP?.started ? teams.map((_, p) => (p !== ich ? MP!.wer.namen[p] : MP!.wer.kennungen[p].length > 1 ? 'Ihr' : 'Du')) : zuschaut() ? ['Blau', 'Rot'] : ['Du', 'Gegner']);
+const namen = (): string[] => (MP?.started ? teams.map((_, p) => (p !== ich || MP!.zuschauer ? MP!.wer.namen[p] : MP!.wer.kennungen[p].length > 1 ? 'Ihr' : 'Du')) : zuschaut() ? ['Blau', 'Rot'] : ['Du', 'Gegner']);
 const teamListe = () => [...new Set(teams)].sort();
 /** ein Team in Worten: die Namen seiner Spieler */
 const teamName = (t: number) => namen().filter((_, p) => teams[p] === t).join(' & ');
@@ -684,7 +684,7 @@ function zeigeNamen() {
   // bei zwei Teams steht je ein Name neben der Leiste, sonst sagt es der Tooltip
   liste.slice(0, 2).forEach((t, i) => {
     const el = $(`name${i}`);
-    el.textContent = liste.length > 2 ? (i ? `${liste.length} Spieler` : 'Du') : teamName(t);
+    el.textContent = liste.length > 2 ? (i ? `${liste.length} Spieler` : zuschaut() ? '' : 'Du') : teamName(t);
     el.style.color = liste.length > 2 ? (i ? 'inherit' : karte.farben.spieler[ich]?.farbe ?? '') : farbe[t].farbe;
     $(`marke${i}`).style.background = farbe[t].farbe;
   });
@@ -748,7 +748,8 @@ function raumFenster() {
   if (!MP) return;
   if (!MP.started) return zeigeLobby(true);
   const fehlt = mpFehlende();
-  status(`Raum ${MP.code.toUpperCase()}`, `<p>Du spielst ${karte.farben.spieler[ich]?.name ?? ''}${MP.host ? ' und bist Gastgeber' : ''}.${MP.host ? '' : ` Verbindung: ${MP.online ? 'steht' : 'getrennt'}.`}</p>${fehlt.length ? `<p>Nicht verbunden: ${fehlt.map((f) => f.name).join(', ')}. Die Partie steht, bis alle wieder da sind.</p>` : ''}`, [
+  const rolle = MP.zuschauer ? 'schaust zu' : `spielst ${karte.farben.spieler[ich]?.name ?? ''}`;
+  status(`Raum ${MP.code.toUpperCase()}`, `<p>Du ${rolle}${MP.host ? ' und bist Gastgeber' : ''}.${MP.host ? '' : ` Verbindung: ${MP.online ? 'steht' : 'getrennt'}.`}</p>${fehlt.length ? `<p>Nicht verbunden: ${fehlt.map((f) => f.name).join(', ')}. Die Partie steht, bis alle wieder da sind.</p>` : ''}`, [
     { text: 'Weiter', wichtig: true, tu: () => status(null) },
     ...fehlt.map((f) => ({ text: `Ohne ${f.name} weiter`, tu: () => { mpUebernimm(f.kennung); status(null); } })),
     { text: 'Raum verlassen', tu: () => void mpLeave(true) },
@@ -770,7 +771,8 @@ function netzStart() {
   ich = MP!.ich;
   teams = MP!.wer.teams;
   setzeZurueck();
-  document.body.classList.remove('zuschauen');
+  document.body.classList.toggle('zuschauen', MP!.zuschauer);
+  if (MP!.zuschauer) waehle(null);
   begonnen = true;
   menue.zu();
   zeigeNamen();
@@ -808,7 +810,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     karte.setzeKarte(m.vorkommen, m.loch, m.vortex);
     zeigeNamen();
     baueZiele(m.satz);
-    if (neueLage) einpassen(lasttest());
+    if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);
   }
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste);
@@ -824,7 +826,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     sperre = m.sperre;
     karte.setzeSperren(sperre, ich, meineSperre());
     zeigeSperrknopf();
-    if (lebt[ich] && !m.lebt[ich] && m.sieger < 0) toast('Dein Vortex ist gefallen: du bist ausgeschieden.');
+    if (!zuschaut() && lebt[ich] && !m.lebt[ich] && m.sieger < 0) toast('Dein Vortex ist gefallen: du bist ausgeschieden.');
     lebt = [...m.lebt];
     karte.setzeWarnungen(m.warnungen);
     zeigeZiele(m.punkte, m.geliefert);
@@ -877,7 +879,7 @@ mpInit({
   chip,
   lobby: zeigeLobby,
   start: netzStart,
-  solo: () => { ich = 0; teams = [0, 1]; chip(); begonnen = false; starte(); einpassen(false); oeffneMenue(); },
+  solo: () => { ich = 0; teams = [0, 1]; document.body.classList.remove('zuschauen'); chip(); begonnen = false; starte(); einpassen(false); oeffneMenue(); },
 });
 starte();
 if (lasttest()) einpassen(true);

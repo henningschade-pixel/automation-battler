@@ -3,10 +3,11 @@ import type { Sieg } from '../config';
 // Ablauf: hello (Gast tritt bei) → start (Startwert und bisherige Befehle) → rahmen … ; cmd und ctl vom Gast,
 // need (ab Tick n erneut), desync (Prüfsumme weicht ab → Neuaufbau), bye.
 // Die Partie liegt im Speicher des Browsers, damit sie nach dem Neuladen weitergeht.
+import type { Profil } from '../config';
 import type { AnWorker, VonWorker } from '../protokoll';
 import { Landkarte, pruefeKarte } from '../sim/landkarte';
 import type { Eintrag, Rahmen } from './gleichlauf';
-import { Aufstellung, aufstellung, beitreten, fabrikVon, Lobby, neueLobby, platzVon, sauber, verlasse, waehleTeam, ZU_ZWEIT } from './lobby';
+import { Aufstellung, aufstellung, beitreten, fabrikVon, Lobby, neueLobby, PlatzArt, platzVon, sauber, setzeGastgeber, verlasse, waehleTeam, ZU_ZWEIT } from './lobby';
 import { joinRoom, newCode, type Room } from './peer';
 
 declare const __BUILD__: string;
@@ -26,6 +27,7 @@ export interface Partie {
   platz: number; // eigener Platz in der Lobby, -1 solange unbekannt
   wer: Aufstellung; // erst ab dem Start
   ich: number; // eigener Platz in der Partie
+  zuschauer: boolean; // Gastgeber ohne eigene Fabrik
   gaeste: Map<string, string>; // beim Gastgeber: Verbindung → Kennung
   log: Eintrag[]; // nur beim Gastgeber
   upTo: number;
@@ -90,7 +92,7 @@ export function mpName(name: string) {
   if (!MP || MP.started) return;
   MP.name = n;
   if (MP.host) {
-    MP.lobby.plaetze[0].name = n || 'Gastgeber';
+    if (MP.lobby.plaetze[0].art === 'mensch') MP.lobby.plaetze[0].name = n || 'Gastgeber';
     lobbyGeaendert();
   } else emit('wunsch', { name: n });
 }
@@ -129,7 +131,7 @@ function zumWorker(rolle: 'gastgeber' | 'gast', log: Eintrag[], upTo: number, te
   gen++;
   H.start();
   const m = MP!;
-  H.worker({ t: 'netz', rolle, seed: m.seed, log, upTo, tempo, sieg: m.sieg, karte: m.karte, wer: m.wer, ich: m.ich, mitglied: mpMitglied(), fehlt: rolle === 'gastgeber' ? fehltAn() : [] });
+  H.worker({ t: 'netz', rolle, seed: m.seed, log, upTo, tempo, sieg: m.sieg, karte: m.karte, wer: m.wer, ich: m.ich, mitglied: mpMitglied(), fehlt: rolle === 'gastgeber' ? fehltAn() : [], zuschauer: m.zuschauer });
 }
 
 export interface Gespeichert { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; kennung: string }
@@ -170,7 +172,7 @@ async function open(code: string, host: boolean): Promise<boolean> {
     return false;
   }
   const kennung = eigeneKennung(), name = meinName();
-  MP = { code, host, room, started: false, seed: 0, kennung, name, lobby: neueLobby(name, kennung), platz: host ? 0 : -1, wer: ZU_ZWEIT, ich: 0, gaeste: new Map(), log: [], upTo: 0, tempo: 1, online: false, subs: [], bad: 0 };
+  MP = { code, host, room, started: false, seed: 0, kennung, name, lobby: neueLobby(name, kennung), platz: host ? 0 : -1, wer: ZU_ZWEIT, ich: 0, zuschauer: false, gaeste: new Map(), log: [], upTo: 0, tempo: 1, online: false, subs: [], bad: 0 };
   // fremde Daten: alles, was kommt, ist erst einmal unbekannt
   const on = (t: string, f: (d: any, von: string) => void) => MP!.subs.push(room.on(t, (d, von) => f(d || {}, von)));
   if (host) gastgeberEmpfang(on);
@@ -332,12 +334,23 @@ export function mpStart(): string | null {
   const wer = aufstellung(m.lobby);
   if (typeof wer === 'string') return wer;
   m.wer = wer;
-  m.ich = fabrikVon(wer, m.kennung);
+  setzeSitz(fabrikVon(wer, m.kennung));
   m.sieg = H.sieg?.();
   m.karte = wer.teams.length === 2 ? H.karte?.() : undefined; // eigene Karten haben nur zwei Vortexe
   begin(neuerSeed());
   for (const wen of m.gaeste.keys()) sendStart(wen);
   return null;
+}
+
+/** ohne eigene Fabrik schaut man zu; die Anzeige folgt dann dem ersten Platz */
+function setzeSitz(fabrik: number) {
+  MP!.zuschauer = fabrik < 0;
+  MP!.ich = Math.max(0, fabrik);
+}
+
+/** Gastgeber: den eigenen Platz selbst spielen, an eine KI geben oder räumen */
+export function mpGastgeber(art: PlatzArt, profil: Profil = 'normal') {
+  mpLobby((l) => setzeGastgeber(l, art, profil, MP!.name, MP!.kennung));
 }
 
 /** Gastgeber: Lobby ändern */
@@ -487,7 +500,8 @@ export async function mpResume() {
   if (!sv.host) return mpJoin(sv.code);
   H.status(raum(sv.code), '<p>Partie wird fortgesetzt …</p>', [abbrechen]);
   if (!(await open(sv.code, true))) return;
-  Object.assign(MP!, { sieg: sv.sieg, karte: pruefeKarte(sv.karte) ?? undefined, wer: sv.wer, ich: sv.ich });
+  Object.assign(MP!, { sieg: sv.sieg, karte: pruefeKarte(sv.karte) ?? undefined, wer: sv.wer });
+  setzeSitz(fabrikVon(sv.wer, sv.kennung));
   begin(sv.seed, sv.log, sv.upTo, 0); // fortgesetzte Partie startet angehalten
   H.status(raum(sv.code), `<p>Die Partie ist wiederhergestellt und angehalten. Deine Mitspieler verbinden sich von selbst wieder oder geben den Code erneut ein.</p><p class="code">${sv.code.toUpperCase()}</p>`, [{ text: 'Weiter', wichtig: true, tu: () => H.status(null) }]);
 }

@@ -1,7 +1,7 @@
 // Das Lobby-Fenster: wer mitspielt, in welchem Team, welche Plätze eine KI bekommt.
 import { KI_PROFILE, Profil } from '../config';
 import { besetze, Modus, Platz, PlatzArt, reihenfolge } from '../net/lobby';
-import { gastgeberStand, mpLeave, mpLobby, mpName, mpStart, mpTeam, Partie, raumLink } from '../net/mp';
+import { gastgeberStand, mpGastgeber, mpLeave, mpLobby, mpName, mpStart, mpTeam, Partie, raumLink } from '../net/mp';
 import { farben } from './farben';
 
 type Status = (titel: string | null, html?: string, knoepfe?: { text: string; tu: () => void; wichtig?: boolean }[]) => void;
@@ -12,9 +12,12 @@ const option = (wert: string, name: string, gewaehlt: string) => `<option value=
 const wahl = (name: string, label: string, gewaehlt: string, werte: [string, string][]) =>
   `<select data-${name} aria-label="${label}">${werte.map(([w, n]) => option(w, n, gewaehlt)).join('')}</select>`;
 
-/** ein Platz als Wert der Auswahl: offen, zu oder ki:<Profil> */
+/** ein Platz als Wert der Auswahl: mensch, offen, zu oder ki:<Profil> */
 const belegung = (p: Platz) => (p.art === 'ki' ? `ki:${p.profil}` : p.art);
-const BELEGUNG: [string, string][] = [['offen', 'Offen für Mitspieler'], ['zu', 'Leer'], ...Object.entries(KI_PROFILE).map(([w, p]): [string, string] => [`ki:${w}`, `KI ${p.name}`])];
+const KIS = Object.entries(KI_PROFILE).map(([w, p]): [string, string] => [`ki:${w}`, `KI ${p.name}`]);
+const BELEGUNG: [string, string][] = [['offen', 'Offen für Mitspieler'], ...KIS, ['zu', 'Leer']];
+// der eigene Platz: wer ihn abgibt, schaut zu
+const EIGENE: [string, string][] = [['mensch', 'Du'], ...KIS.map(([w, n]): [string, string] => [w, `${n} (du schaust zu)`]), ['zu', 'Leer (du schaust zu)']];
 
 export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   const { lobby, host, code } = mp;
@@ -22,15 +25,20 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   const reihe = reihenfolge(lobby);
   const seite = (p: Platz) => +(p.team !== reihe[0].team);
   const farbe = farben(gemeinsam ? [0, 1] : reihe.map((p, i) => (teams ? seite(p) : i))).spieler;
+  // links steht, wer auf dem Platz spielt, rechts sein Team
   const zeile = (p: Platz, i: number) => {
     const ich = i === mp.platz, da = p.art === 'mensch' || p.art === 'ki';
     const punkt = da ? `<i style="background:${farbe[gemeinsam ? seite(p) : reihe.indexOf(p)].farbe}"></i>` : '<i></i>';
     const name = p.art === 'mensch' ? `${sicher(p.name)}${ich ? ' (du)' : i === 0 ? ' (Gastgeber)' : ''}`
       : p.art === 'ki' ? `KI ${KI_PROFILE[p.profil].name}` : p.art === 'offen' ? 'Wartet auf Mitspieler …' : 'Leer';
-    const andere = host && i > 0 ? (p.art === 'mensch' ? `<button data-raus="${i}">Entfernen</button>` : wahl(`platz="${i}"`, `Platz ${i + 1}`, belegung(p), BELEGUNG)) : '';
-    const team = teams && da ? (ich || host ? wahl(`team="${i}"`, `Team von Platz ${i + 1}`, String(p.team), [['0', 'Team A'], ['1', 'Team B']]) : `<span>Team ${p.team ? 'B' : 'A'}</span>`) : '';
-    return `<li>${punkt}<b>${name}</b>${team}${andere}</li>`;
+    const auswahl = (werte: [string, string][]) => wahl(`platz="${i}"`, `Wer spielt auf Platz ${i + 1}`, belegung(p), werte);
+    const wer = !host ? `<b>${name}</b>`
+      : i === 0 ? auswahl(EIGENE.map(([w, n]) => [w, w === 'mensch' ? `${sicher(mp.name || 'Gastgeber')} (du)` : n]))
+        : p.art === 'mensch' ? `<b>${name}</b><button data-raus="${i}">Entfernen</button>` : auswahl(BELEGUNG);
+    const team = !teams || !da ? '' : ich || host ? wahl(`team="${i}"`, `Team von Platz ${i + 1}`, String(p.team), [['0', 'Team A'], ['1', 'Team B']]) : `<b>Team ${p.team ? 'B' : 'A'}</b>`;
+    return `<li>${punkt}<span>${wer}</span><span>${team}</span></li>`;
   };
+  const kopf = `<li class="spalten"><i></i><span>Wer spielt</span><span>${teams ? 'Team' : ''}</span></li>`;
   const MODI: [string, string][] = [['alle', 'Jeder gegen jeden'], ['teams', 'Zwei Teams, jeder mit eigener Fabrik'], ['gemeinsam', 'Zwei Teams, je eine gemeinsame Fabrik']];
   const modus = host ? wahl('modus', 'Spielweise', lobby.modus, MODI) : `<b>${MODI.find(([w]) => w === lobby.modus)?.[1]}</b>`;
   const gross = !gemeinsam && reihe.length > 2;
@@ -41,7 +49,7 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   const einladen = host
     ? `<p>Schicke deinen Mitspielern den Link oder den Code.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${raumLink(code)}"></p><p id="raumstand"></p>`
     : `<p>Der Gastgeber startet die Partie.</p>`;
-  status(`Lobby ${code.toUpperCase()}`, `${einladen}<p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name" value="${sicher(mp.name)}"></p><p>${modus}</p><ul class="lobby">${lobby.plaetze.map(zeile).join('')}</ul><p>${[host ? um.sieg : '', mehr].filter(Boolean).join(' ')}</p>`, [
+  status(`Lobby ${code.toUpperCase()}`, `${einladen}<p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name" value="${sicher(mp.name)}"></p><p>${modus}</p><ul class="lobby">${kopf}${lobby.plaetze.map(zeile).join('')}</ul><p>${[host ? (lobby.plaetze[0].art === 'mensch' ? um.sieg : 'Du schaust nur zu.') : '', mehr].filter(Boolean).join(' ')}</p>`, [
     ...(host ? [
       { text: 'Partie starten', wichtig: true, tu: () => { const nein = mpStart(); if (nein) um.toast(nein); } },
       { text: 'Link kopieren', tu: () => void navigator.clipboard?.writeText(raumLink(code)).then(() => um.toast('Link kopiert')) },
@@ -56,7 +64,9 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   for (const s of text.querySelectorAll<HTMLSelectElement>('select[data-platz]'))
     s.addEventListener('change', () => {
       const [art, profil] = s.value.split(':') as [PlatzArt, Profil?];
-      mpLobby((l) => besetze(l, +s.dataset.platz!, art, profil));
+      const i = +s.dataset.platz!;
+      if (i === 0) mpGastgeber(art, profil);
+      else mpLobby((l) => besetze(l, i, art, profil));
     });
   for (const k of text.querySelectorAll<HTMLButtonElement>('button[data-raus]')) k.addEventListener('click', () => mpLobby((l) => besetze(l, +k.dataset.raus!, 'offen')));
   for (const s of text.querySelectorAll<HTMLSelectElement>('select[data-team]'))
