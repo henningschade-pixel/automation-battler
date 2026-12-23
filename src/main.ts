@@ -10,7 +10,10 @@ import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
 import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
-import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
+import { farben } from './ansicht/farben';
+import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
+import { UNENTSCHIEDEN } from './sim/sim';
+import { zeichneLobby } from './ansicht/lobby';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
 import { gewaehlteKarte, ladeKarten, waehleKarte } from './karten';
@@ -31,19 +34,22 @@ const sende = (m: AnWorker) => {
   if (m.t === 'befehl' && MP?.started && !tempo) toast('In der Pause wird erst beim Weiterspielen gebaut.');
   if (!mpLocal(m)) worker.postMessage(m);
 };
-let ich = 0; // eigene Seite: 0 Blau, 1 Rot (nur als Gast einer Online-Partie)
+let ich = 0; // eigener Platz; allein immer 0, im Raum je nach Lobby
+let teams = [0, 1]; // Team je Spieler der laufenden Partie
+let lebt = [true, true];
 
-type Werkzeug = Art | 'abriss' | 'auswahl' | null;
+type Werkzeug = Art | 'abriss' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
   [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Brücke'], ['muell', '5', 'Müll']],
   [['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
   [['posten', '0', 'Frontposten']],
-  [['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen']],
+  [['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'], ['sperre', 'L', 'Sperren']],
 ];
 const WERKZEUGE = GRUPPEN.flat();
 const SYMBOL: Partial<Record<NonNullable<Werkzeug>, string>> = {
   auswahl: '<svg viewBox="0 0 16 16"><path d="M1 1h4v2H3v2H1zm6 0h2v2H7zm4 0h4v4h-2V3h-2zM1 7h2v2H1zm12 0h2v2h-2zM1 11h2v2h2v2H1zm6 2h2v2H7zm6-2h2v4h-4v-2h2z"/></svg>',
+  sperre: '<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2h1v7H4V7zm2 0h2V5a1 1 0 0 0-2 0z"/></svg>',
   abriss: '<svg viewBox="0 0 16 16"><path d="M3 1 8 6l5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5-5-5z"/></svg>',
 };
 
@@ -95,7 +101,14 @@ function zoome(faktor: number, x: number, y: number) {
 // ---------- Eingabe ----------
 const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
 
-const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === ich + 1;
+// gemeinsame Fabrik: welche Felder gesperrt sind, und von wem
+let sperre: Uint8Array = new Uint8Array(0);
+const geteilt = () => !!MP?.started && (MP.wer.kennungen[ich]?.filter(Boolean).length ?? 0) > 1;
+/** 1 + 8 * Fabrik + wer, wie in der Simulation */
+const meineSperre = () => 1 + 8 * ich + mpMitglied();
+const fremdGesperrt = (f: number) => !!sperre[f] && (sperre[f] - 1) >> 3 === ich && sperre[f] !== meineSperre();
+const sperrerName = (f: number) => MP?.wer.namen[ich]?.split(' & ')[(sperre[f] - 1) & 7] ?? 'deinem Partner';
+const eigen = (f: number) => lasttest() || (karte.herr[zoneVon(f)] === teams[ich] + 1 && !fremdGesperrt(f));
 /** eigenes Band: Verteiler, Filter und Untergrund dürfen an seine Stelle */
 const ersetzbar = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'band' && b.p === ich; };
 const eigenerFilter = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'filter' && b.p === ich; };
@@ -119,7 +132,7 @@ function setze(art: Art, x: number, y: number) {
 }
 function abriss(x: number, y: number) {
   const b = bei(x, y);
-  if (b && b.p === ich && b.art !== 'vortex') sende({ t: 'befehl', c: { t: 'remove', p: ich, x, y } });
+  if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) sende({ t: 'befehl', c: { t: 'remove', p: ich, x, y } });
 }
 const bandPlan = () => {
   if (!zug || !maus) return [];
@@ -234,7 +247,7 @@ function spiegeln() {
 
 /** Knöpfe über der Bauleiste: nur, was zum gewählten Werkzeug passt */
 function zeigeAktionen() {
-  const baut = !!werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl';
+  const baut = !!werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre';
   $('drehen').hidden = $('spiegeln').hidden = !baut && !vorlage;
   $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
   $('aktionen').hidden = !baut && !vorlage && !auswahl.size;
@@ -253,12 +266,14 @@ function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
-  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
-  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b ? nein : werkzeug ? grundhinweis : ruhehinweis());
+  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
+  const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
+  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
-  if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === ich && b.art !== 'vortex' ? b : null);
+  if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt) ? b : null);
+  if (werkzeug === 'sperre') return karte.vorschau([], [], null, null, [], rahmen && [...rahmen, x, y]);
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
   if (werkzeug === 'auswahl') {
     if (vorlage) return karte.vorschau(ablegen(vorlage, x, y).geister);
@@ -287,7 +302,9 @@ function waehle(w: Werkzeug) {
   zeigeAktionen();
   $('filterwahl').hidden = werkzeug !== 'filter';
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.classList.toggle('an', k.dataset.w === werkzeug);
-  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : '';
+  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.'
+    : werkzeug === 'sperre' ? 'Rechteck ziehen sperrt den Bereich für deinen Partner. In der eigenen Sperre beginnen hebt sie wieder auf.'
+    : werkzeug ? ERKLAERUNG[werkzeug] : '';
   vorschau();
 }
 
@@ -307,6 +324,8 @@ function zeiger() {
       if (zug || einstieg) zug = einstieg = null;
       else if (werkzeug === 'auswahl') { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
       else abreissen = true, abriss(x, y);
+    } else if (e.button === 0 && werkzeug === 'sperre') {
+      rahmen = [x, y];
     } else if (e.button === 0 && (werkzeug === 'auswahl' || (!werkzeug && e.shiftKey))) {
       if (!werkzeug) waehle('auswahl');
       if (vorlage) fuegeEin(x, y);
@@ -326,7 +345,7 @@ function zeiger() {
         sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
         einstieg = null;
       }
-    } else if (werkzeug !== 'auswahl' && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
+    } else if (werkzeug !== 'auswahl' && werkzeug !== 'sperre' && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
     vorschau();
   });
   c.addEventListener('pointermove', (e) => {
@@ -357,6 +376,13 @@ function zeiger() {
       maus = feldVon(e);
       for (const s of bandPlan()) if (s.ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir } });
       zug = null;
+    }
+    if (rahmen && werkzeug === 'sperre') {
+      const [x0, y0] = rahmen, [x1, y1] = feldVon(e);
+      // wer in der eigenen Sperre beginnt, hebt sie auf
+      const an = !(inKarte(x0, y0) && sperre[feld(x0, y0)] === meineSperre());
+      sende({ t: 'befehl', c: { t: 'sperre', p: ich, x0, y0, x1, y1, an } });
+      rahmen = null;
     }
     if (rahmen) {
       auswahl = new Set(waehleAus([...karte.bauten.values()], rahmen, feldVon(e), ich).map((b) => b.id));
@@ -407,7 +433,7 @@ function taste(e: KeyboardEvent) {
   if (auswahl.size && k === 'c') return kopiereAuswahl();
   if (auswahl.size && (k === 'delete' || k === 'backspace' || k === 'x')) { e.preventDefault(); return loescheAuswahl(); }
   const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
-  if (w) waehle(w[0]);
+  if (w) { if (w[0] !== 'sperre' || geteilt()) waehle(w[0]); }
   else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
   else if (k === 'r') drehen(e.shiftKey ? 3 : 1);
   else if (k === 'm') spiegeln();
@@ -509,9 +535,9 @@ function zeigeUhr(sekunden: number, { art, wert }: Sieg) {
     : art === 'gebiet' ? `Ziel ${wert} % der Karte, gespielt ${uhr(sekunden)}` : uhr(sekunden);
   for (const [p, stelle] of [wert, 100 - wert].entries()) {
     const marke = $(`marke${p}`);
-    marke.hidden = art !== 'gebiet';
+    marke.hidden = art !== 'gebiet' || new Set(teams).size > 2;
     marke.style.left = `${stelle}%`;
-    marke.title = `${namen()[p]}: Sieg ab ${wert} %`;
+    marke.title = `Sieg ab ${wert} %`;
   }
 }
 
@@ -549,6 +575,14 @@ function baueFilterwahl() {
     });
 }
 
+/** Sperren gibt es nur, wenn mehrere an derselben Fabrik bauen */
+function zeigeSperrknopf() {
+  const k = $('werkzeuge').querySelector<HTMLElement>('[data-w="sperre"]')!;
+  if (k.hidden === !geteilt()) return;
+  k.hidden = !geteilt();
+  if (k.hidden && werkzeug === 'sperre') waehle(null);
+}
+
 function baueLeisten() {
   baueZiele(satz);
   const kachel = ([w, t, n]: [Werkzeug, string, string]) => {
@@ -558,6 +592,7 @@ function baueLeisten() {
   };
   $('werkzeuge').innerHTML = GRUPPEN.map((g) => `<div class="gruppe">${g.map(kachel).join('')}</div>`).join('');
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => waehle(k.dataset.w as Werkzeug));
+  $('werkzeuge').querySelector<HTMLElement>('[data-w="sperre"]')!.hidden = true;
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.addEventListener('click', () => setzeTempo(+k.dataset.tempo!));
   $('drehen').addEventListener('click', () => drehen());
   $('spiegeln').addEventListener('click', spiegeln);
@@ -635,17 +670,40 @@ const menue = baueMenue($('menue'), {
     einpassen(false);
   },
   online: onlineFenster,
-  neuImRaum: () => { if (confirm('Neu beginnen? Das gilt auch für deinen Mitspieler.')) starte(); },
+  neuImRaum: () => { if (confirm('Neu beginnen? Das gilt für alle im Raum.')) starte(); },
 });
 const zuschaut = () => document.body.classList.contains('zuschauen');
-/** wie Blau und Rot heißen, an der Frontanzeige und in der Auswertung */
-const namen = () => (zuschaut() ? ['Blau', 'Rot'] : ich ? ['Gegner', 'Du'] : ['Du', 'Gegner']);
+/** wie die Spieler heißen, in der Auswertung */
+const namen = (): string[] => (MP?.started ? teams.map((_, p) => (p !== ich ? MP!.wer.namen[p] : MP!.wer.kennungen[p].length > 1 ? 'Ihr' : 'Du')) : zuschaut() ? ['Blau', 'Rot'] : ['Du', 'Gegner']);
+const teamListe = () => [...new Set(teams)].sort();
+/** ein Team in Worten: die Namen seiner Spieler */
+const teamName = (t: number) => namen().filter((_, p) => teams[p] === t).join(' & ');
+/** Frontanzeige: Namen und Farben der Teams */
 function zeigeNamen() {
-  namen().forEach((n, p) => ($(`name${p}`).textContent = n));
+  const liste = teamListe(), farbe = karte.farben.team;
+  // bei zwei Teams steht je ein Name neben der Leiste, sonst sagt es der Tooltip
+  liste.slice(0, 2).forEach((t, i) => {
+    const el = $(`name${i}`);
+    el.textContent = liste.length > 2 ? (i ? `${liste.length} Spieler` : 'Du') : teamName(t);
+    el.style.color = liste.length > 2 ? (i ? 'inherit' : karte.farben.spieler[ich]?.farbe ?? '') : farbe[t].farbe;
+    $(`marke${i}`).style.background = farbe[t].farbe;
+  });
+  $('anteil').classList.toggle('viele', liste.length > 2);
+}
+/** Gebietsleiste: ein Abschnitt je Team */
+function zeigeAnteil(herr: number[]) {
+  const liste = teamListe();
+  const zonen = liste.map((t) => herr.filter((h) => h === t + 1).length);
+  $('anteil').querySelectorAll<HTMLElement>('i').forEach((el, i) => {
+    el.style.width = `${(100 * (zonen[i] ?? 0)) / herr.length}%`;
+    el.style.background = i < liste.length ? karte.farben.team[liste[i]].farbe : '';
+  });
+  $('anteil').title = `Gebiet: ${liste.map((t, i) => `${teamName(t)} ${zonen[i]} Zonen`).join(', ')}`;
 }
 
 // ---------- Online ----------
 function status(titel: string | null, html = '', knoepfe: { text: string; tu: () => void; wichtig?: boolean }[] = []) {
+  lobbyOffen = false;
   $('online').hidden = titel === null;
   meldeTempo();
   if (titel === null) return;
@@ -674,48 +732,65 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p>${siegSatz(wahl.sieg)} Karte und Siegbedingung bestimmt der Gastgeber im Hauptmenü.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle.</p><p>Karte und Siegbedingung bestimmt der Gastgeber im Hauptmenü.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
     { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
   ]);
+  const name = $('name') as HTMLInputElement;
+  name.value = meinName();
+  name.addEventListener('change', () => mpName(name.value));
   const beitreten = () => mpJoin(($('raumcode') as HTMLInputElement).value);
   $('beitreten').addEventListener('click', beitreten);
   $('raumcode').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') beitreten(); });
 }
 function raumFenster() {
   if (!MP) return;
-  status(`Raum ${MP.code.toUpperCase()}`, `<p>Du spielst ${MP.host ? 'Blau und bist Gastgeber' : 'Rot'}. Verbindung: ${MP.online ? 'steht' : 'getrennt'}.</p>`, [
+  if (!MP.started) return zeigeLobby(true);
+  const fehlt = mpFehlende();
+  status(`Raum ${MP.code.toUpperCase()}`, `<p>Du spielst ${karte.farben.spieler[ich]?.name ?? ''}${MP.host ? ' und bist Gastgeber' : ''}.${MP.host ? '' : ` Verbindung: ${MP.online ? 'steht' : 'getrennt'}.`}</p>${fehlt.length ? `<p>Nicht verbunden: ${fehlt.map((f) => f.name).join(', ')}. Die Partie steht, bis alle wieder da sind.</p>` : ''}`, [
     { text: 'Weiter', wichtig: true, tu: () => status(null) },
+    ...fehlt.map((f) => ({ text: `Ohne ${f.name} weiter`, tu: () => { mpUebernimm(f.kennung); status(null); } })),
     { text: 'Raum verlassen', tu: () => void mpLeave(true) },
   ]);
+}
+let lobbyOffen = false; // das Fenster zeigt gerade die Lobby
+function zeigeLobby(zeigen = false) {
+  if (!MP) return;
+  // in der laufenden Partie nur das Raumfenster auffrischen, falls es offen ist
+  if (MP.started) { if (!$('online').hidden) raumFenster(); else if (mpFehlende().length) raumFenster(); return; }
+  if (!zeigen && !(lobbyOffen && !$('online').hidden)) return;
+  menue.zu();
+  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg), karte: meineKarte()?.name, toast, zurueck: () => { status(null); oeffneMenue(); } });
+  lobbyOffen = true;
 }
 /** neue oder neu aufgebaute Online-Partie */
 function netzStart() {
   const vorher = ich;
-  ich = MP!.host ? 0 : 1;
+  ich = MP!.ich;
+  teams = MP!.wer.teams;
   setzeZurueck();
   document.body.classList.remove('zuschauen');
   begonnen = true;
   menue.zu();
   zeigeNamen();
   chip();
-  if (ich !== vorher || !MP!.upTo) einpassen(false);
+  if (ich !== vorher || !MP!.upTo) kartenLage = ''; // der Ausschnitt wird mit der Karte neu gesetzt
 }
 
 // ---------- Auswertung ----------
 function zeigeAuswertung(a: Auswertung) {
   const zeile = (name: string, werte: (string | number)[]) => `<tr><td>${name}</td>${werte.map((w) => `<td>${w}</td>`).join('')}</tr>`;
   const ende = a.verlauf.length ? a.verlauf[a.verlauf.length - 1][0] : 0;
-  const max = Math.max(1, ...a.verlauf.flatMap(([, b, r]) => [b, r]));
-  const linie = (p: 1 | 2) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[p]) / max).toFixed(1)}`).join(' ');
-  const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80"><polyline fill="none" stroke="#3aa0ff" stroke-width="2" points="${linie(1)}"/><polyline fill="none" stroke="#ff5b45" stroke-width="2" points="${linie(2)}"/></svg>`;
-  $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
+  const max = Math.max(1, ...a.verlauf.flatMap(([, ...z]) => z));
+  const linie = (t: number) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[t + 1]) / max).toFixed(1)}`).join(' ');
+  const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80">${teamListe().map((t) => `<polyline fill="none" stroke="${karte.farben.team[t].farbe}" stroke-width="2" points="${linie(t)}"/>`).join('')}</svg>`;
+  $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((n, p) => `<th style="color:${karte.farben.spieler[p].farbe}">${n}</th>`).join('')}</tr>`
     + stufenFormen(satz).map((f, i) => zeile(`${warenBild(parse(f), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
     + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].punkte, 0)))
     + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
     + zeile('Frontposten am Ende', a.posten)
-    + zeile('Zonen', a.zonen)
+    + zeile('Zonen (Team)', teams.map((t) => a.zonen[t]))
     + '</table>' + kurve;
 }
 
@@ -727,7 +802,11 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     // neue Lage auf der Karte: den Ausschnitt neu setzen
     const lage = JSON.stringify([m.breite, m.hoehe, m.vortex]), neueLage = lage !== kartenLage;
     kartenLage = lage;
+    teams = m.teams;
+    lebt = teams.map(() => true);
+    karte.farben = farben(teams);
     karte.setzeKarte(m.vorkommen, m.loch, m.vortex);
+    zeigeNamen();
     baueZiele(m.satz);
     if (neueLage) einpassen(lasttest());
   }
@@ -741,7 +820,12 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     ich = m.ich;
     if (MP?.started) { tempo = m.tempo; zeigeTempo(m.tempo); }
     karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen, m.unterwegs);
-    karte.setzeLand(m.herr, m.wert);
+    karte.setzeLand(m.herr, m.wert, m.anspruch);
+    sperre = m.sperre;
+    karte.setzeSperren(sperre, ich, meineSperre());
+    zeigeSperrknopf();
+    if (lebt[ich] && !m.lebt[ich] && m.sieger < 0) toast('Dein Vortex ist gefallen: du bist ausgeschieden.');
+    lebt = [...m.lebt];
     karte.setzeWarnungen(m.warnungen);
     zeigeZiele(m.punkte, m.geliefert);
     const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
@@ -751,17 +835,15 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     siegPartie = m.sieg;
     const s = Math.floor(m.tick / 20);
     zeigeUhr(s, m.sieg);
-    const zonen = [1, 2].map((p) => m.herr.filter((h) => h === p).length);
-    ($('anteil0') as HTMLElement).style.width = `${(100 * zonen[0]) / m.herr.length}%`;
-    ($('anteil1') as HTMLElement).style.width = `${(100 * zonen[1]) / m.herr.length}%`;
-    $('anteil').title = `Gebiet: du ${zonen[ich]} Zonen, Gegner ${zonen[1 - ich]}`;
+    zeigeAnteil(m.herr);
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
-      const zu = zuschaut(), gewonnen = m.sieger === ich;
-      $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : gewonnen ? 'Gewonnen' : 'Verloren';
+      const zu = zuschaut(), gewonnen = m.sieger === teams[ich];
+      $('endtitel').textContent = m.sieger === UNENTSCHIEDEN ? 'Unentschieden' : zu ? `${teamName(m.sieger)} gewinnt` : gewonnen ? 'Gewonnen' : 'Verloren';
+      const zonen = teamListe().map((t) => `${teamName(t)} ${m.herr.filter((h) => h === t + 1).length} Zonen`).join(', ');
       $('endtext').textContent = m.grund === 'vortex'
-        ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
-        : `${m.grund === 'zeit' ? 'Zeit abgelaufen' : `${m.sieg.wert} % der Karte erreicht`}. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[zu ? 0 : ich]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[zu ? 1 : 1 - ich]}.`;
+        ? (zu || teams.length > 2 ? (m.sieger === UNENTSCHIEDEN ? 'Die letzten Vortexe sind zugleich gefallen.' : `Alle gegnerischen Vortexe sind gefallen: ${teamName(m.sieger)} bleibt übrig.`) : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
+        : `${m.grund === 'zeit' ? 'Zeit abgelaufen' : `${m.sieg.wert} % der Karte erreicht`}. Gebiet: ${zonen}.`;
       if (m.auswertung) zeigeAuswertung(m.auswertung);
       menue.zu();
       $('ende').hidden = false;
@@ -793,8 +875,9 @@ mpInit({
   status,
   toast,
   chip,
+  lobby: zeigeLobby,
   start: netzStart,
-  solo: () => { ich = 0; chip(); begonnen = false; starte(); einpassen(false); oeffneMenue(); },
+  solo: () => { ich = 0; teams = [0, 1]; chip(); begonnen = false; starte(); einpassen(false); oeffneMenue(); },
 });
 starte();
 if (lasttest()) einpassen(true);
