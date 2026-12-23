@@ -36,7 +36,8 @@ export class KI {
   constructor(readonly p: number, readonly profil: Profil = 'normal', private readonly ohne: readonly Forschung[] = []) {}
 
   schritt(s: Sim) {
-    if (s.tick % ALLE !== this.p * 7 || s.sieger >= 0) return;
+    if (s.tick % ALLE !== (this.p * 7) % ALLE || s.sieger >= 0 || !s.lebt[this.p]) return;
+    this.spieler = s.spieler;
     const vorher = `${s.stand},${s.seiten[this.p].punkte}`;
     this.pflege(s);
     this.forsche(s);
@@ -304,9 +305,13 @@ export class KI {
   }
 
   // ---------- Platz und Wege ----------
-  /** Eigene Koordinaten: für Seite 1 gespiegelt, damit beide Seiten gleich suchen */
+  private spieler = 2;
+  /** Eigene Koordinaten: auf Platz 0 zurückgedreht, damit alle Plätze gleich suchen */
   private rang(f: number) {
-    return this.p ? W * H - 1 - f : f;
+    if (this.spieler <= 2) return this.p ? W * H - 1 - f : f;
+    let x = f % W, y = Math.floor(f / W);
+    for (let i = 0; i < this.p; i++) [x, y] = [y, W - 1 - x];
+    return feld(x, y);
   }
 
   /** Felder, in die schon ein Gebäude hineinliefert, und Plätze vor noch freien Eingängen */
@@ -526,7 +531,13 @@ export class KI {
       if (beste >= 0) return [beste % W, Math.floor(beste / W)];
     }
     // erst die eigene Hälfte ausbauen, dann auf den gegnerischen Vortex
-    const g = s.stufe(this.p) < KI_PROFILE[this.profil].angriffAb ? this.rang(feld(W >> 1, H >> 1)) : s.vortex(1 - this.p).felder[4];
+    // zu dritt und viert: der nächste gegnerische Vortex, der noch steht
+    const v = s.vortex(this.p).felder[4];
+    const weit = (f: number) => (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
+    const feinde = s.teams.map((_, q) => q).filter((q) => s.lebt[q] && !s.verbuendet(q, this.p)).map((q) => s.vortex(q).felder[4]);
+    feinde.sort((a, b) => weit(a) - weit(b) || this.rang(a) - this.rang(b));
+    const mitte = this.spieler <= 2 ? this.rang(feld(W >> 1, H >> 1)) : feld(W >> 1, H >> 1);
+    const g = s.stufe(this.p) < KI_PROFILE[this.profil].angriffAb ? mitte : feinde[0] ?? mitte;
     return [g % W, Math.floor(g / W)];
   }
 

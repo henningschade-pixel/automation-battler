@@ -26,15 +26,17 @@ let auswertung: Auswertung | null = null;
 let gastgeber: Gastgeber | null = null;
 let gast: Gast | null = null;
 let ich = 0; // eigene Seite
+let mitglied = 0; // welcher Mensch an der eigenen Fabrik
+let fehlt: number[] = []; // Gastgeber: Plätze ohne verbundenen Menschen
+const wartet = () => fehlt.some((p) => sim.lebt[p]); // dann steht die Partie
 let gen = 0; // zählt die Online-Partien, damit späte Nachrichten einer alten nichts durcheinanderbringen
-let da = true; // Gastgeber: Mitspieler verbunden? Sonst steht die Partie.
 let abweichungGemeldet = false;
 
 const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
-  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, satz: sim.satz,
-  vortex: [0, 1].map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
+  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, satz: sim.satz, teams: sim.teams,
+  vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 
 /** Ringe voller Waren für den Leistungstest: gut 2.000 Bänder, alle in Bewegung */
@@ -64,12 +66,13 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   kis = [];
   zuschauen = false;
   abweichungGemeldet = false;
-  da = m.da;
+  fehlt = m.fehlt;
   tempo = m.tempo;
   rest = 0;
-  ich = m.rolle === 'gast' ? 1 : 0;
-  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte) : null;
-  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte) : null;
+  ich = m.ich;
+  mitglied = m.mitglied;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte, m.wer) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte, m.wer) : null;
   sim = (gast ?? gastgeber)!.sim;
   meldeKarte();
 }
@@ -150,27 +153,22 @@ function melde() {
   sende({
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
-    herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
+    herr: sim.gebiet.herr, wert: sim.gebiet.wert, anspruch: sim.gebiet.anspruch, lebt: sim.lebt, sperre: sim.sperre, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
     warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,
   });
 }
 
-const zonen = () => [1, 2].map((p) => sim.gebiet.herr.filter((h) => h === p).length);
-
 /** Gebietsverlauf mitschreiben */
 function proben(s: Sim) {
-  if (s.tick % PROBE === 0 || s.sieger >= 0) {
-    const [blau, rot] = [1, 2].map((p) => s.gebiet.herr.filter((h) => h === p).length);
-    verlauf.push([s.tick, blau, rot]);
-  }
+  if (s.tick % PROBE === 0 || s.sieger >= 0) verlauf.push([s.tick, ...s.gebiet.anteile()]);
 }
 
 function werteAus(): Auswertung {
   return {
     geliefert: sim.seiten.map((s) => [...s.geliefert]),
     forschung: sim.seiten.map((s) => ({ ...s.forschung })),
-    posten: [sim.posten(0), sim.posten(1)],
-    zonen: zonen(),
+    posten: sim.seiten.map((_, p) => sim.posten(p)),
+    zonen: sim.gebiet.anteile(),
     verlauf,
   };
 }
@@ -191,17 +189,19 @@ onmessage = (e: MessageEvent<AnWorker>) => {
   if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte);
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
-  else if (m.t === 'da') da = m.da;
+  else if (m.t === 'da') fehlt = m.fehlt;
+  else if (m.t === 'uebernahme') return gastgeber?.uebernahme(m.p);
   else if (m.t === 'rahmen') {
     if (!gast) return;
     gast.nimm(m.rahmen);
     pruefe();
     if (tempo === m.rahmen.tempo) return;
     tempo = m.rahmen.tempo; // Pause oder Tempo geändert: auch ohne neuen Takt anzeigen
-  } else if (m.t === 'fern') return gastgeber?.befehl(m.c, 1); // die Seite bestimmt der Gastgeber
+  } else if (m.t === 'fern') return gastgeber?.befehl(m.c, m.p, m.wer); // die Seite bestimmt der Gastgeber
+  else if (m.t === 'gibFrei') return gastgeber?.gibFrei(m.p, m.wer);
   else if (m.t === 'tempo') tempo = m.v;
   else if (zuschauen || gast) return; // die Befehle des Gasts gehen übers Netz
-  else if (gastgeber) return gastgeber.befehl(m.c, 0);
+  else if (gastgeber) return gastgeber.befehl(m.c, ich, mitglied);
   else if (tempo) return void sim.befehle.push(m.c);
   else sim.anwenden(m.c); // in der Pause wird sofort gebaut
   melde();
@@ -246,10 +246,10 @@ setInterval(() => {
     return;
   }
   // nach einer Unterbrechung (Tab im Hintergrund) höchstens eine halbe Sekunde nachholen
-  rest = gastgeber && !da ? 0 : Math.min(rest + takte, hoechstens);
+  rest = gastgeber && wartet() ? 0 : Math.min(rest + takte, hoechstens);
   const rechnet = sim.sieger < 0 && rest >= 1;
   if (rechnet) for (; rest >= 1; rest--) schritt();
   // der Gastgeber meldet auch im Stillstand, damit der Gast von Pause und Tempo erfährt
-  if (gastgeber) sende({ t: 'rahmen', gen, rahmen: gastgeber.rahmen(da ? tempo : 0) });
+  if (gastgeber) sende({ t: 'rahmen', gen, rahmen: gastgeber.rahmen(wartet() ? 0 : tempo) });
   if (rechnet) melde();
 }, 1000 / TICKS_PRO_SEKUNDE);

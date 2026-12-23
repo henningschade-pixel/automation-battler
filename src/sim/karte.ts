@@ -1,4 +1,4 @@
-import { KARTE } from '../config';
+import { KARTE, KARTE4 } from '../config';
 import { feld, H, W } from './raster';
 import { rng } from './rng';
 import { KLASSISCH, Satz, vorkommenWare } from './satz';
@@ -6,28 +6,33 @@ import { KLASSISCH, Satz, vorkommenWare } from './satz';
 // die Einträge der Karte benennen Stellen; was dort liegt, sagt der Satz der Partie
 const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gruen: 'gruen' } as const;
 
-/** Vorkommen je Feld (Ware oder 0), um 180° drehsymmetrisch. Der Startwert franst nur die Ränder aus. */
-export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH): number[] {
+/** (x, y) und seine Gegenstücke: bei zwei Spielern um 180° gedreht, sonst um je 90° (dafür ist die Karte quadratisch) */
+export function drehbilder(spieler: number, x: number, y: number): [number, number][] {
+  return spieler <= 2 ? [[x, y], [W - 1 - x, H - 1 - y]] : [[x, y], [W - 1 - y, x], [W - 1 - x, H - 1 - y], [y, H - 1 - x]];
+}
+export const vorlageFuer = (spieler: number) => (spieler <= 2 ? KARTE : KARTE4);
+
+/** Vorkommen je Feld (Ware oder 0), drehsymmetrisch. Der Startwert franst nur die Ränder aus. */
+export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2): number[] {
   const zufall = rng(seed);
   const out = new Array<number>(W * H).fill(0);
-  for (const v of KARTE.vorkommen) {
+  for (const v of vorlageFuer(spieler).vorkommen) {
     const w = vorkommenWare(satz, STELLE[v.ware]), r = Math.ceil(v.r);
     for (let y = v.y - r; y <= v.y + r; y++)
       for (let x = v.x - r; x <= v.x + r; x++) {
         const d2 = (x - v.x) ** 2 + (y - v.y) ** 2;
         if (d2 > v.r * v.r || (d2 >= (v.r - 1) ** 2 && zufall() >= 0.7)) continue;
-        out[feld(x, y)] = w;
-        out[feld(W - 1 - x, H - 1 - y)] = w;
+        for (const [a, b] of drehbilder(spieler, x, y)) out[feld(a, b)] = w;
       }
   }
   return out;
 }
 
-/** 1 = Loch, um 180° drehsymmetrisch */
-export function lochKarte(): Uint8Array {
+/** 1 = Loch, drehsymmetrisch */
+export function lochKarte(spieler = 2): Uint8Array {
   const out = new Uint8Array(W * H);
-  for (const l of KARTE.loecher)
+  for (const l of vorlageFuer(spieler).loecher)
     for (let y = l.y; y < l.y + l.h; y++)
-      for (let x = l.x; x < l.x + l.b; x++) out[feld(x, y)] = out[feld(W - 1 - x, H - 1 - y)] = 1;
+      for (let x = l.x; x < l.x + l.b; x++) for (const [a, b] of drehbilder(spieler, x, y)) out[feld(a, b)] = 1;
   return out;
 }

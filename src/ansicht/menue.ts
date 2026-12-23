@@ -110,7 +110,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ${kartenWahl(lage)}
       ${siegWahl(wahl.sieg)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
-      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Zu zweit online')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>`;
+      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Mehrspieler')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>`;
   }
 
   function duell(lage: Lage) {
@@ -130,6 +130,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ziel: `<p>Fördere Formen, verarbeite sie und liefere die <b>Zielformen</b> oben links.</p>
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
         <p>${siegSatz(sieg)}</p>
+        <p>Mit mehreren Spielern scheidet aus, wessen Vortex fällt. Es gewinnt, wer als Letzter steht, oder das Team mit dem meisten Gebiet. Verbündete drücken gemeinsam und dürfen beieinander bauen.</p>
         <p>Die dunklen Löcher in der Karte lassen sich nicht bebauen. Hinüber kommst du erst mit einer ausgebauten Brücke, außen herum geht es immer.</p>
         <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>`,
       formen: laeuft ? `<p class="unter">So entstehen die Zielformen dieser Partie:</p><ol class="rezepte">${rezepte()}</ol>` : '<p>Jede Partie lost neue Zielformen aus. Die Bauschritte findest du im Spiel hier oder mit einem Klick auf eine Zielform oben links.</p>',

@@ -19,7 +19,7 @@ export function bauverbot(art: Art, felder: number[] | null, l: Lageplan): strin
   if (!felder) return 'Außerhalb der Karte.';
   if (l.loch && felder.some(l.loch)) return 'Ein Loch: nur eine ausgebaute Brücke kommt darüber.';
   if (felder.some(l.belegt)) return 'Hier steht schon etwas.';
-  if (!felder.every(l.eigen)) return 'Nur auf eigenem (blauem) Gebiet.';
+  if (!felder.every(l.eigen)) return 'Nur auf eigenem Gebiet.';
   if (art === 'posten' && l.posten >= l.postenMax) return `Höchstens ${l.postenMax} Frontposten: mehr im Vortex erforschen.`;
   if (art === 'extraktor' && !l.vorkommen(felder[0])) return 'Der Extraktor braucht ein Vorkommen.';
   return null;

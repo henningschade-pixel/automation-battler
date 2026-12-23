@@ -4,6 +4,7 @@ import { FRONTPOSTEN, GEBIET } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
+import { Farbe, farben } from './farben';
 import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
@@ -45,8 +46,11 @@ export class Karte {
   private grund = new Container();
   private land = new Graphics();
   private warnt = new Graphics();
+  private sperren = new Graphics();
+  private sperrBild = '';
   private landStand = '';
   herr: number[] = [];
+  farben = farben([0, 1]);
   private gebaeude = new Container();
   private warenEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
@@ -72,7 +76,7 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -93,6 +97,8 @@ export class Karte {
     // bis zum ersten Abbild der neuen Partie nichts von der alten zeigen
     this.herr = [];
     this.landStand = '';
+    this.sperrBild = '';
+    this.sperren.clear();
     this.land.clear();
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
@@ -186,7 +192,7 @@ export class Karte {
       } else t = this.bild(b.art);
       const s = new Sprite(t);
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
-      if (b.p === 1) s.tint = 0xff9a88;
+      s.tint = this.spielerFarbe(b.p).toenung;
       this.gebaeude.addChild(s);
       for (const e of b.eingaenge ?? []) {
         const m = new Sprite(this.textur('eingang', eingangBild));
@@ -221,7 +227,7 @@ export class Karte {
         g.stroke({ width, color, alpha, join: 'round', cap: 'butt' });
       };
       linie(24, 0x000000, 0.35, 5, 7); // Schatten: die Fahrbahn liegt höher
-      linie(24, b.id === this.hervor || b.partner === this.hervor ? 0xffffff : b.p === 1 ? 0xc0776a : 0x9fb3c8); // Geländer
+      linie(24, b.id === this.hervor || b.partner === this.hervor ? 0xffffff : b.p ? this.spielerFarbe(b.p).zahl : 0x9fb3c8); // Geländer
       linie(18, 0x39424d); // Belag
       // Rampen an beiden Enden
       for (const [[x, y], [nx, ny]] of [[p[0], p[1]], [p[p.length - 1], p[p.length - 2]]]) {
@@ -232,18 +238,22 @@ export class Karte {
     }
   }
 
-  setzeLand(herr: number[], wert: number[]) {
+  private spielerFarbe(p: number): Farbe {
+    return this.farben.spieler[p] ?? this.farben.spieler[0];
+  }
+
+  setzeLand(herr: number[], wert: number[], anspruch: number[]) {
     this.herr = herr;
     // nur neu zeichnen, wenn sich sichtbar etwas geändert hat
-    const stand = herr.join('') + wert.map((v) => Math.round(v / 100)).join();
+    const stand = herr.join('') + anspruch.join('') + wert.map((v) => Math.round(v / 100)).join();
     if (stand === this.landStand) return;
     this.landStand = stand;
     const g = this.land.clear(), z = GEBIET.zone * T, zw = W / GEBIET.zone;
-    const farbe = [0, 0x3aa0ff, 0xff5b45];
+    const farbe = [0, ...this.farben.team.map((f) => f.zahl)];
     herr.forEach((h, i) => {
       const x = (i % zw) * z, y = Math.floor(i / zw) * z;
       if (h) g.rect(x, y, z, z).fill({ color: farbe[h], alpha: 0.13 });
-      else if (wert[i]) g.rect(x, y, z, z).fill({ color: farbe[wert[i] > 0 ? 1 : 2], alpha: (0.1 * Math.abs(wert[i])) / GEBIET.kritisch });
+      else if (wert[i] && anspruch[i]) g.rect(x, y, z, z).fill({ color: farbe[anspruch[i]], alpha: (0.1 * wert[i]) / GEBIET.kritisch });
     });
     // Grenzen
     herr.forEach((h, i) => {
@@ -254,6 +264,21 @@ export class Karte {
         g.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 3, color: farbe[h || n], alpha: 0.8 });
       }
     });
+  }
+
+  /** Gesperrte Felder der eigenen Fabrik: die eigenen weiß, die der Partner gelb */
+  setzeSperren(sperre: Uint8Array, p: number, meine: number) {
+    const felder: [number, boolean][] = [];
+    sperre.forEach((s, f) => { if (s && (s - 1) >> 3 === p) felder.push([f, s === meine]); });
+    const bild = felder.join(';');
+    if (bild === this.sperrBild) return;
+    this.sperrBild = bild;
+    const g = this.sperren.clear();
+    for (const [f, eigen] of felder) {
+      const x = (f % W) * T, y = Math.floor(f / W) * T, farbe = eigen ? 0xffffff : 0xffd23f;
+      g.rect(x, y, T, T).fill({ color: farbe, alpha: 0.1 });
+      g.moveTo(x, y + T).lineTo(x + T, y).stroke({ width: 1.5, color: farbe, alpha: 0.35 });
+    }
   }
 
   /** Gelbe Warndreiecke: diese Form zählt am Ziel nicht */

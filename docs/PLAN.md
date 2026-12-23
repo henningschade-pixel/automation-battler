@@ -127,6 +127,17 @@ Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich s
 
 **Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
+## Mehrspieler (Henning, 23.12.2026)
+
+- Bis zu vier Spieler über eine Lobby; freie Plätze kann eine KI übernehmen.
+- Drei Spielweisen: jeder gegen jeden, zwei Teams mit eigenen Fabriken, zwei Teams mit je einer gemeinsamen Fabrik.
+- Gebiet gehört Teams: Verbündete drücken gemeinsam und bauen beieinander. Forschung und Frontposten-Limit gelten je Fabrik.
+- Fällt ein Vortex, scheidet diese Fabrik aus: Gebäude weg, ohne Mitspieler im Team auch das Gebiet. Gewonnen hat das letzte Team, sonst nach Zeit oder Gebietsziel das mit den meisten Zonen.
+- Ab drei Fabriken gilt die Vier-Ecken-Karte (`KARTE4`, je 90° gedreht). Eigene Karten aus dem Map-Designer gelten nur für zwei Fabriken.
+- An einer gemeinsamen Fabrik kann man Rechtecke für den Partner sperren (Werkzeug „Sperren“, Taste `L`): dort baut, dreht und reißt nur, wer gesperrt hat.
+
+Die Annahmen zu Spielerzahl, Ausscheiden und Sieg hat Claude gesetzt und Henning genannt.
+
 ## Technik
 
 Der Spielkern wird neu geschrieben, das Gerüst drumherum übernommen. Sechseck-Geometrie, Steine und Farbkreislauf stecken heute in fast jeder Datei von Simulation, KI und Anzeige. Ein Rückbau wäre mehr Arbeit als ein sauberer Kern.
