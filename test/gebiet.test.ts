@@ -36,7 +36,7 @@ describe('Front', () => {
     const s = neu();
     const ziele: [Bau, number][] = [[posten(s, 0, 33, 27), 3], [posten(s, 1, 33, 27), 3]];
     // beide Posten liegen auf neutralem Grund: für den Test ohne Bauregel gesetzt
-    versorgt(s, 10 * MINUTE, ziele);
+    versorgt(s, 20 * MINUTE, ziele);
     expect(symmetrisch(s)).toBe(true);
     const vorher = [...s.gebiet.herr];
     versorgt(s, 5 * MINUTE, ziele);
@@ -99,9 +99,9 @@ describe('Frontposten', () => {
     expect(liefere(s, b, parse(STUFEN[0].form))).toBe(false); // voll
     lauf(s, 121);
     expect(b.vorrat).toHaveLength(1);
-    expect(druckVon(s, b)[0]).toBeLessThan(15);
+    expect(druckVon(s, b)[0]).toBeLessThan(2 * FRONTPOSTEN.staerke);
     versorgt(s, 900, [[b, 1]]);
-    expect(druckVon(s, b)[0]).toBe(80);
+    expect(druckVon(s, b)[0]).toBe(10 * FRONTPOSTEN.staerke);
   });
 });
 
@@ -193,9 +193,9 @@ describe('Forschung', () => {
       }
       return [verbraucht, druckVon(s, b)[0]];
     };
-    expect(messe(0)).toEqual([50, 80]);
-    expect(messe(1)).toEqual([75, expect.closeTo(120, -1)]);
-    expect(messe(4)).toEqual([200, expect.closeTo(320, -1)]);
+    expect(messe(0)).toEqual([50, 10 * FRONTPOSTEN.staerke]);
+    expect(messe(1)).toEqual([75, expect.closeTo(15 * FRONTPOSTEN.staerke - 3, -1)]);
+    expect(messe(4)).toEqual([200, expect.closeTo(40 * FRONTPOSTEN.staerke - 3, -1)]);
   });
 
   it('Frontposten: bei hohem Tempo begrenzt das Band, mehr Tempo allein bringt dann nichts', () => {

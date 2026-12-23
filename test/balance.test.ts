@@ -2,10 +2,12 @@
 //   BALANCE_AUS=serie.jsonl BALANCE_PARTIEN=16 BALANCE_TEIL=0/4 npx vitest run --dir test balance
 // Je Variante spielt Seite A mit geänderter Forschung gegen die unveränderte KI, je Startwert auf beiden Seiten.
 // ohne-X: A erforscht X nie. frueh-X: A kauft zwei Schritte X gleich nach den ersten beiden Forschungen.
-// BALANCE_VARIANTEN wählt aus (mit Komma getrennt). Auswertung: BALANCE_LESEN=a.jsonl,b.jsonl
+// BALANCE_VARIANTEN wählt aus (mit Komma getrennt). gemischt: zwei verschiedene Profile ohne Änderung.
+// BALANCE_WERTE probiert andere Werte aus, z. B. FRONTPOSTEN.staerke=16,GEBIET.verteidigung=50 Auswertung: BALANCE_LESEN=a.jsonl,b.jsonl
 // @ts-ignore: ohne Node-Typen im Projekt, die Datei läuft nur unter Vitest
 import { appendFileSync, readFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
+import * as config from '../src/config';
 import { Forschung, FORSCHUNG, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE } from '../src/config';
 import { ZH, ZW } from '../src/sim/gebiet';
 import { KI } from '../src/sim/ki';
@@ -16,6 +18,12 @@ const PROFILE: Profil[] = ['normal', 'aggressiv', 'oekonom'];
 const UPGRADES = (Object.keys(FORSCHUNG) as Forschung[]).filter((w) => w !== 'stufe');
 const VARIANTEN = env.BALANCE_VARIANTEN?.split(',') ?? ['gleich', ...UPGRADES.flatMap((u) => [`ohne-${u}`, `frueh-${u}`])];
 const MINUTE = 60 * TICKS_PRO_SEKUNDE;
+for (const w of env.BALANCE_WERTE?.split(',').filter(Boolean) ?? []) {
+  const [name, wert] = w.split('='), [gruppe, feld] = name.split('.');
+  const g = (config as unknown as Record<string, Record<string, number>>)[gruppe];
+  if (g?.[feld] === undefined) throw new Error(`unbekannter Wert ${name}`);
+  g[feld] = Number(wert);
+}
 
 function kiA(p: number, profil: Profil, variante: string): KI {
   const [art, was] = variante.split('-') as [string, Forschung];
@@ -28,9 +36,18 @@ function kiA(p: number, profil: Profil, variante: string): KI {
   return new KI(p, name as Profil);
 }
 
+function naehe(s: Sim, p: number) {
+  const v = s.vortex(1 - p), z = config.GEBIET.zone;
+  let best = Infinity;
+  s.gebiet.herr.forEach((h, i) => {
+    if (h === p + 1) best = Math.min(best, Math.hypot((i % ZW) * z + 1 - v.x - 1, Math.floor(i / ZW) * z + 1 - v.y - 1));
+  });
+  return Math.round(best);
+}
+
 async function partie(seed: number, variante: string, seiteA: number, profil: Profil) {
   const s = new Sim(seed, { wechselnd: true });
-  const ki = [0, 1].map((p) => (p === seiteA ? kiA(p, profil, variante) : new KI(p, profil)));
+  const ki = [0, 1].map((p) => (p === seiteA ? kiA(p, profil, variante) : new KI(p, variante === 'gemischt' ? PROFILE[(PROFILE.indexOf(profil) + 1) % 3] : profil)));
   const anteil = () => { const a = s.gebiet.anteile(); return Math.round(((a[seiteA] - a[1 - seiteA]) * 1000) / (ZW * ZH)) / 10; };
   const vorsprung: number[] = []; // Gebiet A minus Gebiet B in % der Karte, alle 10 Minuten
   while (s.sieger < 0) {
@@ -41,7 +58,9 @@ async function partie(seed: number, variante: string, seiteA: number, profil: Pr
   }
   const seite = (p: number) => ({ f: s.seiten[p].forschung, geliefert: s.seiten[p].geliefert, posten: s.posten(p) });
   return {
-    variante, seed, seiteA, profil,
+    variante, seed, seiteA, profil, werte: env.BALANCE_WERTE ?? '',
+    // so nah (in Feldern) ist jede Seite dem gegnerischen Vortex gekommen
+    naehe: [seiteA, 1 - seiteA].map((p) => naehe(s, p)),
     sieger: s.sieger === 2 ? 'unentschieden' : s.sieger === seiteA ? 'A' : 'B',
     grund: s.grund, minute: Math.round(s.tick / MINUTE), gebiet: anteil(), vorsprung,
     a: seite(seiteA), b: seite(1 - seiteA),
