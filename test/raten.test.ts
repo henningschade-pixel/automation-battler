@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { raten } from '../src/ansicht/texte';
 import type { Forschung } from '../src/config';
 
-const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0, gebaeude: 0 };
+const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0};
 const werte = (art: Parameters<typeof raten>[0], f: Partial<Record<Forschung, number>> = {}) => Object.fromEntries(raten(art, { ...ohne, ...f }));
 
 describe('Raten in der Infokarte', () => {

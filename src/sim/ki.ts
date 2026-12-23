@@ -57,18 +57,15 @@ export class KI {
     const liste = (KI_PROFILE[this.profil].reihenfolge as readonly Forschung[]).filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel', 'gebaeude'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
+      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
-    // wird der Platz für Gebäude knapp, geht das Limit vor
-    const eng = !this.ohne.includes('gebaeude') && FORSCHUNG.gebaeude[f.gebaeude] !== undefined && s.gebaeude(this.p) > s.gebaeudeMax(this.p) - 12;
-    if (eng) was = 'gebaeude';
     if (!was) return;
     const kosten = FORSCHUNG[was][f[was]];
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
-    if (!eng) this.forschung++;
+    this.forschung++;
   }
 
   // ---------- Ausbau: höchstens ein Vorhaben je Zug ----------

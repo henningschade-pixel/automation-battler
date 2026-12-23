@@ -105,7 +105,6 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Stufe 3 | Färber, Form 3 | 300 |
 | Stufe 4 | Form 4 | 800 |
 | Stufe 5 | Form 5 | 1.600 |
-| Gebäudeanzahl, 5 Schritte (Henning, 23.12.2026) | 40 → 60, 90, 130, 180, 250 Extraktoren und Maschinen | 100, 200, 400, 800, 1.600 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 50, 100, 400, 1.200 |
 | Postenlimit, 9 Schritte | je ein weiterer Frontposten | 80, 160, 250, 350, 450, 600, 900, 1.300, 1.800 |
 | Bandtempo, 3 Schritte | 60 → 75 → 100 → 120 Stück/min | 200, 800, 2.500 |

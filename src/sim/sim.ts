@@ -1,5 +1,5 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, GEBAEUDE_MAX, GEZAEHLT } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4 } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
@@ -126,7 +126,7 @@ export class Sim {
     const n4 = this.teams.length;
     this.lebt = this.teams.map(() => true);
     this.seiten = this.teams.map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, gebaeude: 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
@@ -232,20 +232,7 @@ export class Sim {
       stufe: this.stufe(p),
       posten: art === 'posten' ? this.posten(p) : 0,
       postenMax: 1 + this.seiten[p].forschung.posten,
-      gebaeude: GEZAEHLT.includes(art) ? this.gebaeude(p) : 0,
-      gebaeudeMax: this.gebaeudeMax(p),
     }) === null;
-  }
-
-  /** gezählte Gebäude der Fabrik */
-  gebaeude(p: number) {
-    let n = 0;
-    for (const b of this.bauten.values()) if (b.p === p && GEZAEHLT.includes(b.art)) n++;
-    return n;
-  }
-
-  gebaeudeMax(p: number) {
-    return this.frei ? Infinity : GEBAEUDE_MAX[this.seiten[p].forschung.gebaeude];
   }
 
   /** Darf die Seite hier bauen? */
