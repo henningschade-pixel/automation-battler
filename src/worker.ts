@@ -131,7 +131,6 @@ function melde() {
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
         id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' ? sim.eingaenge(b) : undefined,
-        offen: b.art === 'vortex' ? sim.offeneEingaenge(b.p) : undefined,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });

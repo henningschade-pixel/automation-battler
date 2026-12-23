@@ -23,7 +23,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
   faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
-  vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den grün markierten Eingängen; weitere lassen sich erforschen und dann per Klick an den Rand setzen. Anklicken öffnet die Forschung.',
+  vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
   posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
 
@@ -68,7 +68,6 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
   { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren)` },
-  { was: 'eingang', name: 'Vortex-Eingänge', wirkung: (n) => `jetzt ${n + 1} von ${FORSCHUNG.eingang.length + 1}` },
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` },
   { was: 'frontTempo', name: 'Frontposten-Tempo', wirkung: (n) => `jetzt ${Math.round((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[n])} Formen je Minute` },
 ];

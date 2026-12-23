@@ -1,6 +1,6 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS } from '../config';
-import { postenEingang, RAND_STELLEN, ueblich, vortexEingaenge } from './anschluss';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS } from '../config';
+import { postenEingang, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
@@ -41,7 +41,6 @@ export class KI {
     const vorher = `${s.stand},${s.seiten[this.p].punkte}`;
     this.pflege(s);
     this.forsche(s);
-    this.setzeEingaenge(s);
     this.zuwenigPunkte(s);
     if (!this.baueAus(s)) this.stelleUm(s);
     if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
@@ -56,27 +55,15 @@ export class KI {
     const liste = (KI_PROFILE[this.profil].reihenfolge as readonly Forschung[]).filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
+      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
     if (!was) return;
-    // sind alle Eingänge des Vortex belegt und Linien ohne Weg dorthin, geht ein weiterer Eingang vor
-    const direkt = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.art === 'vortex' && !a.muendet)).length;
-    const ohne = this.linien.filter((l) => !l.abnehmer.some((a) => a.art === 'vortex')).length;
-    const eng = !this.ohne.includes('eingang') && ohne > 0 && direkt > f.eingang && f.eingang < KI_EINGAENGE && s.seiten[this.p].punkte >= FORSCHUNG.eingang[f.eingang];
-    if (eng) return void s.anwenden({ t: 'research', p: this.p, was: 'eingang' });
     const kosten = FORSCHUNG[was][f[was]];
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
     this.forschung++;
-  }
-
-  /** erforschte Vortex-Eingänge an die übliche Stelle setzen, sonst an die nächste freie */
-  private setzeEingaenge(s: Sim) {
-    const belegt = s.seiten[this.p].plaetze, front = s.front(this.p);
-    const wahl = [...VORTEX_PLAETZE.map((_, n) => ueblich(front, n)), ...Array.from({ length: RAND_STELLEN }, (_, n) => n)];
-    for (const platz of wahl) if (s.offeneEingaenge(this.p) > 0 && !belegt.includes(platz)) s.anwenden({ t: 'eingang', p: this.p, platz });
   }
 
   // ---------- Ausbau: höchstens ein Vorhaben je Zug ----------
@@ -417,7 +404,7 @@ export class KI {
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen Platz lassen, auch vor den noch nicht erforschten
     const v = s.vortex(this.p);
-    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), VORTEX_PLAETZE.length)) sperre.add(nachbar(e.f, gegen(e.d)));
+    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p))) sperre.add(nachbar(e.f, gegen(e.d)));
     for (const breite of KI_BREITEN) {
       if (breite > hoechstens) continue;
       const m = this.setzeBlock(s, stufe, vor, parallel(basis, breite), breite, anker, sperre);
