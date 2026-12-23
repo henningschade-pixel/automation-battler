@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORSCHUNG, GEBIET, STUFEN } from '../src/config';
+import { FORSCHUNG, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
 import { druckVon, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
@@ -70,7 +70,7 @@ describe('Front', () => {
 
   it('nach 40 Minuten entscheidet der Gebietsanteil', () => {
     const s = neu();
-    s.tick = GEBIET.zeitlimit - 5;
+    s.tick = SIEG.wert * 60 * TICKS_PRO_SEKUNDE - 5;
     s.gebiet.herr[s.gebiet.herr.indexOf(0)] = 1;
     lauf(s, 5);
     expect([s.sieger, s.grund]).toEqual([0, 'zeit']);

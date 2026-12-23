@@ -121,6 +121,10 @@ Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich s
 | Blau | nahe der Mittellinie, umkämpft | Stufe 4 |
 | Stern, Grün | Kartenmitte, umkämpft | Stufe 5 |
 
+**Löcher (Henning, 23.12.2026):** unbebaubare Flächen, zwei Felder breit, nur mit ausgebauter Brücke zu überqueren; außen herum geht es immer. Lage in `KARTE.loecher`.
+
+**Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
+
 ## Technik
 
 Der Spielkern wird neu geschrieben, das Gerüst drumherum übernommen. Sechseck-Geometrie, Steine und Farbkreislauf stecken heute in fast jeder Datei von Simulation, KI und Anzeige. Ein Rückbau wäre mehr Arbeit als ein sauberer Kern.

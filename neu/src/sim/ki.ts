@@ -76,7 +76,7 @@ export class KI {
     for (const l of [...this.linien].sort((a, b) => a.module.length - b.module.length)) {
       const n = l.module.length + 1;
       // ein vergeblicher Versuch reißt die Leitungen ab und legt sie neu: selten, sonst kommt nie Ware an
-      if (n <= hoechste && this.versuche(s, `hoch${this.linien.indexOf(l)}`, () => this.verlaengere(s, l), 180)) return true;
+      if (n <= hoechste && this.versuche(s, `hoch${this.linien.indexOf(l)}`, () => this.verlaengere(s, l), l.abnehmer.length ? 90 : 20)) return true;
     }
     // 2. Abnehmer für freie Ausgänge
     if (this.linien.some((l, i) => this.versuche(s, `ab${i}`, () => this.verteile(s, l, i)))) return true;
@@ -426,7 +426,7 @@ export class KI {
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
     const v = s.vortex(this.p);
-    for (const e of vortexEingaenge(v.x, v.y, this.p, VORTEX_PLAETZE.length)) if (!ziel.has(e.f)) sperre.add(nachbar(e.f, gegen(e.d)));
+    for (const e of vortexEingaenge(v.x, v.y, this.p, 1 + s.seiten[this.p].forschung.eingang)) if (!ziel.has(e.f)) sperre.add(nachbar(e.f, gegen(e.d)));
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
     const eng = (f: number) => (rand[f] ? 5 : 0);

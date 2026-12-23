@@ -2,7 +2,7 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, STUFEN, UNTERGRUND_LAENGE } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
@@ -13,6 +13,7 @@ import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
+import { lochKarte } from './sim/karte';
 import { KLASSISCH, Satz, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
@@ -70,6 +71,7 @@ let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, 
 let beendet = false;
 
 // ---------- Kamera ----------
+const LOCH = lochKarte();
 function einpassen(ganz: boolean) {
   const { width, height } = karte.app.screen;
   // Start: beide Vorkommen an der Basis samt Namen im Bild
@@ -99,6 +101,7 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     belegt: (f) => (art === 'verteiler' || art === 'filter' ? !ersetzbar(f) : true) && !(art === 'filter' && eigenerFilter(f)) && karte.belegt.has(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
+    loch: (f) => !lasttest() && !!LOCH[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
     posten: stand.posten,
     postenMax: 1 + stand.forschung.posten,
@@ -246,7 +249,7 @@ function vorschau() {
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
   if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
-  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + (nein && !b ? nein : werkzeug ? grundhinweis : ruhehinweis());
+  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && LOCH[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
@@ -704,7 +707,8 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     zeigeForschung();
     if (geaendert) vorschau();
     const s = Math.floor(m.tick / 20);
-    $('zeit').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} von ${GEBIET.zeitlimit / 20 / 60}:00`;
+    const uhr = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('zeit').textContent = m.sieg.art === 'zeit' ? `${uhr} von ${m.sieg.wert}:00` : uhr;
     const zonen = [1, 2].map((p) => m.herr.filter((h) => h === p).length);
     ($('anteil0') as HTMLElement).style.width = `${(100 * zonen[0]) / m.herr.length}%`;
     ($('anteil1') as HTMLElement).style.width = `${(100 * zonen[1]) / m.herr.length}%`;
@@ -715,7 +719,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
       $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : gewonnen ? 'Gewonnen' : 'Verloren';
       $('endtext').textContent = m.grund === 'vortex'
         ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
-        : `Zeit abgelaufen. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[zu ? 0 : ich]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[zu ? 1 : 1 - ich]}.`;
+        : `${m.grund === 'zeit' ? 'Zeit abgelaufen' : `${m.sieg.wert} % der Karte erreicht`}. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[zu ? 0 : ich]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[zu ? 1 : 1 - ich]}.`;
       if (m.auswertung) zeigeAuswertung(m.auswertung);
       menue.zu();
       $('ende').hidden = false;

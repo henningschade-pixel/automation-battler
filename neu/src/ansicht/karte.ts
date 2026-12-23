@@ -6,6 +6,7 @@ import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
 import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
+import { lochKarte } from '../sim/karte';
 import { warenTextur } from './waren';
 
 export const T = 32; // Weltmaß je Feld
@@ -74,6 +75,18 @@ export class Karte {
     for (let y = 0; y <= H; y++) g.moveTo(0, y * T).lineTo(W * T, y * T);
     g.stroke({ width: 1, color: 0x262e4d });
     this.grund.addChild(g);
+    // Löcher: dunkle Grube mit hellem Rand an den Kanten
+    const loch = lochKarte(), grube = new Graphics();
+    loch.forEach((l, f) => {
+      if (!l) return;
+      const x = (f % W) * T, y = Math.floor(f / W) * T;
+      grube.rect(x, y, T, T).fill(0x030405);
+      if (!loch[f - W]) grube.rect(x, y, T, T * 0.22).fill(0x4a5663);
+      if (!loch[f + W]) grube.rect(x, y + T - 2, T, 2).fill(0x4a5663);
+      if (f % W === 0 || !loch[f - 1]) grube.rect(x, y, 3, T).fill(0x4a5663);
+      if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(0x4a5663);
+    });
+    this.grund.addChild(grube);
     vorkommen.forEach((w, f) => {
       if (!w) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
