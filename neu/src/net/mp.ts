@@ -1,3 +1,4 @@
+import type { Sieg } from '../config';
 // Online-Partie: Raum, Beitreten, Wiederaufnahme. Übernommen aus dem alten Spiel.
 // Ablauf: hello (Gast tritt bei) → start (Startwert und bisherige Befehle) → rahmen … ; cmd und ctl vom Gast,
 // need (ab Tick n erneut), desync (Prüfsumme weicht ab → Neuaufbau), bye.
@@ -15,6 +16,7 @@ export interface Partie {
   room: Room;
   started: boolean;
   seed: number;
+  sieg?: Sieg; // Wahl des Gastgebers
   log: Eintrag[]; // nur beim Gastgeber
   upTo: number;
   tempo: number; // zuletzt gemeldet
@@ -36,6 +38,8 @@ export interface Hooks {
   start(): void;
   /** zurück zum Spiel gegen die KI */
   solo(): void;
+  /** gewählte Siegbedingung; fehlt sie, gilt der Standard */
+  sieg?(): Sieg | undefined;
 }
 
 const KEY = 'abattler-neu-mp';
@@ -50,14 +54,14 @@ export function mpInit(hooks: Hooks) {
 function zumWorker(rolle: 'gastgeber' | 'gast', log: Eintrag[], upTo: number, tempo: number) {
   gen++;
   H.start();
-  H.worker({ t: 'netz', rolle, seed: MP!.seed, log, upTo, tempo, da: MP!.room.online() });
+  H.worker({ t: 'netz', rolle, seed: MP!.seed, log, upTo, tempo, da: MP!.room.online(), sieg: MP!.sieg });
 }
 
 function save() {
   if (!MP?.started) return;
-  const { code, host, seed, log, upTo } = MP;
+  const { code, host, seed, log, upTo, sieg } = MP;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, ts: Date.now(), v: BUILD }));
+    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, ts: Date.now(), v: BUILD }));
   } catch { /* Speicher voll oder gesperrt: dann ohne Wiederaufnahme */ }
 }
 export function mpForget() {
@@ -65,7 +69,7 @@ export function mpForget() {
     localStorage.removeItem(KEY);
   } catch { /* gesperrt */ }
 }
-export function mpSaved(): { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number } | null {
+export function mpSaved(): { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg } | null {
   try {
     const sv = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (sv && sv.code && Array.isArray(sv.log) && sv.v === BUILD && Date.now() - sv.ts < 6 * 3600e3) return sv;
@@ -116,6 +120,7 @@ async function open(code: string, host: boolean): Promise<boolean> {
       if (d.v !== BUILD) return alteVersion('Der Gastgeber');
       MP!.started = true;
       MP!.seed = d.seed;
+      MP!.sieg = d.sieg;
       MP!.upTo = d.upTo;
       H.status(null);
       zumWorker('gast', d.log, d.upTo, d.tempo);
@@ -150,8 +155,9 @@ async function open(code: string, host: boolean): Promise<boolean> {
 
 const neuerSeed = () => (Math.random() * 2 ** 31) | 0; // außerhalb der Simulation erlaubt
 
-function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1) {
+function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1, sieg = H.sieg?.()) {
   const m = MP!;
+  m.sieg = sieg;
   Object.assign(m, { started: true, seed, log, upTo, tempo });
   H.status(null);
   zumWorker('gastgeber', [...log], upTo, tempo);
@@ -161,7 +167,7 @@ function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1) {
 
 function sendStart() {
   const m = MP!;
-  emit('start', { v: BUILD, seed: m.seed, log: m.log, upTo: m.upTo, tempo: m.tempo });
+  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, log: m.log, upTo: m.upTo, tempo: m.tempo });
 }
 function sendFrom(from: number) {
   const m = MP!;
@@ -285,7 +291,7 @@ export async function mpResume() {
   if (!sv.host) return mpJoin(sv.code);
   H.status(raum(sv.code), '<p>Partie wird fortgesetzt …</p>', [abbrechen]);
   if (!(await open(sv.code, true))) return;
-  begin(sv.seed, sv.log, sv.upTo, 0); // fortgesetzte Partie startet angehalten
+  begin(sv.seed, sv.log, sv.upTo, 0, sv.sieg); // fortgesetzte Partie startet angehalten
   H.status(raum(sv.code), `<p>Die Partie ist wiederhergestellt und angehalten. Dein Mitspieler verbindet sich von selbst wieder oder gibt den Code erneut ein.</p><p class="code">${sv.code.toUpperCase()}</p>`, [{ text: 'Weiter', wichtig: true, tu: () => H.status(null) }]);
 }
 

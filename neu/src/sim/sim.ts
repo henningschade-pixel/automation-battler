@@ -1,9 +1,9 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
-import { vorkommenKarte } from './karte';
+import { lochKarte, vorkommenKarte } from './karte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, felder, gegen, H, richtung, W } from './raster';
 import { bauverbot } from './regeln';
@@ -17,6 +17,13 @@ export type Befehl =
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; was: Forschung };
+
+/** auch Werte aus dem Netz: alles Unbekannte wird zum Standard */
+function gueltig(w?: Sieg): Sieg {
+  if (w?.art === 'zerstoerung') return { art: 'zerstoerung', wert: 0 };
+  if ((w?.art === 'zeit' || w?.art === 'gebiet') && w.wert >= 1) return { art: w.art, wert: Math.min(Math.floor(w.wert), w.art === 'gebiet' ? 100 : 600) };
+  return { ...SIEG };
+}
 
 export interface Bau {
   id: number;
@@ -59,7 +66,8 @@ export interface Seite {
 }
 
 export interface Optionen {
-  ohneVorkommen?: boolean;
+  ohneVorkommen?: boolean; // Werkbank für Tests: ohne Vorkommen und Löcher
+  sieg?: Sieg;
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
@@ -70,6 +78,8 @@ const filterWert = (w = 0) => (Number.isSafeInteger(w) && w > 0 ? w : 0);
 export class Sim {
   tick = 0;
   vorkommen: number[];
+  loch: Uint8Array;
+  readonly sieg: Sieg;
   bauten = new Map<number, Bau>();
   belegt = new Int32Array(W * H); // Gebäude-ID je Feld
   unter = new Int32Array(W * H); // Untergrund: ID des Einstiegs, dessen Weg hier läuft
@@ -79,7 +89,7 @@ export class Sim {
   seiten: Seite[];
   gebiet = new Gebiet();
   sieger = -1; // 0, 1 oder 2 = unentschieden
-  grund: '' | 'vortex' | 'zeit' = '';
+  grund: '' | 'vortex' | 'zeit' | 'gebiet' = '';
   readonly frei: boolean;
   readonly uebung: boolean;
   readonly satz: Satz;
@@ -95,6 +105,8 @@ export class Sim {
     }));
     this.satz = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
     this.ziele = stufenWaren(this.satz);
+    this.sieg = gueltig(opt.sieg);
+    this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : lochKarte();
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : vorkommenKarte(seed, this.satz);
     const { x, y } = KARTE.vortex, n = GEBAEUDE.vortex.breit;
     this.setze('vortex', 0, x, y, 0);
@@ -155,6 +167,7 @@ export class Sim {
       belegt: (f) => !!this.belegt[f],
       eigen: (f) => this.eigen(p, f),
       vorkommen: (f) => this.vorkommen[f],
+      loch: (f) => !!this.loch[f],
       stufe: this.stufe(p),
       posten: art === 'posten' ? this.posten(p) : 0,
       postenMax: 1 + this.seiten[p].forschung.posten,
@@ -271,7 +284,7 @@ export class Sim {
       for (const l of e.neu) {
         const n = GEBAEUDE.posten.breit, x = W - l.x - n, y = H - l.y - n;
         const fs = felder('posten', x, y, 0)!;
-        if (fs.every((f) => !this.belegt[f] && this.gebiet.besitzer(f) === 2)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
+        if (fs.every((f) => !this.belegt[f] && !this.loch[f] && this.gebiet.besitzer(f) === 2)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
       }
     }
   }

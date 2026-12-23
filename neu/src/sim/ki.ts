@@ -321,7 +321,7 @@ export class KI {
   }
 
   private nutzbar(s: Sim, f: number) {
-    return f >= 0 && !s.belegt[f] && !s.vorkommen[f] && s.eigen(this.p, f);
+    return f >= 0 && !s.belegt[f] && !s.vorkommen[f] && !s.loch[f] && s.eigen(this.p, f);
   }
 
   private rand?: Uint8Array;

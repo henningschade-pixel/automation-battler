@@ -54,6 +54,12 @@ export const KARTE = {
     { ware: 'SuSuSuSu', x: 44, y: 26, r: 2.3 }, // Kartenmitte
     { ware: 'gruen', x: 44, y: 34, r: 2.3 },
   ],
+  // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder breit:
+  // erst eine ausgebaute Brücke kommt hinüber, außen herum geht es immer.
+  loecher: [
+    { x: 28, y: 20, b: 2, h: 20 }, // vor der Basis, kürzt den Weg in die Mitte
+    { x: 36, y: 3, b: 2, h: 15 }, // vor dem blauen Vorkommen
+  ],
 } as const;
 
 /** Gebiet in Zonen zu zone × zone Feldern; Besitzwert von -max (Seite 1) bis +max (Seite 0) */
@@ -64,8 +70,11 @@ export const GEBIET = {
   startRadius: 11, // um den Vortex, in Feldern
   alle: 5, // Ticks zwischen zwei Verrechnungen
   verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
-  zeitlimit: 40 * 60 * TICKS_PRO_SEKUNDE, // danach entscheidet der Gebietsanteil
 } as const;
+
+/** zerstoerung: nur der gefallene Vortex; zeit: nach wert Minuten entscheidet das Gebiet; gebiet: wer wert % der Karte hält */
+export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet'; wert: number }
+export const SIEG: Sieg = { art: 'zeit', wert: 40 };
 
 /** staerke: Druck in der Mitte; reichweite: Felder, nach denen er auf 37 % gefallen ist */
 export const FRONTPOSTEN = { staerke: 8, reichweite: 11, takt: 60, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;

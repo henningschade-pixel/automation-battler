@@ -1,3 +1,4 @@
+import type { Sieg } from './config';
 // Nachrichten zwischen Anzeige und Simulation (Web Worker)
 import type { Forschung, Profil } from './config';
 import type { Eintrag, Rahmen } from './net/gleichlauf';
@@ -9,9 +10,9 @@ export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner }
+  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg }
   // Online-Partie
-  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean }
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean; sieg?: Sieg }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
   | { t: 'fern'; c: unknown } // beim Gastgeber: Befehl des Gasts
   | { t: 'da'; da: boolean }; // beim Gastgeber: ist der Mitspieler verbunden?
@@ -90,7 +91,8 @@ export type VonWorker =
       posten: number;
       warnungen: number[]; // Felder, auf denen eine Form nicht angenommen wird
       sieger: number; // -1 = läuft
-      grund: '' | 'vortex' | 'zeit';
+      grund: '' | 'vortex' | 'zeit' | 'gebiet';
+      sieg: Sieg;
       ich: number; // eigene Seite
       auswertung: Auswertung | null; // erst nach Spielende
     };
