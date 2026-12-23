@@ -6,14 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vitest run --dir neu/test",
+    "test": "vitest run --dir test",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "playwright-core": "^1.66.0",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^3.2.7"

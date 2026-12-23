@@ -110,8 +110,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ${kartenWahl(lage)}
       ${siegWahl(wahl.sieg)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
-      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Zu zweit online')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div>
-      <p class="unter"><a href="../">Zum bisherigen Spiel</a></p></div>`;
+      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Zu zweit online')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>`;
   }
 
   function duell(lage: Lage) {

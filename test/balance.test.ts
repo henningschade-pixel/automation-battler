@@ -1,5 +1,5 @@
 // Testreihen zum Balancing der Upgrades, KI gegen KI. Läuft nur auf Wunsch und dauert lange:
-//   BALANCE_AUS=serie.jsonl BALANCE_PARTIEN=16 BALANCE_TEIL=0/4 npx vitest run --dir neu/test balance
+//   BALANCE_AUS=serie.jsonl BALANCE_PARTIEN=16 BALANCE_TEIL=0/4 npx vitest run --dir test balance
 // Je Variante spielt Seite A mit geänderter Forschung gegen die unveränderte KI, je Startwert auf beiden Seiten.
 // ohne-X: A erforscht X nie. frueh-X: A kauft zwei Schritte X gleich nach den ersten beiden Forschungen.
 // BALANCE_VARIANTEN wählt aus (mit Komma getrennt). Auswertung: BALANCE_LESEN=a.jsonl,b.jsonl

@@ -1,1 +1,1 @@
-{ "compilerOptions": { "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "noEmit": true, "lib": ["ES2022","DOM","DOM.Iterable","WebWorker"], "types": ["vite/client"], "skipLibCheck": true }, "include": ["src", "neu/src", "neu/test"] }
+{ "compilerOptions": { "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "noEmit": true, "lib": ["ES2022","DOM","DOM.Iterable","WebWorker"], "types": ["vite/client"], "skipLibCheck": true }, "include": ["src", "test"] }
