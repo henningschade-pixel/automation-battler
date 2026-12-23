@@ -4,7 +4,7 @@ import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
@@ -231,7 +231,7 @@ function vorschau() {
   if (werkzeug === 'untergrund') {
     if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir: b?.art === 'band' ? b.dir : dir, ok: !inKarte(x, y) || !fest(feld(x, y)), einstieg: true }]);
     const weg = grabung(x, y);
-    $('hinweis').textContent = weg ? `${weg.length} von höchstens ${maxLaenge()} Feldern.` : `Hier geht kein Brückenende: höchstens ${maxLaenge()} Felder dazwischen (mehr im Vortex erforschen).`;
+    $('hinweis').textContent = weg ? `Überspringt ${felderWort(weg.length)} (höchstens ${maxLaenge()}).` : `Hier geht kein Brückenende: höchstens ${felderWort(maxLaenge())} dazwischen (mehr im Vortex erforschen).`;
     return karte.vorschau(
       [{ art: 'untergrund', x: einstieg[0], y: einstieg[1], dir, ok: true, einstieg: true }, { art: 'untergrund', x, y, dir, ok: !!weg, einstieg: false }],
       weg ?? [],

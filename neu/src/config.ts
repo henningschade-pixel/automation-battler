@@ -36,7 +36,7 @@ export const GEBAEUDE = {
 } as const;
 
 /** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte, je Ausbauschritt (FORSCHUNG.tunnel) */
-export const UNTERGRUND_LAENGE = [10, 16, 24, 32] as const;
+export const UNTERGRUND_LAENGE = [1, 2, 3, 4] as const;
 
 /**
  * Karte. Alles gilt für Seite 0; Seite 1 ist um 180° gedreht.
@@ -101,8 +101,8 @@ export const UEBUNG = [
 
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern in den Vortex; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 6, vortexLinien: 6, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'maschine', 'posten', 'druck'] },
-  aggressiv: { name: 'Aggressiv', linien: 6, vortexLinien: 6, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'druck', 'posten', 'druck'] },
-  oekonom: { name: 'Ökonom', linien: 7, vortexLinien: 7, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
+  normal: { name: 'Normal', linien: 6, vortexLinien: 6, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'maschine', 'posten', 'druck'] },
+  aggressiv: { name: 'Aggressiv', linien: 6, vortexLinien: 6, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'druck', 'posten', 'druck'] },
+  oekonom: { name: 'Ökonom', linien: 7, vortexLinien: 7, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;
