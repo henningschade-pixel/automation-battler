@@ -45,7 +45,7 @@ export class Karte {
   private hervor = 0; // Brücke unter der Maus
 
   async init(host: HTMLElement) {
-    await this.app.init({ resizeTo: host, background: '#12161a', antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
+    await this.app.init({ resizeTo: host, background: '#10142a', antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
@@ -69,10 +69,10 @@ export class Karte {
     this.offen = [];
     this.namen = [];
     const g = new Graphics();
-    g.rect(0, 0, W * T, H * T).fill(0x1a2027);
+    g.rect(0, 0, W * T, H * T).fill(0x191f38);
     for (let x = 0; x <= W; x++) g.moveTo(x * T, 0).lineTo(x * T, H * T);
     for (let y = 0; y <= H; y++) g.moveTo(0, y * T).lineTo(W * T, y * T);
-    g.stroke({ width: 1, color: 0x262e37 });
+    g.stroke({ width: 1, color: 0x262e4d });
     this.grund.addChild(g);
     vorkommen.forEach((w, f) => {
       if (!w) return;
