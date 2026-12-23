@@ -1,5 +1,5 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
-import { DRUCK_PLUS, FRONTPOSTEN, GEBIET, STUFEN, TICKS_PRO_SEKUNDE, VORTEX_DRUCK } from '../config';
+import { FRONTPOSTEN, FRONTPOSTEN_TAKT, GEBIET, STUFEN, TICKS_PRO_SEKUNDE, VORTEX_DRUCK } from '../config';
 import { W, ZH, ZW } from './raster';
 
 export { ZH, ZW };
@@ -58,15 +58,15 @@ const wucht = (p: number) => (p > 0 ? Math.trunc((p * isqrt(p * 100)) / 100) : 0
 /** Druck eines Gebäudes in seiner Mitte (mal 10) und seine Reichweite */
 export function druckVon(s: Sim, b: Bau): [number, number] {
   if (b.art === 'vortex') return [VORTEX_DRUCK.staerke * 10, VORTEX_DRUCK.reichweite];
-  if (b.art !== 'posten' || !b.kraft) return [0, FRONTPOSTEN.reichweite];
-  const roh = Math.trunc((FRONTPOSTEN.staerke * 10 * b.kraft * b.aufbau) / FRONTPOSTEN.aufbau);
-  return [Math.trunc((roh * (100 + DRUCK_PLUS * s.seiten[b.p].forschung.druck)) / 100), FRONTPOSTEN.reichweite];
+  if (b.art !== 'posten' || !b.schub) return [0, FRONTPOSTEN.reichweite];
+  return [Math.trunc((FRONTPOSTEN.staerke * 10 * b.schub * b.aufbau) / (1000 * FRONTPOSTEN.aufbau)), FRONTPOSTEN.reichweite];
 }
 
 /** Frontposten verbrauchen Formen; die beste zuerst */
 export function postenSchritt(s: Sim) {
   for (const b of s.bauten.values()) {
     if (b.art !== 'posten') continue;
+    const tempo = s.seiten[b.p].forschung.frontTempo;
     if (b.brennt > 0) b.brennt--;
     if (!b.brennt) {
       let stufe = b.uebung;
@@ -75,9 +75,13 @@ export function postenSchritt(s: Sim) {
         b.vorrat.splice(b.vorrat.indexOf(stufe), 1);
       }
       b.kraft = stufe ? STUFEN[stufe - 1].druck : 0;
-      if (stufe) b.brennt = FRONTPOSTEN.takt;
+      if (stufe) b.brennt = FRONTPOSTEN_TAKT[tempo];
     }
     if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau++;
+    // wer doppelt so schnell verbraucht, drückt doppelt so stark
+    const ziel = Math.trunc((1000 * b.kraft * FRONTPOSTEN_TAKT[0]) / FRONTPOSTEN_TAKT[tempo]);
+    // ausgebautes Tempo ohne genug Nachschub liefe stoßweise: geglättet zählt nur, was wirklich verbraucht wird
+    b.schub += tempo ? Math.trunc((ziel - b.schub) / 32) : ziel - b.schub;
   }
 }
 

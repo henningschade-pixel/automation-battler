@@ -53,6 +53,7 @@ export interface Bau {
   // Frontposten
   vorrat: number[]; // wartende Formen als Stufen
   brennt: number; // Ticks, die die laufende Form noch reicht
+  schub: number; // Druckleistung in Tausendsteln eines Stücks der Stufe 1 bei Grundtempo
   kraft: number; // Druckfaktor der laufenden Form, 0 = keine
   aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
   uebung: number; // Übungsgegner: feste Stufe ohne Nachschub, 0 = normaler Posten
@@ -103,7 +104,7 @@ export class Sim {
     this.frei = !!opt.frei;
     this.uebung = !!opt.uebung;
     this.seiten = [0, 1].map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, druck: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
@@ -172,7 +173,7 @@ export class Sim {
     const b: Bau = {
       id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter'), filter, felder: felder(art, x, y, dir, spiegel)!,
       ware: 0, alter: 0, rr: 0, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
-      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, kraft: 0, aufbau: 0, uebung: 0,
+      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, schub: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
     this.bauten.set(b.id, b);
     this.stand++;
@@ -339,7 +340,7 @@ export class Sim {
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rr,
-        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.kraft, b.aufbau, b.uebung, b.filter].forEach(add);
+        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.aufbau, b.uebung, b.filter].forEach(add);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
     for (const s of this.seiten) {

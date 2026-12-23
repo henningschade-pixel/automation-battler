@@ -53,7 +53,7 @@ export class KI {
     const liste = KI_PROFILE[this.profil].reihenfolge, f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'maschine', 'druck', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
+      const offen = (['stufe', 'posten', 'band', 'maschine', 'frontTempo', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }

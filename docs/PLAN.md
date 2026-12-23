@@ -85,7 +85,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
-- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Forschung.
+- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Verbrauch: Die Forschung „Frontposten-Tempo“ lässt ihn schneller verbrauchen (20 bis 80 Formen je Minute) und damit stärker drücken. Band, Eingang und Verbrauch begrenzen sich gegenseitig (Henning, 23.12.2026).
 - Der Druck fällt mit der Entfernung exponentiell ab und baut sich nach dem Bau über 45 Sekunden auf.
 - Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
 - Jede Seite beginnt mit einem Frontposten und kann bis zu zehn freischalten.
@@ -106,7 +106,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Postenlimit, 9 Schritte | je ein weiterer Frontposten | 40, 80, 150, 250, 400, 600, 900, 1.300, 1.800 |
 | Bandtempo, 3 Schritte | 60 → 75 → 100 → 120 Stück/min | 200, 800, 2.500 |
 | Maschinentempo, 3 Schritte | je +25 % für Extraktor und Maschinen | 200, 800, 2.500 |
-| Druckstärke, 4 Schritte | je +20 % | 300, 900, 2.000, 4.000 |
+| Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 300, 900, 2.000, 4.000 |
 
 Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
 
