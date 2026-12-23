@@ -1,9 +1,13 @@
 // Oberfläche: Kamera, Bauleiste, Eingabe, Infokarte, Zielleiste.
-import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, KI_PROFILE, STUFEN, UNTERGRUND_LAENGE } from './config';
+import '@fontsource-variable/figtree';
+import '@fontsource-variable/fredoka';
+import './stil.css';
+import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
+import { baueMenue, Wahl } from './ansicht/menue';
 import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
@@ -29,10 +33,18 @@ const sende = (m: AnWorker) => {
 let ich = 0; // eigene Seite: 0 Blau, 1 Rot (nur als Gast einer Online-Partie)
 
 type Werkzeug = Art | 'abriss' | 'auswahl' | null;
-const WERKZEUGE: [Werkzeug, string, string][] = [
-  ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Brücke'], ['muell', '5', 'Müll'],
-  ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['posten', '0', 'Frontposten'], ['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'],
+// je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
+const GRUPPEN: [Werkzeug, string, string][][] = [
+  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Brücke'], ['muell', '5', 'Müll']],
+  [['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
+  [['posten', '0', 'Frontposten']],
+  [['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen']],
 ];
+const WERKZEUGE = GRUPPEN.flat();
+const SYMBOL: Partial<Record<NonNullable<Werkzeug>, string>> = {
+  auswahl: '<svg viewBox="0 0 16 16"><path d="M1 1h4v2H3v2H1zm6 0h2v2H7zm4 0h4v4h-2V3h-2zM1 7h2v2H1zm12 0h2v2h-2zM1 11h2v2h2v2H1zm6 2h2v2H7zm6-2h2v4h-4v-2h2z"/></svg>',
+  abriss: '<svg viewBox="0 0 16 16"><path d="M3 1 8 6l5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5-5-5z"/></svg>',
+};
 
 let werkzeug: Werkzeug = null;
 let dir = 0;
@@ -61,9 +73,10 @@ let beendet = false;
 function einpassen(ganz: boolean) {
   const { width, height } = karte.app.screen;
   // Start: beide Vorkommen an der Basis samt Namen im Bild
-  const z = ganz ? Math.min(width / (W * T), height / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
+  const oben = 80, unten = 110;
+  const z = ganz ? Math.min(width / (W * T), (height - oben - unten) / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
   karte.welt.scale.set(z);
-  if (ganz) karte.welt.position.set((width - W * T * z) / 2, (height - H * T * z) / 2);
+  if (ganz) karte.welt.position.set((width - W * T * z) / 2, oben + (height - oben - unten - H * T * z) / 2);
   else karte.welt.position.set(width / 2 - (ich ? W - 18 : 18) * T * z, height / 2 - (ich ? H - 28.5 : 28.5) * T * z); // eigene Basis
 }
 function zoome(faktor: number, x: number, y: number) {
@@ -189,7 +202,7 @@ function loescheAuswahl() {
 }
 /** Hinweiszeile und Knöpfe passend zu Auswahl und Kopie */
 function zeigeAuswahl() {
-  $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+  zeigeAktionen();
   if (werkzeug === 'auswahl')
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
       : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf löscht, Esc hebt auf.`
@@ -211,12 +224,29 @@ function spiegeln() {
   vorschau();
 }
 
+/** Knöpfe über der Bauleiste: nur, was zum gewählten Werkzeug passt */
+function zeigeAktionen() {
+  const baut = !!werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl';
+  $('drehen').hidden = $('spiegeln').hidden = !baut && !vorlage;
+  $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+  $('aktionen').hidden = !baut && !vorlage && !auswahl.size;
+}
+
+/** Ohne Werkzeug: der nächste Schritt, solange noch nichts liefert, danach die Bedienung */
+function ruhehinweis() {
+  if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
+  const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
+  if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
+  if (!habe.has('zerschneider')) return 'Führe das Band (Taste 2) in einen Zerschneider (Taste 6). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.';
+  return 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
+}
+
 function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
   if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
-  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + (nein && !b ? nein : grundhinweis);
+  $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + (nein && !b ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
@@ -246,10 +276,10 @@ function waehle(w: Werkzeug) {
   werkzeug = w === werkzeug ? null : w;
   zug = einstieg = rahmen = vorlage = null;
   auswahl = new Set();
-  $('kopieren').hidden = $('loeschen').hidden = true;
+  zeigeAktionen();
   $('filterwahl').hidden = werkzeug !== 'filter';
-  for (const k of $('werkzeuge').children) k.classList.toggle('an', (k as HTMLElement).dataset.w === werkzeug);
-  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
+  for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.classList.toggle('an', k.dataset.w === werkzeug);
+  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : '';
   vorschau();
 }
 
@@ -341,18 +371,27 @@ function zeiger() {
 
 function setzeTempo(v: number) {
   tempo = v;
-  sende({ t: 'tempo', v });
+  if (MP?.started) sende({ t: 'tempo', v });
+  else meldeTempo();
   zeigeTempo(v);
+}
+/** Allein steht das Spiel, solange Menü oder Online-Fenster offen sind; die Wahl des Tempos bleibt dabei erhalten */
+function meldeTempo() {
+  if (MP?.started) return; // online bestimmt nur die Tempowahl, offene Fenster halten nichts an
+  const verdeckt = menue.offen() || !$('online').hidden;
+  sende({ t: 'tempo', v: verdeckt ? 0 : tempo });
 }
 function zeigeTempo(v: number) {
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.classList.toggle('an', +k.dataset.tempo! === v);
 }
 
 function taste(e: KeyboardEvent) {
-  if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
   const k = e.key.toLowerCase();
+  if (menue.offen()) { if (k === 'escape') menue.zurueck(); return; }
+  if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
+  if (!$('online').hidden || !$('ende').hidden) return;
   // wer zuschaut, baut nicht
-  if (document.body.classList.contains('zuschauen') && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
+  if (zuschaut() && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
@@ -364,7 +403,7 @@ function taste(e: KeyboardEvent) {
   else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
   else if (k === 'r') drehen(e.shiftKey ? 3 : 1);
   else if (k === 'm') spiegeln();
-  else if (k === 'escape') { $('forschung').hidden = true; if (zug || einstieg) zug = einstieg = null; else if (vorlage || auswahl.size) { vorlage = null; auswahl = new Set(); zeigeAuswahl(); } else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
+  else if (k === 'escape') abbrechen();
   else if (k === 'f') einpassen(true);
   else if (k === 'p' || k === ' ') { e.preventDefault(); setzeTempo(tempo ? 0 : 1); }
   else {
@@ -373,9 +412,24 @@ function taste(e: KeyboardEvent) {
   }
 }
 
+/** Esc: erst alles Offene abwählen, ist nichts offen, ins Menü */
+function abbrechen() {
+  const offen = werkzeug || zug || einstieg || vorlage || auswahl.size || infoId || !$('forschung').hidden || !$('rezeptkarte').hidden;
+  if (!offen) return oeffneMenue();
+  $('forschung').hidden = true;
+  zeigeRezept(-1);
+  if (zug || einstieg) zug = einstieg = null;
+  else if (vorlage || auswahl.size) { vorlage = null; auswahl = new Set(); zeigeAuswahl(); }
+  else waehle(null);
+  infoId = 0;
+  zeigeInfo(null);
+  sende({ t: 'info', id: 0 });
+  vorschau();
+}
+
 // ---------- Anzeigen ----------
 const bild = (ware: number, g = 20) => (ware ? warenBild(ware, g) : '<i class="leer"></i>');
-const zeigeRichtung = () => ($('richtung').textContent = `Richtung ${['→', '↓', '←', '↑'][dir]}`);
+const zeigeRichtung = () => ($('richtung').textContent = ['→', '↓', '←', '↑'][dir]);
 
 let infoText = '';
 function zeigeInfo(i: InfoBild | null) {
@@ -409,7 +463,8 @@ function zeigeForschung() {
   $('guthaben').textContent = String(Math.floor(stand.punkte));
   for (const { was, wirkung } of FORSCHUNGEN) {
     const n = stand.forschung[was], kosten = FORSCHUNG[was][n];
-    $(`w-${was}`).textContent = `${wirkung(n)} · Schritt ${n}/${FORSCHUNG[was].length}`;
+    $(`w-${was}`).textContent = wirkung(n);
+    $(`s-${was}`).innerHTML = FORSCHUNG[was].map((_, i) => `<i class="${i < n ? 'voll' : ''}"></i>`).join('');
     const k = $(`k-${was}`) as HTMLButtonElement;
     k.textContent = kosten === undefined ? 'fertig' : `${kosten} Punkte`;
     k.disabled = kosten === undefined || stand.punkte < kosten;
@@ -419,10 +474,25 @@ function zeigeForschung() {
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
     k.classList.toggle('gesperrt', !lasttest() && (AB_STUFE[art] ?? 1) > stand.stufe);
-    if (art === 'posten') k.querySelector('span')!.textContent = `Frontposten ${stand.posten}/${1 + stand.forschung.posten}`;
+    if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${1 + stand.forschung.posten}`;
   }
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
+
+/** Bauschritte zur angeklickten Zielform, -1 schließt */
+function zeigeRezept(i: number) {
+  const el = $('rezeptkarte'), zu = i < 0 || (!el.hidden && el.dataset.stufe === String(i));
+  el.hidden = zu;
+  el.dataset.stufe = String(i);
+  $('ziele').querySelectorAll('button').forEach((k, n) => k.classList.toggle('offen', !zu && n === i));
+  if (zu) return;
+  const gesperrt = i >= stand.stufe ? ' (noch nicht erforscht)' : '';
+  el.innerHTML = `${warenBild(parse(stufenFormen(satz)[i]), 56)}<div><b>Stufe ${i + 1}${gesperrt}</b>${rezepte(satz)[i]}<small>Im Vortex: ${STUFEN[i].punkte === 1 ? '1 Punkt' : `${STUFEN[i].punkte} Punkte`} je Stück</small></div>`;
+}
+const rezeptListe = () => {
+  const schritte = rezepte(satz);
+  return stufenFormen(satz).map((f, i) => `<li>${warenBild(parse(f), 30)}<span>${schritte[i]}</span></li>`).join('');
+};
 
 function zeigeZiele(punkte: number, geliefert: number[]) {
   const t = `${punkte}|${geliefert}`;
@@ -435,14 +505,11 @@ function zeigeZiele(punkte: number, geliefert: number[]) {
 /** Zielleiste und Rezepte der laufenden Partie: jede Partie hat eigene Formen */
 function baueZiele(neu: Satz) {
   satz = neu;
-  const formen = stufenFormen(satz), schritte = rezepte(satz);
-  $('ziele').innerHTML = formen.map((f, i) => `<button data-stufe="${i}" title="Stufe ${i + 1}: ${f}">${warenBild(parse(f), 30)}<span>Stufe ${i + 1}<b id="anzahl${i}">0</b></span></button>`).join('');
+  const formen = stufenFormen(satz);
+  $('ziele').innerHTML = formen.map((f, i) => `<button data-stufe="${i}" title="Stufe ${i + 1}: so entsteht sie">${warenBild(parse(f), 34)}<span id="anzahl${i}">0</span></button>`).join('');
   for (const k of $('ziele').querySelectorAll<HTMLElement>('button'))
-    k.addEventListener('click', () => {
-      const i = +k.dataset.stufe!;
-      $('hinweis').textContent = grundhinweis = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${schritte[i]}`;
-    });
-  $('rezepte').innerHTML = schritte.map((r, i) => `<li>${warenBild(parse(formen[i]), 26)} <span>${r}</span></li>`).join('');
+    k.addEventListener('click', () => zeigeRezept(+k.dataset.stufe!));
+  zeigeRezept(-1);
   filterWahl = 0;
   baueFilterwahl();
   zielText = forschText = ''; // Zähler und gesperrte Stufen neu eintragen
@@ -463,10 +530,12 @@ function baueFilterwahl() {
 
 function baueLeisten() {
   baueZiele(satz);
-  $('werkzeuge').innerHTML = WERKZEUGE.map(([w, t, n]) => {
-    const symbol = w === 'abriss' ? '<em>✕</em>' : w === 'auswahl' ? '<em>▭</em>' : `<img alt="" src="${bauBild(w!).toDataURL()}">`;
-    return `<button data-w="${w}" title="${n} (Taste ${t})">${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
-  }).join('');
+  const kachel = ([w, t, n]: [Werkzeug, string, string]) => {
+    const symbol = SYMBOL[w!] ?? `<img alt="" src="${bauBild(w as Art).toDataURL()}">`;
+    const ab = AB_STUFE[w as Art];
+    return `<button data-w="${w}" title="${n} (Taste ${t})"${ab ? ` data-ab="Stufe ${ab}"` : ''}>${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
+  };
+  $('werkzeuge').innerHTML = GRUPPEN.map((g) => `<div class="gruppe">${g.map(kachel).join('')}</div>`).join('');
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => waehle(k.dataset.w as Werkzeug));
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.addEventListener('click', () => setzeTempo(+k.dataset.tempo!));
   $('drehen').addEventListener('click', () => drehen());
@@ -474,32 +543,15 @@ function baueLeisten() {
   $('kopieren').addEventListener('click', kopiereAuswahl);
   $('loeschen').addEventListener('click', loescheAuswahl);
   $('ganz').addEventListener('click', () => einpassen(true));
-  $('neustart').addEventListener('click', () => { if (confirm(MP?.started ? 'Neu beginnen? Das gilt auch für deinen Mitspieler.' : 'Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
-  $('onlineknopf').addEventListener('click', onlineFenster);
+  $('menueknopf').addEventListener('click', oeffneMenue);
   $('raumchip').addEventListener('click', raumFenster);
-  // Gegnerwahl: merken und gleich neu beginnen
-  for (const id of ['blau', 'rot']) {
-    const w = $(id) as HTMLSelectElement;
-    for (const [wert, p] of Object.entries(KI_PROFILE)) w.add(new Option(`KI ${p.name}`, wert));
-    const gemerkt = localStorage.getItem(`neu-${id}`);
-    w.value = gemerkt && [...w.options].some((o) => o.value === gemerkt) ? gemerkt : id === 'rot' ? 'normal' : 'mensch';
-    w.dataset.war = w.value;
-    w.addEventListener('change', () => {
-      w.blur();
-      if (beendet || confirm('Neu beginnen? Alles Gebaute geht verloren.')) {
-        localStorage.setItem(`neu-${id}`, (w.dataset.war = w.value));
-        starte();
-      } else w.value = w.dataset.war!;
-    });
-  }
-  $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
+  $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><i class="schritte" id="s-${was}"></i><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
   for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: ich, was: k.dataset.was as Forschung } }));
   $('forschknopf').addEventListener('click', () => ($('forschung').hidden = !$('forschung').hidden));
   $('forschzu').addEventListener('click', () => ($('forschung').hidden = true));
   $('nochmal').addEventListener('click', () => starte());
+  $('endmenue').addEventListener('click', () => { $('ende').hidden = true; oeffneMenue(); });
   $('ansehen').addEventListener('click', () => ($('ende').hidden = true));
-  $('hilfeknopf').addEventListener('click', () => ($('hilfe').hidden = false));
-  $('hilfezu').addEventListener('click', () => ($('hilfe').hidden = true));
 }
 
 // ---------- Start ----------
@@ -510,31 +562,62 @@ function setzeZurueck() {
   zeigeInfo(null);
   zug = einstieg = rahmen = vorlage = null;
   auswahl = new Set();
-  $('kopieren').hidden = $('loeschen').hidden = true;
+  zeigeAktionen();
   beendet = false;
   $('ende').hidden = $('forschung').hidden = true;
 }
 function starte() {
   if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
-  const blau = ($('blau') as HTMLSelectElement).value as Spieler, rot = ($('rot') as HTMLSelectElement).value as Gegner;
+  const { blau, rot } = wahl;
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
-  if (blau !== 'mensch') { waehle(null); grundhinweis = $('hinweis').textContent = 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.'; }
+  if (blau !== 'mensch') waehle(null);
+  zeigeNamen();
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
   sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot });
   setzeTempo(1);
 }
 
+// ---------- Menü ----------
+/** zuletzt gewählte Gegner, im Browser gemerkt */
+const wahl: Wahl = {
+  blau: (localStorage.getItem('neu-blau') as Spieler) || 'mensch',
+  rot: (localStorage.getItem('neu-rot') as Gegner) || 'normal',
+};
+let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
+const oeffneMenue = () => menue.zeige('haupt');
+const menue = baueMenue($('menue'), {
+  lage: () => ({ wahl, laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, rezepte: rezeptListe }),
+  umgeschaltet: () => meldeTempo(),
+  starte: (neu) => {
+    Object.assign(wahl, neu);
+    localStorage.setItem('neu-blau', wahl.blau);
+    localStorage.setItem('neu-rot', wahl.rot);
+    begonnen = true;
+    starte();
+    einpassen(false);
+  },
+  online: onlineFenster,
+  neuImRaum: () => { if (confirm('Neu beginnen? Das gilt auch für deinen Mitspieler.')) starte(); },
+});
+const zuschaut = () => document.body.classList.contains('zuschauen');
+/** wie Blau und Rot heißen, an der Frontanzeige und in der Auswertung */
+const namen = () => (zuschaut() ? ['Blau', 'Rot'] : ich ? ['Gegner', 'Du'] : ['Du', 'Gegner']);
+function zeigeNamen() {
+  namen().forEach((n, p) => ($(`name${p}`).textContent = n));
+}
+
 // ---------- Online ----------
 function status(titel: string | null, html = '', knoepfe: { text: string; tu: () => void; wichtig?: boolean }[] = []) {
   $('online').hidden = titel === null;
+  meldeTempo();
   if (titel === null) return;
   $('onlinetitel').textContent = titel;
   $('onlinetext').innerHTML = html;
   $('onlineknoepfe').replaceChildren(...knoepfe.map((k) => {
     const b = document.createElement('button');
     b.textContent = k.text;
-    if (k.wichtig) b.className = 'an';
+    if (k.wichtig) b.className = 'haupt';
     b.addEventListener('click', k.tu);
     return b;
   }));
@@ -554,11 +637,10 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  $('hilfe').hidden = true;
   status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
-    { text: 'Schließen', tu: () => status(null) },
+    { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
   ]);
   const beitreten = () => mpJoin(($('raumcode') as HTMLInputElement).value);
   $('beitreten').addEventListener('click', beitreten);
@@ -577,7 +659,9 @@ function netzStart() {
   ich = MP!.host ? 0 : 1;
   setzeZurueck();
   document.body.classList.remove('zuschauen');
-  $('hilfe').hidden = true;
+  begonnen = true;
+  menue.zu();
+  zeigeNamen();
   chip();
   if (ich !== vorher || !MP!.upTo) einpassen(false);
 }
@@ -585,12 +669,11 @@ function netzStart() {
 // ---------- Auswertung ----------
 function zeigeAuswertung(a: Auswertung) {
   const zeile = (name: string, werte: (string | number)[]) => `<tr><td>${name}</td>${werte.map((w) => `<td>${w}</td>`).join('')}</tr>`;
-  const namen = document.body.classList.contains('zuschauen') ? ['Blau', 'Rot'] : ich ? ['Gegner', 'Du'] : ['Du', 'Gegner'];
   const ende = a.verlauf.length ? a.verlauf[a.verlauf.length - 1][0] : 0;
   const max = Math.max(1, ...a.verlauf.flatMap(([, b, r]) => [b, r]));
   const linie = (p: 1 | 2) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[p]) / max).toFixed(1)}`).join(' ');
   const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80"><polyline fill="none" stroke="#3aa0ff" stroke-width="2" points="${linie(1)}"/><polyline fill="none" stroke="#ff5b45" stroke-width="2" points="${linie(2)}"/></svg>`;
-  $('auswertung').innerHTML = `<table><tr><th></th>${namen.map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
+  $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
     + stufenFormen(satz).map((f, i) => zeile(`${warenBild(parse(f), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
     + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].punkte, 0)))
     + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
@@ -621,19 +704,20 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     zeigeForschung();
     if (geaendert) vorschau();
     const s = Math.floor(m.tick / 20);
-    $('zeit').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} / ${GEBIET.zeitlimit / 20 / 60}:00`;
+    $('zeit').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} von ${GEBIET.zeitlimit / 20 / 60}:00`;
     const zonen = [1, 2].map((p) => m.herr.filter((h) => h === p).length);
     ($('anteil0') as HTMLElement).style.width = `${(100 * zonen[0]) / m.herr.length}%`;
     ($('anteil1') as HTMLElement).style.width = `${(100 * zonen[1]) / m.herr.length}%`;
     $('anteil').title = `Gebiet: du ${zonen[ich]} Zonen, Gegner ${zonen[1 - ich]}`;
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
-      const zu = document.body.classList.contains('zuschauen'), gewonnen = m.sieger === ich;
+      const zu = zuschaut(), gewonnen = m.sieger === ich;
       $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : gewonnen ? 'Gewonnen' : 'Verloren';
       $('endtext').textContent = m.grund === 'vortex'
         ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
         : `Zeit abgelaufen. Gebiet: ${zu ? 'Blau' : 'du'} ${zonen[zu ? 0 : ich]} Zonen, ${zu ? 'Rot' : 'Gegner'} ${zonen[zu ? 1 : 1 - ich]}.`;
       if (m.auswertung) zeigeAuswertung(m.auswertung);
+      menue.zu();
       $('ende').hidden = false;
     }
     if (infoId) zeigeInfo(m.info);
@@ -662,7 +746,7 @@ mpInit({
   toast,
   chip,
   start: netzStart,
-  solo: () => { ich = 0; chip(); starte(); einpassen(false); },
+  solo: () => { ich = 0; chip(); begonnen = false; starte(); einpassen(false); oeffneMenue(); },
 });
 starte();
 if (lasttest()) einpassen(true);
@@ -670,12 +754,12 @@ if (lasttest()) einpassen(true);
 const einladung = new URLSearchParams(location.search).get('raum');
 if (einladung) {
   history.replaceState(null, '', location.pathname);
-  $('hilfe').hidden = true;
   mpJoin(einladung);
-}
+} else if (lasttest()) begonnen = true;
+else oeffneMenue();
 addEventListener('hashchange', () => location.reload());
 $('neuladen').addEventListener('click', () => location.reload());
 if (!import.meta.env.DEV) setInterval(neueVersion, 60000);
 
 // Bilder je Sekunde: für die Abnahme (mindestens 50 mit 2.000 Bändern, Adresse mit #lasttest)
-setInterval(() => ($('bps').textContent = `${Math.round(karte.app.ticker.FPS)} Bilder/s`), 500);
+if (lasttest()) setInterval(() => ($('bps').textContent = `${Math.round(karte.app.ticker.FPS)} Bilder/s`), 500);
