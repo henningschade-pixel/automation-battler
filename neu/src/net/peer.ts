@@ -19,6 +19,10 @@ export interface Room {
   angemeldet(): boolean;
   /** Gastgeber: wie oft ein Mitspieler angeklopft hat */
   klopfen: number;
+  /** eigene Verbindungswege dieses Versuchs: host (lokal), srflx (über STUN), relay (über TURN) */
+  wege: Set<string>;
+  /** Gast: der Gastgeber hat auf eine Anfrage geantwortet */
+  antwort?: boolean;
 }
 
 const PREFIX = 'abattler-neu-'; // eigener Namensraum, damit sich altes und neues Spiel nie treffen
@@ -44,6 +48,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       lostAt = 0,
       cycleAt = 0,
       sigAt = 0,
+      seit = 0, // Beginn des laufenden Verbindungsversuchs
       tickAt = Date.now(),
       tries = 0;
     const fire = (t: string, d: any) =>
@@ -78,6 +83,14 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         try { o.close(); } catch {}
       }
       conn = c;
+      seit = Date.now();
+      room.wege = new Set();
+      c.peerConnection?.addEventListener('icecandidate', (e) => {
+        if (e.candidate?.type) room.wege.add(e.candidate.type);
+      });
+      c.peerConnection?.addEventListener('signalingstatechange', () => {
+        if (!host && c.peerConnection?.signalingState === 'stable') room.antwort = true;
+      });
       c.on('open', () => {
         if (conn === c) {
           last = Date.now();
@@ -120,6 +133,9 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       clearTimeout(retry);
       retry = setTimeout(dial, 2000);
     };
+    // Ein Verbindungsaufbau braucht über einen Vermittler (TURN) oft länger als ein paar Sekunden: nicht abwürgen
+    const laeuft = (now: number) =>
+      !!conn && !conn.open && now - seit < 25000 && !['failed', 'closed'].includes(conn.peerConnection?.iceConnectionState ?? 'closed');
     const tick = () => {
       if (left) return;
       const now = Date.now();
@@ -143,13 +159,13 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       } else if (!peer.open) {
         if (now - sigAt > 15000) try { peer.destroy(); } catch {}
       } else if (!host) {
-        if (now - dialAt > 6000) {
+        if (now - dialAt > 6000 && !laeuft(now)) {
           if (dials >= 3) {
             dials = 0;
             try { peer.destroy(); } catch {}
           } else dial();
         }
-      } else if (had ? now - Math.max(lostAt, cycleAt) > 20000 : now - Math.max(sigAt, cycleAt) > 30000) {
+      } else if (!laeuft(now) && (had ? now - Math.max(lostAt, cycleAt) > 20000 : now - Math.max(sigAt, cycleAt) > 30000)) {
         // Anmeldung auffrischen, auch beim Warten auf den ersten Mitspieler: nach einem Netz- oder VPN-Wechsel
         // bleibt sie sonst unbemerkt tot, und Anfragen laufen ins Leere
         cycleAt = now;
@@ -182,6 +198,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       online: isOn,
       angemeldet: () => !!peer && peer.open && !peer.disconnected,
       klopfen: 0,
+      wege: new Set<string>(),
       onPeers(f) {
         pl.add(f);
         return () => pl.delete(f);

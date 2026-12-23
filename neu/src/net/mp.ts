@@ -242,15 +242,17 @@ export async function mpHost() {
 }
 
 /** Ursache in Worten: kein Raum unter diesem Code, oder Raum da, aber keine direkte Verbindung */
-export function warumNicht(r: { srv?: string; err?: string; ice?: string }) {
+export function warumNicht(r: { srv?: string; err?: string; ice?: string; antwort?: boolean }) {
   if (!r.srv) return 'Der Vermittlungsserver ist nicht erreichbar. Besteht eine Internetverbindung?';
-  if (!r.ice && r.err !== 'peer-unavailable') return 'Der Gastgeber antwortet nicht. Er soll das Spiel im Vordergrund lassen. Versucht es noch einmal. Hilft das nicht, soll der Gastgeber einen neuen Raum erstellen.';
-  if (r.ice) return 'Der Raum wurde gefunden, aber die direkte Verbindung zwischen euren Geräten kam nicht zustande. Meist blockiert das ein Netzwerk: probiert ein anderes WLAN oder einen Handy-Hotspot.';
+  if (!r.ice && !r.antwort && r.err !== 'peer-unavailable') return 'Der Gastgeber antwortet nicht. Er soll das Spiel im Vordergrund lassen. Versucht es noch einmal. Hilft das nicht, soll der Gastgeber einen neuen Raum erstellen.';
+  if (r.ice || r.antwort) return 'Der Raum wurde gefunden, aber die direkte Verbindung zwischen euren Geräten kam nicht zustande. Meist blockiert das ein Netzwerk: probiert ein anderes WLAN oder einen Handy-Hotspot.';
   return 'Unter diesem Code ist kein Raum offen. Stimmt der Code, ist das Fenster beim Gastgeber noch offen, und hat er den Raum in diesem neuen Spiel (/neu/) erstellt?';
 }
 
-export function gastgeberStand(r: { angemeldet(): boolean; klopfen: number; ice?: string }) {
-  if (r.klopfen) return `Anfrage deines Mitspielers ist angekommen, die direkte Verbindung wird aufgebaut … (${[`${r.klopfen}. Versuch`, r.ice && 'ICE ' + r.ice].filter(Boolean).join(', ')})`;
+export const wegeText = (w?: Set<string>) => `Wege: ${w?.size ? [...w].sort().join(', ') : 'keine'}`;
+
+export function gastgeberStand(r: { angemeldet(): boolean; klopfen: number; ice?: string; wege?: Set<string> }) {
+  if (r.klopfen) return `Anfrage deines Mitspielers ist angekommen, die direkte Verbindung wird aufgebaut … (${[`${r.klopfen}. Versuch`, r.ice && 'ICE ' + r.ice, wegeText(r.wege)].filter(Boolean).join(', ')})`;
   return r.angemeldet() ? 'Raum ist offen, noch keine Anfrage angekommen.' : 'Verbindung zum Vermittlungsserver verloren, wird neu aufgebaut …';
 }
 
@@ -263,10 +265,10 @@ export async function mpJoin(roh: string) {
   let tries = 0;
   const ask = () => {
     if (!MP || MP.started) return;
-    if (++tries > 15) {
+    if (++tries > 45) {
       clearInterval(MP.hello);
       const r = MP.room;
-      H.status(raum(code), `<p>${warumNicht(r)}</p><p>Technisch: ${[r.srv || 'Vermittlungsserver nicht erreicht', r.err ? 'Fehler ' + r.err : '', r.ice ? 'ICE ' + r.ice : ''].filter(Boolean).join(' · ')}</p>`, [{ text: 'Schließen', tu: () => void mpLeave(true) }]);
+      H.status(raum(code), `<p>${warumNicht(r)}</p><p>Technisch: ${[r.srv || 'Vermittlungsserver nicht erreicht', r.err ? 'Fehler ' + r.err : '', r.ice ? 'ICE ' + r.ice : '', wegeText(r.wege)].filter(Boolean).join(' · ')}</p>`, [{ text: 'Schließen', tu: () => void mpLeave(true) }]);
       return;
     }
     emit('hello', { v: BUILD });
