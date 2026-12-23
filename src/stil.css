@@ -38,13 +38,15 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 .tafel { background: #1d2342f2; border: 1px solid var(--linie); border-radius: 14px; box-shadow: 0 8px 24px #0006; }
 
 /* ---------- oben ---------- */
-#kopf { position: fixed; inset: 10px 10px auto; display: grid; grid-template-columns: auto minmax(240px, 1fr) auto; gap: 8px 12px; align-items: start; pointer-events: none; user-select: none; }
+#kopf { position: fixed; inset: 10px 10px auto; display: grid; grid-template-columns: auto minmax(240px, 1fr) auto; gap: 8px 12px; align-items: start; z-index: 1; pointer-events: none; user-select: none; }
 #kopf > *, #kopf .tafel { pointer-events: auto; }
 #ziele { display: flex; gap: 2px; padding: 4px; grid-area: 1 / 1; justify-self: start; }
 #ziele button { display: grid; justify-items: center; gap: 1px; min-width: 50px; padding: 4px; background: none; font: 600 13px/1.1 var(--titel); }
 #ziele button.gesperrt { opacity: 0.35; }
 #ziele button.offen { background: var(--knopf); }
-#forschknopf { grid-area: 2 / 1; justify-self: start; display: flex; gap: 12px; align-items: center; padding: 6px 6px 6px 14px; }
+/* die Forschung klappt unter ihrem Knopf auf, ohne das Raster der Kopfleiste zu verschieben */
+#forschplatz { grid-area: 2 / 1; justify-self: start; position: relative; }
+#forschknopf { display: flex; gap: 12px; align-items: center; padding: 6px 6px 6px 14px; }
 #forschknopf b { font: 600 18px var(--titel); }
 #forschknopf .tun { background: var(--knopf); border-radius: 8px; padding: 3px 10px; }
 #rezeptkarte { grid-area: 3 / 1; justify-self: start; display: flex; gap: 12px; align-items: center; max-width: 340px; padding: 12px 14px; }
@@ -111,11 +113,13 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #filterwahl button { display: flex; align-items: center; gap: 3px; min-height: 36px; }
 body.zuschauen #fuss > :not(#hinweis) { display: none; }
 body.zuschauen #forschknopf { display: none; }
+/* Infokarte (etwa zum angeklickten Vortex) weicht der offenen Forschung aus */
+body:has(#forschung:not([hidden])) #info { left: auto; right: 10px; }
 
 /* ---------- Seitentafeln ---------- */
-#info, #forschung { position: fixed; bottom: 130px; overflow: auto; padding: 12px 14px; display: grid; gap: 7px; align-content: start; }
-#info { left: 10px; width: 310px; max-height: calc(100% - 320px); min-height: 180px; pointer-events: none; }
-#forschung { right: 10px; width: 340px; top: 80px; }
+#info, #forschung { overflow: auto; padding: 12px 14px; display: grid; gap: 7px; align-content: start; }
+#info { position: fixed; bottom: 130px; left: 10px; width: 310px; max-height: calc(100% - 320px); min-height: 180px; pointer-events: none; }
+#forschung { position: absolute; top: calc(100% + 8px); left: 0; width: 340px; max-height: calc(100vh - 270px); }
 #info h3, #forschung h3 { font-size: 18px; }
 #forschung h3 { display: flex; justify-content: space-between; align-items: center; }
 #info p, #forschung p { color: var(--leise); }
@@ -187,11 +191,12 @@ select { font: inherit; font-weight: 600; color: inherit; background: var(--knop
   #kopf { grid-template-columns: 1fr auto; }
   #front { grid-area: 2 / 2; width: 320px; justify-self: end; }
   #steuer { grid-area: 1 / 2; }
-  #forschung { top: 140px; }
+  #forschung { max-height: calc(100vh - 350px); }
 }
 @media (max-width: 700px) {
   #kopf { grid-template-columns: minmax(0, 1fr); }
   #kopf > * { grid-area: auto; justify-self: start; }
+  #forschung { width: calc(100vw - 20px); max-width: 340px; max-height: calc(100vh - 400px); }
   #ziele button { min-width: 40px; }
   #front { width: 100%; }
   #werkzeuge button { width: 56px; height: 54px; font-size: 9px; }
