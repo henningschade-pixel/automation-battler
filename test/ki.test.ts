@@ -1,5 +1,5 @@
 // Etappe 5. Die schnellen Prüfungen laufen immer; die Abnahme mit 20 Partien dauert viele Minuten und läuft
-// nur auf Wunsch: KI_PARTIEN=20 npx vitest run --dir neu/test ki (KI_AB wählt die erste Partie).
+// nur auf Wunsch: KI_PARTIEN=20 npx vitest run --dir test ki (KI_AB wählt die erste Partie).
 import { describe, expect, it } from 'vitest';
 import { TICKS_PRO_SEKUNDE, Profil } from '../src/config';
 import { KI } from '../src/sim/ki';

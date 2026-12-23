@@ -1,257 +1,65 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-<meta http-equiv="Cache-Control" content="no-cache">
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Automation-Battler Prototyp</title>
-<meta name="claude:search" content="Spielbarer Browser-Prototyp eines Automationsspiels: Man baut Bohrer, Schleifereien und Foerderbaender und liefert farbige Edelsteine an Druckgebäude, die Gebiet gegen einen KI-Gegner erobern. Dunkle Sechseckkarte mit blauem und rotem Territorium, Werkzeugleiste unten und Tech-Panel rechts. Aehnlich einem Fabrikbau- und Territoriumsspiel.">
+<title>Automation-Battler</title>
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:dark;--bg:#12161a;--panel:#1c2228;--line:#2c343d;--ink:#e8edf2;--dim:#9aa6b2;--p0:#3aa0ff;--p1:#ff5b45;--hi:#ffffff}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:1fr 270px;grid-template-areas:"top top" "game side" "bottom side"}
-button{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;min-height:34px}
-button:hover:not(:disabled){border-color:#4a5562;background:#2c343d}
-button:focus-visible{outline:2px solid var(--p0);outline-offset:1px}
-button.on{background:var(--p0);border-color:var(--p0);color:#06121f}
-button:disabled{opacity:.45;cursor:default}
-header{grid-area:top;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
-h1{font:700 19px/1 "Chakra Petch",sans-serif;margin:0;letter-spacing:.02em}
-h1 small{font:500 12px Inter,sans-serif;color:var(--dim);margin-left:6px}
-.clock{font:700 22px/1 "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums}
-.meter{display:grid;gap:3px;width:220px}
-.meter label{font-size:12px;color:var(--dim)}
-.bar{height:10px;background:#0d1013;border-radius:5px;overflow:hidden;display:flex;position:relative}
-.bar i{display:block;height:100%}
-.hqs{display:grid;grid-template-columns:auto 110px;gap:3px 8px;align-items:center;font-size:12px;color:var(--dim)}
-.hqs .bar{height:8px}
-.hqs .crit{position:absolute;left:0;top:0;bottom:0;border-left:1px dashed #fff8}
-.grow{flex:1}
-.speed{display:flex;gap:4px}
-#game{grid-area:game;position:relative;overflow:hidden;cursor:grab}
-#game canvas{display:block}
-aside{grid-area:side;background:var(--panel);border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;overflow:auto}
-aside h2{font:700 15px "Chakra Petch",sans-serif;margin:0}
-aside p{margin:0;color:var(--dim);font-size:12.5px}
-#store{display:flex;gap:12px;font-weight:600}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-.tech{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;align-items:end;text-align:center;font-size:11px}
-.tech .col{display:grid;justify-items:center;gap:3px;padding:4px 0;border-radius:6px;cursor:pointer}
-.tech .col.sel{background:#252c34}
-.tech .col.done{opacity:.5}
-.tech .pct{font-weight:700;font-variant-numeric:tabular-nums}
-.tech .lvl{color:var(--dim)}
-.tech input[type=range]{writing-mode:vertical-lr;direction:rtl;width:18px;height:90px;margin:0;accent-color:var(--p0);cursor:ns-resize}
-.tech input[type=range]:disabled{cursor:default}
-.tech .well{width:14px;height:90px;background:#0d1013;border-radius:7px;position:relative;overflow:hidden;border:1px solid var(--line)}
-.tech .well i{position:absolute;left:0;right:0;bottom:0;background:#ffb020}
-.tech .well.v{width:10px}.tech.p0 .well.v i{background:var(--p0)}.tech.p1 .well.v i{background:var(--p1)}
-.tech.view .well{height:70px}.tech.view .col{cursor:default}
-.tech[hidden]{display:none}
-.vh{font:600 12px Inter,sans-serif;margin:4px 0 -6px}.vh.p0{color:var(--p0)}.vh.p1{color:var(--p1)}
-.tech .prog{width:26px;height:4px;background:#0d1013;border-radius:2px;overflow:hidden}
-.tech .prog i{display:block;height:100%;background:#7fd38a}
-.tech .name{font-weight:600;line-height:1.1;font-size:11px;white-space:nowrap}
-#techinfo{font-size:12px;color:var(--dim);min-height:34px;margin-bottom:6px}
-.pips{display:flex;gap:3px;align-items:center}
-.pip{width:9px;height:9px;border-radius:2px;background:#0d1013;border:1px solid #4a5562}
-.pip.on{background:var(--p0);border-color:var(--p0)}
-#aitech{font-size:12px;color:var(--p1);display:grid;gap:4px}#aitech .p0{color:var(--p0)}
-.match{display:flex;gap:6px}select{font:inherit;color:inherit;background:#252c34;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px}select.p0{border-color:var(--p0)}select.p1{border-color:var(--p1)}
-.storerow{display:flex;gap:10px;flex-wrap:wrap}.storerow>b{min-width:36px}
-body.watch #tools{display:none}
-body.pvp #ai1,body.pvp #ai0{display:none}
-#netchip.ok{border-color:#2f7d4f;color:#8fe0ad}#netchip.bad{border-color:#a33;color:#ff9a8a}
-.mpcode{font:700 40px/1 "Chakra Petch",sans-serif;letter-spacing:.15em;margin:10px 0;color:var(--hi)}
-.card.mp input{font:inherit;color:var(--ink);background:#0d1013;border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:34px}
-.card.mp #mpcode{width:110px;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
-.card.mp .mplink{width:100%}
-.mprow,.mpbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px!important}
-.card .note{color:var(--dim);font-size:13px}
-.legend{display:grid;gap:4px;font-size:12px;color:var(--dim)}
-footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line);padding:8px 10px;display:grid;gap:6px}
-#tools{display:flex;gap:6px;flex-wrap:wrap}
-.tool{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 5px;font-size:12.5px;line-height:1.15;min-height:38px}
-.tn{display:grid;text-align:left}
-.hk{font:700 11px "Chakra Petch",sans-serif;background:#0d1013;border-radius:4px;padding:2px 5px;color:var(--dim)}
-.tool.on .hk{background:#06121f;color:#9fd0ff}
-.ic{width:24px;height:24px;display:inline-block}
-button.locked{opacity:.45}button.locked::after{content:attr(data-lock);font-size:10px;color:var(--dim);margin-left:2px}
-.rate{font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
-.tool.on .rate{color:#06121f}
-.rates{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;color:var(--dim)}
-.rates b{color:var(--ink);font-weight:600}
-.sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
-.flow b{min-width:58px}
-#info{font-size:12.5px;color:var(--dim);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#research{display:grid;gap:6px}
-.rs{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;background:#151a1f;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px}
-.rs b{font-weight:600;white-space:nowrap}.rs .lv{color:var(--dim);font-weight:400}
-.rs .rc{display:flex;flex-wrap:wrap;gap:4px;grid-column:1/-1}
-.rs .rc span{background:#0d1013;border-radius:4px;padding:1px 6px;color:var(--dim)}.rs .rc span.ok{color:#8fe0ad}
-.cycle{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-weight:600;font-size:12.5px}.cycle em{font-style:normal;font-weight:400;color:var(--dim)}.cycle small{width:100%;color:var(--dim);font-weight:400}
-.rs .bar{grid-column:1/-1;height:5px}.rs .bar i{background:#7fd38a}
-.rs button{min-height:26px;padding:2px 9px;font-size:12px}
-.rs.act{border-color:var(--p0)}.rs.done{opacity:.5}.rs.gate{opacity:.6}
-#card{position:absolute;left:12px;bottom:12px;width:340px;background:#151a1fee;border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:7px;font-size:12.5px;pointer-events:none;z-index:3;box-shadow:0 6px 24px #0008}
-#card[hidden]{display:none}
-#card .ch{display:flex;gap:10px;align-items:center}#card .ch img{width:40px;height:40px}
-#card .ch b{display:block;font:700 17px/1.1 "Chakra Petch",sans-serif}#card .ch small{color:var(--dim)}
-#card p{margin:0;color:#c9d2db}
-#card .flowrow{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#card .flowrow em{font-style:normal;color:var(--dim)}#card .flowrow small{color:var(--dim);width:100%}
-#card .chip{background:#0d1013;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12px;font-weight:600;white-space:nowrap}
-#card .kv2{display:flex;justify-content:space-between;gap:8px;color:var(--dim)}#card .kv2 b{color:var(--ink);font-weight:600;text-align:right}
-#card .busy{display:grid;grid-template-columns:1fr auto;gap:3px 8px;color:var(--dim)}#card .busy .bar{grid-column:1/-1;height:6px}#card .busy b{color:var(--ink)}
-#card .warn{color:#ffb020}
-aside details{border-top:1px solid var(--line);padding-top:8px}aside summary{cursor:pointer;font:700 15px "Chakra Petch",sans-serif}aside details[open] summary{margin-bottom:8px}
-#toasts{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:grid;gap:6px;pointer-events:none}
-.toast{background:#000a;border:1px solid var(--line);padding:6px 12px;border-radius:6px;font-size:13px}
-.modal{position:absolute;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:5}
-.modal[hidden]{display:none}
-.card.stats{max-width:720px;width:96vw}
-.card.stats h2{font-size:24px}
-.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.sside{border-left:3px solid;padding:4px 0 4px 10px;display:grid;gap:3px;font-size:12.5px;align-content:start}
-.sside h3{margin:0 0 4px}
-.kv{display:grid;grid-template-columns:1fr auto;gap:8px;color:var(--dim)}.kv b{color:var(--ink);text-align:right;font-weight:600}
-.kv.hl b{color:#ffd27a}
-.lv{margin-top:4px;display:grid;gap:2px}
-.chart{font-size:12px}.chart svg{width:100%;height:auto;display:block;margin-top:2px}.chart svg text{font:10px Inter,sans-serif;fill:#9aa6b2}
-.slegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--dim);margin-top:6px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 26px;max-width:640px;max-height:90vh;overflow:auto}
-.card h2{font:700 30px/1.05 "Chakra Petch",sans-serif;margin:0 0 10px}
-.card h3{font:700 15px "Chakra Petch",sans-serif;margin:14px 0 4px}
-.card p,.card li{color:#c9d2db;font-size:14px}
-.card ul{padding-left:18px;margin:4px 0}
-.card kbd{font:700 11px "Chakra Petch",sans-serif;background:#0d1013;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
-.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;font-weight:600;font-size:13px}
-.flow span{background:#0d1013;border:1px solid var(--line);border-radius:5px;padding:3px 8px}
-.p0{color:var(--p0)}.p1{color:var(--p1)}
-@media(max-width:820px){body{grid-template-columns:1fr;grid-template-areas:"top" "game" "bottom"}aside{display:none}}
-#newver{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:50;background:#163049;border:1px solid var(--p0);border-radius:8px;padding:8px 12px;display:flex;gap:10px;align-items:center}#newver[hidden]{display:none}
-</style>
 </head>
 <body>
-<header>
-  <h1>Automation-Battler <small id="ver" title="Version und Build-Kennung">Prototyp 0.13</small></h1>
-  <div class="clock" id="time" title="Spielzeit">0:00</div>
-  <div class="meter"><label id="terrtxt">Gebiet</label><div class="bar"><i id="terr0" style="background:var(--p0)"></i><i class="grow"></i><i id="terr1" style="background:var(--p1)"></i></div></div>
-  <div class="hqs" title="Wie sicher das Haupthaus ist. Leer = vom Gegner übernommen.">
-    <span class="p0" id="hq0l">Dein Haupthaus</span><div class="bar"><i id="hq0" style="background:var(--p0)"></i></div>
-    <span class="p1" id="hq1l">KI-Haupthaus</span><div class="bar"><i id="hq1" style="background:var(--p1)"></i></div>
-  </div>
-  <div class="grow"></div>
-  <div class="speed">
-    <button id="pause">Pause</button>
-    <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button><button data-speed="16">16×</button>
-  </div>
-  <div class="match" title="Spielmodus und KI-Verhalten. Eine Änderung startet die Partie neu.">
-    <select id="mode" aria-label="Spielmodus"><option value="pve">Du gegen KI</option><option value="eve">KI gegen KI (zuschauen)</option><option value="pvp">Online gegen Mensch</option></select>
-    <select id="ai0" aria-label="Verhalten Blau" class="p0" hidden></select>
-    <select id="ai1" aria-label="Verhalten Rot" class="p1"></select>
-    <select id="limit" aria-label="Zeitlimit" title="Ohne Zeitlimit gewinnt, wer das gegnerische Haupthaus übernimmt. Mit Zeitlimit entscheidet danach der Gebietsanteil."></select>
-  </div>
-  <button id="netchip" hidden title="Mehrspieler-Raum"></button>
-  <button id="usebtn" title="Verbrauch und Auslastung an allen Gebäuden einblenden (V)">Verbrauch</button>
-  <button id="underbtn" title="Untergrund einblenden (U)">Untergrund</button>
-  <button id="fit" title="Karte einpassen (F)">Einpassen</button>
-  <button id="restart">Neu</button>
-  <button id="statsbtn" title="Auswertung: Gebiet, Druck und was die Upgrade-Regler gebracht haben">Auswertung</button>
-  <button id="helpbtn">Hilfe</button>
-</header>
-<div id="newver" hidden>Es gibt eine neuere Version des Spiels. <button id="reload" class="on">Jetzt neu laden</button></div>
+<div id="spiel"></div>
 
-<div id="game">
-  <div id="toasts"></div>
-  <div id="card" hidden></div>
-  <div class="modal" id="help">
-    <div class="card">
-      <h2>Druck statt Armeen</h2>
-      <p>Du bist <b class="p0">Blau</b>, die KI ist <b class="p1">Rot</b>. Es gibt keine Einheiten: Gebiet gewinnst du nur über Druckgebäude, die du per Förderband mit Brennstoff versorgst. Wer das Haupthaus des anderen übernimmt, gewinnt. Optional lässt sich oben ein Zeitlimit wählen, danach entscheidet der Gebietsanteil.</p>
-      <h3>Drei Farben</h3>
-      <div class="flow"><span>Rubinerz</span>→ Schleiferei →<span style="color:#ff4a4a">Rubin</span>· <span>Smaragderz</span>→ Schleiferei →<span style="color:#3ee06c">Smaragd</span>· <span>Saphirerz</span>→ Schleiferei →<span style="color:#4a8dff">Saphir</span></div>
-      <div class="flow"><b>Kreislauf</b> Blau schlägt Rot, Rot schlägt Grün, Grün schlägt Blau.</div>
-      <div class="flow"><b>Stufe 2</b><span>Rot + Grün</span>→<span style="color:#ffd23f">Bernstein</span>· <span>Rot + Blau</span>→<span style="color:#c070ff">Amethyst</span>· <span>Grün + Blau</span>→<span style="color:#2fe6d6">Türkis</span></div>
-      <div class="flow"><b>Stufe 3</b><span>Rot + Grün + Blau</span>→<span style="color:#f4f0ff">Prisma</span></div>
-      <p>Ausleger verbrennen jeden Stein gleich stark. Treffen in einer Zone Druck von dir und vom Gegner aufeinander, entscheidet die Farbe: Die im Kreislauf unterlegene Farbe zählt gegen die überlegene gar nicht, gleiche Farben stehen 50:50. Mischsteine machen doppelten Druck und wirken mit ihrer besseren Farbe; gegen einen Mischstein zählt eine Farbe nur, wenn sie keiner seiner beiden Farben unterliegt. Das Prisma (Stufe 3) macht dreifachen Druck und wird nie ausgekontert, schaltet aber auch keine Farbe aus. Schau also, welche Farbe der Gegner an einer Front liefert, und schick die Farbe, die sie schlägt.</p>
-      <h3>So funktioniert Gebiet</h3>
-      <ul>
-        <li>Die Karte besteht aus Sechsecken. Gebiet wird in Zonen aus sieben Sechsecken (eins mit seinen sechs Nachbarn) verrechnet. Jede Zone hat einen Besitzanteil, Druck verschiebt ihn langsam. Erst ab 60 % wechselt die Zone den Besitzer.</li>
-        <li>Bauen darfst du nur auf eigenem Gebiet. Gebäude kosten nichts, gehen aber verloren, wenn ihr Boden kippt.</li>
-        <li><b>Ausleger</b>: der einzige Druckbau, ab Start, zuerst nur einer. Das Limit zählt alle gebauten Ausleger, nicht nur die aktiven: Steht die Höchstzahl, musst du erst einen abreißen oder per Forschung im Haupthaus (Rubin, höchstens 10) mehr erlauben. Auch Transportteile (Bänder, Untergrund samt Weg, Verteiler, Filter, Müllschlucker) haben ein gemeinsames Limit, zuerst 250, mehr gegen Smaragd. Mischsteine (Stufe 2) bezahlen Band-, Bohrertempo und Druckstärke, Prisma (Stufe 3) den Eingangsmultiplikator: Jeder angelieferte Stein brennt länger.</li>
-        <li><b>Bänder</b>: Eine Strecke, die auf einem Band endet, legt ihre Waren darauf ab. Beginnt sie mitten auf einem Band, zweigt sie ab, die Waren teilen sich abwechselnd. Gegen verstopfte Bänder hilft ein <b>Filter</b> (Taste G, auf ein Band setzen, erneut anklicken wechselt die Ware) mit einem <b>Müllschlucker</b> (Taste Y) daneben.</li>
-        <li>Druckgebäude bauen sich erst auf: Solange ein Stein brennt, steigt ihr Druck über 45 s von null auf voll. Ring bzw. Balken zeigen den Fortschritt.</li>
-        <li><b>Forschung im Haupthaus</b> (Stufe 2, Stufe 3, Ausleger-Limit, Bandtempo, Bohrertempo): Liefere Edelsteine per Band ins Haupthaus, sie landen im Lager. Im Seitenpanel wählst du eine Forschung, sie bezahlt sich aus dem Lager (Mischsteine zählen doppelt, Prisma dreifach).</li>
-        <li>Die KI nutzt dieselben Regeln und wählt ihre Farben nach deinen.</li>
-      </ul>
-      <h3>Online gegen einen Menschen</h3>
-      <ul>
-        <li>Oben „Online gegen Mensch“ wählen, dann „Raum erstellen“. Den Code oder Link an den Mitspieler geben; der wählt „Mitspielen“ und gibt den Code ein (oder öffnet den Link).</li>
-        <li>Wer den Raum erstellt, spielt <b class="p0">Blau</b>, wer beitritt <b class="p1">Rot</b>. Pause, Tempo und „Neu“ gelten für beide.</li>
-        <li>Bricht die Verbindung ab, hält die Partie an und läuft weiter, sobald beide wieder verbunden sind. Nach Neuladen der Seite: „Online gegen Mensch“ → „Partie fortsetzen“.</li>
-      </ul>
-      <h3>Steuerung</h3>
-      <ul>
-        <li><kbd>1</kbd>–<kbd>0</kbd>, <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>T</kbd>, <kbd>L</kbd> Gebäude wählen, <kbd>R</kbd> drehen (sechs Richtungen, <kbd>Umschalt</kbd>+<kbd>R</kbd> zurück), <kbd>X</kbd> oder Rechtsklick abreißen, <kbd>Esc</kbd> abwählen</li>
-        <li>Bänder: mit der Maus ziehen, der Weg folgt höchstens zwei der sechs Richtungen. Während des Ziehens setzt <kbd>C</kbd> einen Anker an der Mausposition, von dort geht der Weg weiter (Vorschau mit gelben Punkten). <kbd>Rücktaste</kbd> oder Rechtsklick nimmt den letzten Anker zurück, <kbd>Esc</kbd> bricht das Ziehen ab. Untergrund (<kbd>2</kbd>): erst den Einstieg, dann den Ausstieg anklicken, <kbd>R</kbd> dreht die Ausgangsrichtung. Der Weg unter der Erde wird automatisch gelegt und kreuzt keinen anderen. <kbd>U</kbd> blendet den Untergrund ein, Zeigen auf einen Schacht zeigt sein Gegenstück.</li>
-        <li>Zuschauen: oben „KI gegen KI“ wählen und für Blau und Rot je ein Verhalten (Normal, Aggressiv, Ökonom, Vorsichtig). Tempo bis 16×, Pause und Kamera funktionieren wie im Spiel.</li>
-        <li>Verbrauch: Der Balken oben an jedem Gebäude zeigt die Auslastung (grün voll, gelb teilweise, rot steht). <kbd>V</kbd> blendet an allen Gebäuden den Verbrauch pro Minute ein. Beim Überfahren und im Panel „Ist-Verbrauch“ stehen die genauen Werte.</li>
-        <li>Ausleger sind Endpunkte wie das Haupthaus: Sie werden nur beliefert und geben nichts weiter. Ist ihr Lager voll, staut sich das Band. Jedes Druckgebäude braucht also eine eigene Zuleitung, z.B. über einen Verteiler.</li>
-        <li>Zusammenhänge: Fahr ohne Werkzeug über ein Gebäude oder Band. Seine Zulieferer leuchten cyan, seine Abnehmer gelb, alles andere wird abgedunkelt. Bänder sind in der Farbe der Ware getönt, die zuletzt darüber lief.</li>
-        <li>Ohne Werkzeug ziehen, Leertaste+ziehen oder <kbd>WASD</kbd> verschiebt die Karte, Mausrad zoomt, <kbd>P</kbd> pausiert</li>
-      </ul>
-      <p style="margin-top:12px">Tipp zum Start: Bohrer auf ein Farbfeld bei deinem Haupthaus setzen, direkt daneben die passende Schleiferei, dann ein Band von der Schleiferei zu einem Ausleger am Rand. Ein zweites Band ins Haupthaus bezahlt die Forschung.</p>
-      <p style="margin-top:14px"><button id="helpclose" class="on">Los geht's</button></p>
+<header id="kopf">
+  <div class="tafel" id="ziele" aria-label="Zielformen"></div>
+  <div class="tafel" id="front">
+    <span class="seite" id="name0">Du</span>
+    <div class="leiste"><div id="anteil" role="img" aria-label="Gebiet"><i id="anteil0"></i><i id="anteil1"></i></div><b id="marke0" class="marke" hidden></b><b id="marke1" class="marke" hidden></b></div>
+    <span class="seite" id="name1">Gegner</span>
+    <span id="zeit">0:00</span>
+  </div>
+  <div id="steuer">
+    <div class="tafel" role="group" aria-label="Spieltempo">
+      <button data-tempo="0" title="Pause (Leertaste)" aria-label="Pause"><svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button>
+      <button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="4">4×</button><button data-tempo="8">8×</button><button data-tempo="16">16×</button>
+    </div>
+    <div class="tafel">
+      <button id="ganz" title="Ganze Karte (F)" aria-label="Ganze Karte"><svg viewBox="0 0 16 16"><path d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z"/></svg></button>
+      <button id="raumchip" hidden></button>
+      <button id="menueknopf" title="Menü (Esc)"><svg viewBox="0 0 16 16"><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z"/></svg> Menü</button>
     </div>
   </div>
-  <div class="modal" id="mpwait" hidden><div class="card mp" id="mpcard"></div></div>
-  <div class="modal" id="statsm" hidden><div class="card stats" id="statscard"></div></div>
-  <div class="modal" id="end" hidden>
-    <div class="card" style="text-align:center">
-      <h2 id="endtitle">Ende</h2>
-      <p id="endtxt"></p>
-      <p style="margin-top:14px"><button id="endstats" class="on">Auswertung</button> <button id="again">Neue Partie</button></p>
-    </div>
-  </div>
+  <button class="tafel" id="forschknopf" title="Forschung (T)"><span><b id="punkte">0</b> Punkte</span><span class="tun">Forschen</span></button>
+  <div class="tafel" id="rezeptkarte" hidden></div>
+</header>
+
+<div id="info" class="tafel" hidden></div>
+<div id="forschung" class="tafel" hidden>
+  <h3>Forschung im Vortex <button id="forschzu" aria-label="Schließen">✕</button></h3>
+  <p><b id="guthaben">0</b> Punkte zum Ausgeben. Punkte gibt es für jede Zielform, die du in den Vortex lieferst.</p>
+  <div id="forschung-liste"></div>
 </div>
 
-<aside>
-  <h2>Forschung im Haupthaus</h2>
-  <p id="storehint">Lieferungen ans Haupthaus landen im Lager. Wähle eine Forschung, sie bezahlt sich daraus.</p>
-  <div id="store"></div>
-  <div id="research"></div>
-  <div id="aitech"></div>
-  <h2>Farbkreislauf</h2>
-  <div id="cyclebox"></div>
-  <div id="upgh" hidden></div><div id="upghint" hidden></div>
-  <div id="tech" class="tech" hidden></div>
-  <div id="techinfo" hidden></div>
-  <h3 id="techv0h" class="vh p0" hidden></h3>
-  <div id="techv0" class="tech view p0" hidden></div>
-  <h3 id="techv1h" class="vh p1" hidden></h3>
-  <div id="techv1" class="tech view p1" hidden></div>
-  <details><summary>Ist-Verbrauch <small style="font-weight:400;color:var(--dim)">(letzte 30 s, je Minute)</small></summary>
-  <div class="rates" id="live"></div></details>
-  <details><summary>Produktionsraten <small style="font-weight:400;color:var(--dim)">(Sollwerte)</small></summary>
-  <div class="rates" id="rates"></div></details>
-  <details><summary>Karte</summary>
-  <div class="legend">
-    <span><i class="dot" style="background:#ff4a4a"></i>Rubinerz → Rubin (Rot)</span>
-    <span><i class="dot" style="background:#3ee06c"></i>Smaragderz → Smaragd (Grün)</span>
-    <span><i class="dot" style="background:#4a8dff"></i>Saphirerz → Saphir (Blau)</span>
-    <span>Kleine Felder aller Farben an jeder Basis, große Felder umkämpft in der Mitte.</span>
-    <span>Kräftige Farbe = sicher, blasse Farbe = unter Druck</span>
-  </div></details>
-</aside>
-
-<footer>
-  <div id="tools"></div>
-  <div id="info"></div>
+<footer id="fuss">
+  <div id="hinweis" role="status"></div>
+  <div id="filterwahl" class="tafel" hidden></div>
+  <div id="aktionen" class="tafel" hidden>
+    <button id="drehen">Drehen <span id="richtung">→</span> <kbd>R</kbd></button>
+    <button id="spiegeln">Spiegeln <kbd>M</kbd></button>
+    <button id="kopieren" hidden>Kopieren <kbd>C</kbd></button>
+    <button id="loeschen" hidden>Löschen <kbd>Entf</kbd></button>
+  </div>
+  <div id="werkzeuge" class="tafel" role="toolbar" aria-label="Bauen"></div>
 </footer>
+
+<div id="menue" class="schleier" hidden><div class="blatt" role="dialog" aria-modal="true" aria-label="Menü"></div></div>
+<div id="ende" class="schleier" hidden>
+  <div class="blatt mitte"><h2 id="endtitel"></h2><p id="endtext"></p><div id="auswertung"></div><p class="reihe"><button id="nochmal" class="haupt">Neue Partie</button> <button id="ansehen">Karte ansehen</button> <button id="endmenue">Hauptmenü</button></p></div>
+</div>
+<div id="online" class="schleier" hidden><div class="blatt mitte"><h2 id="onlinetitel"></h2><div id="onlinetext"></div><p id="onlineknoepfe" class="reihe"></p></div></div>
+<div id="toast" class="tafel" hidden></div>
+<div id="neueversion" class="tafel" hidden>Es gibt eine neuere Version. <button id="neuladen" class="haupt">Neu laden</button></div>
+<span id="bps"></span>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

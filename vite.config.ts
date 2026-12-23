@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [{ name: 'version-json', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) }); } }],
   define: { __BUILD__: JSON.stringify(BUILD) },
   build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 2000,
-    // weitere Einstiege: das neue Spiel unter /neu/, bis es das alte ersetzt, und sein Map-Designer
-    rollupOptions: { input: ['index.html', 'neu/index.html', 'neu/editor.html'] } },
+    // zweiter Einstieg: der Map-Designer
+    rollupOptions: { input: ['index.html', 'editor.html'] } },
   worker: { format: 'es' },
 });

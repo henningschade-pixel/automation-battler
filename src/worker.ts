@@ -1,254 +1,255 @@
-import { CONFIG, PRESSURE } from './config';
-import { Sim, type Cmd } from './sim/sim';
+import type { Sieg } from './config';
+// Rechnet die Partie: 20 Ticks je Sekunde, die Anzeige bekommt nur Abbilder.
+import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
+import { Gast, Gastgeber } from './net/gleichlauf';
+import type { AnWorker, Auswertung, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
+import { parse } from './sim/formen';
+import { KI } from './sim/ki';
+import { istMaschine, lage } from './sim/lage';
+import type { Landkarte } from './sim/landkarte';
+import { H, nachbar, W } from './sim/raster';
+import { Sim } from './sim/sim';
 
-let profiles: (string | null)[] = [null, 'normal']; // null = Mensch
-let sim = new Sim(CONFIG.seed, profiles);
-let speed = 1;
-let paused = false;
-let last = performance.now();
-let owed = 0;
+const FENSTER = 600; // Messfenster der Auslastung: 30 s
+const PROBE = 10 * TICKS_PRO_SEKUNDE; // Abstand der Punkte im Gebietsverlauf
 
-/* Mehrspieler (Lockstep, siehe src/net/mp.ts):
-   solo  – wie bisher, ein Mensch (Seite 0) gegen KI.
-   host  – Gastgeber: rechnet frei, versieht jeden Befehl mit dem Tick seiner Ausführung und meldet ihn als frames.
-   guest – Gast: rechnet nur bis zum Tick, den der Gastgeber freigegeben hat (upTo), mit dessen Befehlen. */
-let mode: 'solo' | 'host' | 'guest' = 'solo';
-let me = 0; // eigene Seite
-let gen = 0; // Partie-Nummer, damit späte Nachrichten einer alten Partie nichts durcheinanderbringen
-let peerOn = true; // Gastgeber: Mitspieler verbunden? Sonst steht die Partie.
-let pending: Cmd[] = []; // Gastgeber: Befehle für den nächsten Tick
-let outCmds: [number, Cmd][] = [];
-let outHashes: [number, number][] = [];
-let upTo = 0; // Gast: bis zu diesem Tick darf gerechnet werden
-const frames = new Map<number, Cmd[]>(); // Gast: Befehle je Tick
-const hostHash = new Map<number, number>();
-const myHash = new Map<number, number>();
-let desyncAt = -1;
-const HASH_EVERY = 100; // alle 5 s
+let sim: Sim;
+let kis: KI[] = [];
+let zuschauen = false; // beide Seiten spielt die KI
+let tempo = 1;
+let infoId = 0;
+let gesendet = -1;
+let messung = new Map<number, { an: number; ticks: number; wert: number }>();
+let verlauf: Auswertung['verlauf'] = [];
+let auswertung: Auswertung | null = null;
+// Online-Partie: beim Gastgeber läuft die Partie frei, der Gast rechnet nach
+let gastgeber: Gastgeber | null = null;
+let gast: Gast | null = null;
+let ich = 0; // eigene Seite
+let gen = 0; // zählt die Online-Partien, damit späte Nachrichten einer alten nichts durcheinanderbringen
+let da = true; // Gastgeber: Mitspieler verbunden? Sonst steht die Partie.
+let abweichungGemeldet = false;
 
-function addFrames(list: [number, Cmd][]) {
-  for (const [t, c] of list) {
-    const a = frames.get(t);
-    if (a) a.push(c);
-    else frames.set(t, [c]);
-  }
-}
-function compare(t: number) {
-  const a = hostHash.get(t),
-    b = myHash.get(t);
-  if (a === undefined || b === undefined) return;
-  hostHash.delete(t);
-  myHash.delete(t);
-  if (a !== b) {
-    if (desyncAt < 0) {
-      desyncAt = t;
-      postMessage({ t: 'desync', tick: t, gen });
+const sende = (m: VonWorker) => postMessage(m);
+
+const meldeKarte = () => sende({
+  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, satz: sim.satz,
+  vortex: [0, 1].map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
+});
+
+/** Ringe voller Waren für den Leistungstest: gut 2.000 Bänder, alle in Bewegung */
+function lasttest() {
+  const ware = parse('CrCrRrRr:--CbCb--:SgSgSgSg');
+  for (let sx = 0; sx < 3; sx++)
+    for (let r = 0; r < 17; r++) {
+      const x = 14 + 21 * sx, y = 3 * r;
+      for (let i = 0; i < 20; i++) {
+        sim.setze('band', 0, x + i, y, i === 19 ? 1 : 0).ware = ware;
+        sim.setze('band', 0, x + i, y + 1, i === 0 ? 3 : 2).ware = ware;
+      }
     }
-  } else postMessage({ t: 'insync', tick: t, gen });
-}
-/** ein Simulationsschritt im jeweiligen Modus */
-function stepOnce() {
-  if (mode === 'host') {
-    for (const c of pending) {
-      sim.queue.push(c);
-      outCmds.push([sim.tick, c]);
-    }
-    pending = [];
-  } else if (mode === 'guest') {
-    const a = frames.get(sim.tick);
-    if (a) {
-      for (const c of a) sim.queue.push(c);
-      frames.delete(sim.tick);
-    }
-  }
-  sim.step();
-  if (mode !== 'solo' && sim.tick % HASH_EVERY === 0) {
-    const h = sim.hash();
-    if (mode === 'host') outHashes.push([sim.tick, h]);
-    else {
-      myHash.set(sim.tick, h);
-      compare(sim.tick);
-    }
-  }
-}
-let limit = CONFIG.matchMinutes; // Zeitlimit der laufenden Partie
-function newGame(seed: number, prof: (string | null)[], lim = limit) {
-  profiles = prof;
-  limit = lim;
-  sim = new Sim(seed, profiles, limit);
-  paused = false;
-  owed = 0;
-  pending = [];
-  outCmds = [];
-  outHashes = [];
-  frames.clear();
-  hostHash.clear();
-  myHash.clear();
-  desyncAt = -1;
-  upTo = 0;
-  init();
 }
 
-function snapshot() {
-  const blds = [];
-  for (const b of sim.buildings.values())
-    blds.push({
-      id: b.id,
-      kind: b.kind,
-      p: b.p,
-      x: b.x,
-      y: b.y,
-      n: b.n,
-      dir: b.dir,
-      tap: b.tap,
-      link: b.link,
-      uin: b.uin,
-      upath: b.kind === 'tunnel' && b.uin ? b.upath : undefined,
-      dep: b.dep,
-      item: b.item,
-      prog: b.prog,
-      mult: b.mult,
-      burnA: b.burnA,
-      eff: b.eff,
-      build: PRESSURE[b.kind] ? b.build / PRESSURE[b.kind].buildTicks : 1,
-      fuel: b.fuel,
-      timer: b.timer,
-      inv: b.inv.slice(),
-      outq: b.outq.length,
-      ...(b.kind === 'belt' || b.kind === 'tunnel' || b.kind === 'splitter' ? {} : { use: b.useRate.slice(), made: b.madeRate.slice(), busy: b.busy }),
-    });
-  const [ta, tb] = sim.territoryCount();
-  const events = sim.events;
-  sim.events = [];
+/** alles zurücksetzen, was zur Anzeige der vorigen Partie gehört */
+function frisch() {
+  messung = new Map();
+  verlauf = [];
+  auswertung = null;
+  gesendet = -1;
+}
+
+function netz(m: Extract<AnWorker, { t: 'netz' }>) {
+  frisch();
+  gen++;
+  kis = [];
+  zuschauen = false;
+  abweichungGemeldet = false;
+  da = m.da;
+  tempo = m.tempo;
+  rest = 0;
+  ich = m.rolle === 'gast' ? 1 : 0;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte) : null;
+  sim = (gast ?? gastgeber)!.sim;
+  meldeKarte();
+}
+
+function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg, karte?: Landkarte) {
+  gast = gastgeber = null;
+  ich = 0;
+  frisch();
+  // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
+  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg, karte });
+  zuschauen = !last && blau !== 'mensch';
+  kis = [];
+  if (zuschauen) kis.push(new KI(0, blau as Profil));
+  if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
+  if (last) lasttest();
+  meldeKarte();
+}
+
+function info(): InfoBild | null {
+  const b = sim.bauten.get(infoId);
+  if (!b) return null;
+  const m = messung.get(b.id);
+  const takt = GEBAEUDE[b.art].takt * 100;
   return {
-    t: 'state',
-    tick: sim.tick,
-    v: sim.v.slice(),
-    owner: sim.owner.slice(),
-    pp: sim.pp.slice(),
-    pa: sim.pa.slice(),
-    ep: sim.ep.slice(),
-    ea: sim.ea.slice(),
-    blds,
-    players: sim.players.map((p) => ({ store: p.store.slice(), tech: { ...p.tech }, alloc: { ...p.alloc }, research: p.research, fill: Object.fromEntries(Object.entries(p.fill).map(([k, v]) => [k, v.slice()])) })),
-    terr: [ta, tb],
-    hq: [sim.hqValue(0), sim.hqValue(1)],
-    winner: sim.winner,
-    endReason: sim.endReason,
-    events,
-    paused,
-    speed,
-    limit,
-    watch: !!profiles[0],
-    profiles,
-    mode,
-    me,
-    netWait: mode === 'host' && !peerOn,
-    behind: mode === 'guest' ? upTo - sim.tick : 0,
+    id: b.id, art: b.art, spiegel: b.spiegel, filter: b.filter, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
+    ein: b.ein, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
+    anteil: takt ? Math.min(1, b.fortschritt / takt) : 0,
+    auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
+    unterwegs: (sim.bauten.get(b.einstieg ? b.id : b.partner)?.schlange.length) ?? 0,
+    vorkommen: sim.vorkommen[b.felder[0]],
+    vorrat: b.vorrat, kraft: b.kraft || (b.uebung ? STUFEN[b.uebung - 1].druck : 0),
+    aufbau: Math.round((100 * b.aufbau) / FRONTPOSTEN.aufbau),
   };
 }
 
-function init() {
-  postMessage({ t: 'init', w: sim.w, h: sim.h, deposit: sim.deposit.slice(), zoneOf: sim.zoneOf.slice() });
+/** Bänder und Maschinenausgänge vor Vortex oder Frontposten, deren Form dort nicht zählt */
+function warnungen(): number[] {
+  const out: number[] = [];
+  const pruefe = (p: number, f: number, d: number, ware: number) => {
+    const z = sim.bauten.get(sim.belegt[nachbar(f, d)] ?? 0);
+    // Form zählt nicht, oder an dieser Stelle ist kein Eingang
+    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && (!sim.zaehlt(p, ware) || !sim.eingaenge(z).some((e) => e.f === nachbar(f, d) && e.d === d))) out.push(f);
+  };
+  for (const b of sim.bauten.values()) {
+    if (b.p !== ich) continue;
+    if (b.ware) pruefe(b.p, b.felder[0], sim.ausgang(b, b.ware), b.ware);
+    b.aus.forEach((w, i) => w && pruefe(b.p, b.felder[i], b.dir, w));
+  }
+  return out;
 }
 
-self.onmessage = (e: MessageEvent) => {
-  const m = e.data;
-  if (m.t === 'cmd' || m.t === 'remote') {
-    const c = m.cmd as Cmd;
-    if (mode === 'solo') {
-      if (profiles[0]) return; // KI gegen KI: nur zuschauen
-      c.p = 0; // der Mensch steuert Seite 0
-      sim.queue.push(c);
-    } else if (mode === 'host') {
-      c.p = m.t === 'remote' ? 1 : 0; // die Seite bestimmt der Gastgeber, nie der Absender
-      if (sim.winner < 0) pending.push(c);
-    }
-  } else if (m.t === 'stats') {
-    // Auswertung: im Online-Spiel erst nach Spielende, sonst jederzeit
-    if (mode !== 'solo' && sim.winner < 0) return;
-    postMessage({ t: 'stats', stats: sim.stats, samples: sim.samples, tick: sim.tick, winner: sim.winner, endReason: sim.endReason, profiles });
-  } else if (m.t === 'speed') {
-    if (mode === 'guest') return;
-    speed = m.v;
-    paused = false;
-  } else if (m.t === 'pause') {
-    if (mode === 'guest') return;
-    paused = !paused;
-  } else if (m.t === 'restart') {
-    if (mode !== 'solo') return;
-    newGame(m.seed ?? CONFIG.seed, m.profiles ?? profiles, m.limit ?? limit);
-  } else if (m.t === 'mode') {
-    mode = m.mode;
-    me = mode === 'guest' ? 1 : 0;
-    gen++;
-    if (mode === 'solo') {
-      newGame(CONFIG.seed, [null, 'normal'], m.limit ?? limit);
-      return;
-    }
-    newGame(m.seed, [null, null], m.limit ?? 0);
-    speed = m.speed ?? 1;
-    paused = !!m.paused;
-    peerOn = m.online ?? true;
-    const log: [number, Cmd][] = m.log || [];
-    if (mode === 'host') {
-      // Fortsetzen nach Neuladen: bisherige Befehle nachrechnen
-      const byTick = new Map<number, Cmd[]>();
-      for (const [t, c] of log) (byTick.get(t) ?? byTick.set(t, []).get(t)!).push(c);
-      while (sim.tick < m.upTo && sim.winner < 0) {
-        for (const c of byTick.get(sim.tick) ?? []) sim.queue.push(c);
-        sim.step();
-      }
-      sim.events = [];
-      paused = m.upTo > 0; // fortgesetzte Partie startet angehalten
-    } else {
-      addFrames(log);
-      upTo = m.upTo;
-    }
-  } else if (m.t === 'frames') {
-    if (mode !== 'guest') return;
-    addFrames(m.cmds);
-    upTo = Math.max(upTo, m.upTo);
-    speed = m.speed;
-    paused = m.paused;
-    for (const [t, h] of m.hashes || []) {
-      hostHash.set(t, h);
-      compare(t);
-    }
-  } else if (m.t === 'peer') {
-    peerOn = !!m.on;
+function melde() {
+  if (sim.stand !== gesendet) {
+    gesendet = sim.stand;
+    sende({
+      t: 'bauten',
+      liste: [...sim.bauten.values()].map((b) => ({
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' ? sim.eingaenge(b) : undefined,
+        einstieg: b.einstieg, partner: b.partner, weg: b.weg,
+      })),
+    });
   }
+  const waren: number[] = [];
+  const lagen: [number, 0 | 1 | 2][] = [];
+  for (const b of sim.bauten.values()) {
+    if (b.ware) waren.push(b.id, b.ware, b.art === 'filter' && sim.ausgang(b, b.ware) !== b.dir ? -1 - b.alter : b.alter);
+    if (istMaschine(b.art) || (b.art === 'posten' && b.p === ich)) lagen.push([b.id, lage(b)]);
+  }
+  // nur für die Brücken-Ansicht: wo die Ware zwischen den Schächten ist; wartende stauen sich am Ende
+  const unterwegs: number[] = [];
+  for (const b of sim.bauten.values()) {
+    const dauer = b.weg.length * BAND_TICKS[sim.seiten[b.p].forschung.band];
+    b.schlange.forEach(([ware, ankunft], i) =>
+      unterwegs.push(b.id, ware, Math.max(0, Math.min(1 - i / (b.weg.length + 1), 1 - (ankunft - sim.tick) / dauer))));
+  }
+  const s = sim.seiten[ich];
+  if (sim.sieger >= 0) auswertung ??= werteAus();
+  sende({
+    t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
+    lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
+    herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
+    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,
+  });
+}
+
+const zonen = () => [1, 2].map((p) => sim.gebiet.herr.filter((h) => h === p).length);
+
+/** Gebietsverlauf mitschreiben */
+function proben(s: Sim) {
+  if (s.tick % PROBE === 0 || s.sieger >= 0) {
+    const [blau, rot] = [1, 2].map((p) => s.gebiet.herr.filter((h) => h === p).length);
+    verlauf.push([s.tick, blau, rot]);
+  }
+}
+
+function werteAus(): Auswertung {
+  return {
+    geliefert: sim.seiten.map((s) => [...s.geliefert]),
+    forschung: sim.seiten.map((s) => ({ ...s.forschung })),
+    posten: [sim.posten(0), sim.posten(1)],
+    zonen: zonen(),
+    verlauf,
+  };
+}
+
+function messe() {
+  for (const b of sim.bauten.values()) {
+    if (!istMaschine(b.art)) continue;
+    let m = messung.get(b.id);
+    if (!m) messung.set(b.id, (m = { an: 0, ticks: 0, wert: -1 }));
+    m.ticks++;
+    if (b.laeuft) m.an++;
+    if (m.ticks >= FENSTER) Object.assign(m, { wert: Math.round((100 * m.an) / m.ticks), an: 0, ticks: 0 });
+  }
+}
+
+onmessage = (e: MessageEvent<AnWorker>) => {
+  const m = e.data;
+  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte);
+  else if (m.t === 'netz') netz(m);
+  else if (m.t === 'info') infoId = m.id;
+  else if (m.t === 'da') da = m.da;
+  else if (m.t === 'rahmen') {
+    if (!gast) return;
+    gast.nimm(m.rahmen);
+    pruefe();
+    if (tempo === m.rahmen.tempo) return;
+    tempo = m.rahmen.tempo; // Pause oder Tempo geändert: auch ohne neuen Takt anzeigen
+  } else if (m.t === 'fern') return gastgeber?.befehl(m.c, 1); // die Seite bestimmt der Gastgeber
+  else if (m.t === 'tempo') tempo = m.v;
+  else if (zuschauen || gast) return; // die Befehle des Gasts gehen übers Netz
+  else if (gastgeber) return gastgeber.befehl(m.c, 0);
+  else if (tempo) return void sim.befehle.push(m.c);
+  else sim.anwenden(m.c); // in der Pause wird sofort gebaut
+  melde();
 };
 
-init();
-setInterval(() => {
-  const now = performance.now();
-  const dt = Math.min(250, now - last);
-  last = now;
-  if (mode === 'guest') {
-    // so schnell wie der Gastgeber; liegt der Gast zurück (Beitritt, Neuaufbau, Netz-Ruckler), holt er auf
-    const lag = upTo - sim.tick;
-    if (!paused) owed += (dt * CONFIG.ticksPerSecond * speed) / 1000;
-    if (lag > 8) owed = Math.max(owed, lag - 4);
-    const t0 = performance.now();
-    while (owed >= 1 && sim.tick < upTo && sim.winner < 0 && performance.now() - t0 < 35) {
-      stepOnce();
-      owed -= 1;
-    }
-    if (sim.tick >= upTo) owed = Math.min(owed, 1);
-  } else if (!paused && sim.winner < 0 && !(mode === 'host' && !peerOn)) {
-    owed += (dt * CONFIG.ticksPerSecond * speed) / 1000;
-    let n = 0;
-    while (owed >= 1 && n < 200) {
-      stepOnce();
-      owed -= 1;
-      n++;
-    }
-  } else owed = 0;
-  if (mode === 'host') {
-    postMessage({ t: 'frames', gen, upTo: sim.tick, cmds: outCmds, hashes: outHashes, speed, paused: paused || !peerOn });
-    outCmds = [];
-    outHashes = [];
+function pruefe() {
+  if (gast && gast.abweichung >= 0 && !abweichungGemeldet) {
+    abweichungGemeldet = true;
+    sende({ t: 'abweichung', gen });
   }
-  postMessage(snapshot());
-}, 1000 / CONFIG.ticksPerSecond);
+}
+
+function schritt() {
+  if (gast) gast.schritt();
+  else if (gastgeber) gastgeber.schritt();
+  else {
+    for (const k of kis) k.schritt(sim);
+    sim.schritt();
+  }
+  messe();
+  proben(sim);
+}
+
+let zuletzt = performance.now(), rest = 0;
+setInterval(() => {
+  const jetzt = performance.now();
+  const takte = ((jetzt - zuletzt) * TICKS_PRO_SEKUNDE * tempo) / 1000;
+  zuletzt = jetzt;
+  if (!sim) return;
+  const hoechstens = (TICKS_PRO_SEKUNDE / 2) * Math.max(1, tempo);
+  if (gast) {
+    // so schnell wie der Gastgeber; wer zurückliegt (Beitritt, Netzruckler), holt auf
+    const fehlt = gast.upTo - sim.tick;
+    rest = Math.min(rest + takte, hoechstens);
+    if (!tempo) rest = fehlt; // angehalten: bis zum Stand des Gastgebers aufschließen
+    else if (fehlt > 8) rest = Math.max(rest, fehlt - 4);
+    let n = 0;
+    for (; rest >= 1 && gast.kann() && performance.now() - jetzt < 35; rest--, n++) schritt();
+    if (sim.tick >= gast.upTo) rest = Math.min(rest, 1);
+    pruefe();
+    if (n) melde();
+    return;
+  }
+  // nach einer Unterbrechung (Tab im Hintergrund) höchstens eine halbe Sekunde nachholen
+  rest = gastgeber && !da ? 0 : Math.min(rest + takte, hoechstens);
+  const rechnet = sim.sieger < 0 && rest >= 1;
+  if (rechnet) for (; rest >= 1; rest--) schritt();
+  // der Gastgeber meldet auch im Stillstand, damit der Gast von Pause und Tempo erfährt
+  if (gastgeber) sende({ t: 'rahmen', gen, rahmen: gastgeber.rahmen(da ? tempo : 0) });
+  if (rechnet) melde();
+}, 1000 / TICKS_PRO_SEKUNDE);

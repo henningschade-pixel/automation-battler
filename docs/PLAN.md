@@ -33,7 +33,7 @@ Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist le
 
 Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
 
-**Seit dem 23.12.2026 (Henning) lost jede Partie Formen, Farben und Bauschritte neu aus** (`neu/src/sim/satz.ts`), für beide Seiten dieselben. Stufe 1 ist zerschneiden oder vierteln, Stufe 2 stapelt ein Stück einer Basisform, Stufe 3 und 4 färben oder stapeln ein gefärbtes Stück, Stufe 5 nimmt die Form aus der Kartenmitte mit der dritten Farbe. Die Tabelle unten ist der feste Satz für Tests und Etappe-0-Werte; Druckfaktor und Punkte gelten je Stufe für jeden Satz.
+**Seit dem 23.12.2026 (Henning) lost jede Partie Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`), für beide Seiten dieselben. Stufe 1 ist zerschneiden oder vierteln, Stufe 2 stapelt ein Stück einer Basisform, Stufe 3 und 4 färben oder stapeln ein gefärbtes Stück, Stufe 5 nimmt die Form aus der Kartenmitte mit der dritten Farbe. Die Tabelle unten ist der feste Satz für Tests und Etappe-0-Werte; Druckfaktor und Punkte gelten je Stufe für jeden Satz.
 
 | Stufe | Form | Neuer Schritt | Rohstoff je Stück | Druckfaktor | Forschungspunkte |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@ Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich s
 
 **Löcher (Henning, 23.12.2026):** unbebaubare Flächen, zwei Felder breit, nur mit ausgebauter Brücke zu überqueren; außen herum geht es immer. Lage in `KARTE.loecher`.
 
-**Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`neu/editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `neu/src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in beiden Startgebieten.
+**Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`neu/editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in beiden Startgebieten.
 
 **Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
@@ -155,16 +155,16 @@ Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation
 
 | Datei | Inhalt |
 |---|---|
-| `neu/src/config.ts` | alle Spielwerte und die fünf Stufen, sonst nirgends Zahlen |
-| `neu/src/sim/formen.ts` | Rechnen mit Formen, ohne Bezug zum Spielfeld |
-| `neu/src/sim/raster.ts` | Richtungen, Gebäudefelder, Ein- und Ausgänge |
-| `neu/src/sim/sim.ts` | Zustand, Befehle, Tick-Ablauf, Prüfsumme |
-| `neu/src/sim/transport.ts` | Bänder, Verteiler, Untergrund |
-| `neu/src/sim/maschinen.ts` | Extraktor, Zerschneider, Rotor, Stapler, Färber |
-| `neu/src/sim/gebiet.ts` | Druck, Zonen, Sieg |
-| `neu/src/sim/ki.ts` | KI, gibt nur Befehle aus |
-| `neu/src/ansicht/` | Zeichnen, Eingabe, Bauleiste, Infokarte, Forschung |
-| `neu/test/` | Tests mit Vitest, Balancing-Skripte |
+| `src/config.ts` | alle Spielwerte und die fünf Stufen, sonst nirgends Zahlen |
+| `src/sim/formen.ts` | Rechnen mit Formen, ohne Bezug zum Spielfeld |
+| `src/sim/raster.ts` | Richtungen, Gebäudefelder, Ein- und Ausgänge |
+| `src/sim/sim.ts` | Zustand, Befehle, Tick-Ablauf, Prüfsumme |
+| `src/sim/transport.ts` | Bänder, Verteiler, Untergrund |
+| `src/sim/maschinen.ts` | Extraktor, Zerschneider, Rotor, Stapler, Färber |
+| `src/sim/gebiet.ts` | Druck, Zonen, Sieg |
+| `src/sim/ki.ts` | KI, gibt nur Befehle aus |
+| `src/ansicht/` | Zeichnen, Eingabe, Bauleiste, Infokarte, Forschung |
+| `test/` | Tests mit Vitest, Balancing-Skripte |
 
 ### Feste technische Regeln
 
@@ -344,6 +344,8 @@ Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die 
 
 **Fertig, wenn:** zwei Browser 15 Minuten ohne Abweichung spielen, eine unterbrochene Partie weitergeht und die gewohnte Adresse das neue Spiel zeigt.
 
+**Umstieg erledigt (23.12.2026, Henning):** das neue Spiel liegt im Stamm des Repos, das alte ist gelöscht (letzter Stand mit beiden: Commit `221f43a`). Angaben in diesem Plan zum Ordner `neu/` und zum alten Spiel sind Geschichte.
+
 ### Etappe 7: Balancing
 
 In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
@@ -370,7 +372,7 @@ Setze Etappe 0 um und nur diese.
 
 - Halte die festen technischen Regeln ein. Baue nichts aus der Spalte "Bleibt draußen".
 - Schreibe zuerst die Tests zu "Fertig, wenn", dann den Code.
-- Alle Spielwerte stehen in neu/src/config.ts.
+- Alle Spielwerte stehen in src/config.ts.
 - Das alte Spiel bleibt bis Etappe 6 unverändert.
 - Ist eine Spielregel unklar oder widersprüchlich, frage Henning, statt sie zu erfinden.
 - Öffne am Ende einen Pull Request. Schreibe hinein, welche Punkte von
