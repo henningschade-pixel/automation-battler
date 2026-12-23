@@ -91,8 +91,8 @@ export const VORTEX_DRUCK = { staerke: 10, reichweite: 6 } as const;
 export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'frontTempo' | 'tunnel' | 'eingang';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
-  stufe: [150, 500, 1500, 4000],
-  posten: [40, 80, 150, 250, 400, 600, 900, 1300, 1800],
+  stufe: [150, 400, 1100, 2800],
+  posten: [80, 160, 250, 350, 450, 600, 900, 1300, 1800],
   band: [200, 800, 2500],
   maschine: [200, 800, 2500],
   frontTempo: [300, 900, 2000, 4000],
