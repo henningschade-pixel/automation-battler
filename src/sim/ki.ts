@@ -485,8 +485,17 @@ export class KI {
       }
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
-    const eng = (f: number) => (rand[f] ? 5 : 0);
-    const offenes = (f: number) => this.nutzbar(s, f) && !meide.has(f);
+    const eng = (f: number) => (rand[f] && !(ernte && s.vorkommen[f]) ? 5 : 0);
+    /** je weiter innen ein Extraktor sitzt, desto lieber: der Rand bleibt für die nächsten */
+    const aussen = (q: number) => {
+      let n = 8;
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) if ((i || j) && inKarte(q % W + i, Math.floor(q / W) + j) && s.vorkommen[feld(q % W + i, Math.floor(q / W) + j)]) n--;
+      return n;
+    };
+    // Zubänder von Extraktoren dürfen durchs Vorkommen laufen: so stehen auch innen Extraktoren, beidseits des Bands
+    const ernte = starts.some((a) => a.quelle !== undefined);
+    const offenes = (f: number) => (this.nutzbar(s, f) || (ernte && f >= 0 && !!s.vorkommen[f] && !s.belegt[f] && s.eigen(this.p, f))) && !meide.has(f);
     const tunnelZu = (f: number) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund';
     // Zustand = Feld * 4 + Richtung, in der die Ware dort ankommt
     const n = W * H * 4, kosten = new Int32Array(n).fill(1 << 30), von = new Int32Array(n).fill(-1), sprung = new Int32Array(n);
@@ -501,13 +510,17 @@ export class KI {
     const start = new Map<number, Start>();
     for (const a of starts) {
       if (a.f < 0) continue;
+      // ein Extraktor, in den sonst ein Band liefert, würde es verstopfen
+      if (a.quelle !== undefined && sperre.has(a.quelle)) continue;
+      // direkt ins eigene Zuband, ohne Band dazwischen
+      if (a.quelle !== undefined && quer?.has(a.f) && a.d !== gegen(quer.get(a.f)!)) return { befehle: [], quelle: a.quelle, startDir: a.d, ende: a.f };
       if (ziel.has(a.f)) continue;
       const fremd = sperre.has(a.f) && a.quelle !== undefined;
       if (!offenes(a.f) || fremd) continue;
       const z = a.f * 4 + a.d;
       if (!start.has(z)) {
         start.set(z, a);
-        lege(z, a.quelle === undefined ? 0 : 0, -1);
+        lege(z, a.quelle === undefined ? 0 : 2 * aussen(a.quelle), -1);
       }
     }
     for (let k = 0; k < eimer.length; k++)
