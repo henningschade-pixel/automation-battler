@@ -81,6 +81,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       try { l.conn.close(); } catch {}
       if (l.war) {
         lostAt = Date.now();
+        room.klopfen = 0; // die Anfrage ist erledigt, die Anzeige wartet wieder
         pl.forEach((f) => f(false, wer));
       }
     };

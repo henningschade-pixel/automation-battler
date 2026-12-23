@@ -64,7 +64,7 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   frisch();
   gen++;
   kis = [];
-  zuschauen = false;
+  zuschauen = m.zuschauer; // wer keine Fabrik hat, befiehlt nichts
   abweichungGemeldet = false;
   fehlt = m.fehlt;
   tempo = m.tempo;

@@ -14,7 +14,7 @@ export type AnWorker =
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
   | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte }
   // Online-Partie
-  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[] }
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
   | { t: 'fern'; c: unknown; p: number; wer: number } // beim Gastgeber: Befehl eines Gasts
   | { t: 'da'; fehlt: number[] } // beim Gastgeber: Plätze, deren Mensch gerade nicht verbunden ist

@@ -45,7 +45,14 @@ export function verlasse(l: Lobby, kennung: string) {
   if (i > 0) Object.assign(l.plaetze[i], { art: 'offen', kennung: '', name: '' });
 }
 
-/** Der Gastgeber besetzt einen Platz (nicht seinen eigenen); ein Mitspieler darauf fliegt raus */
+/** Der Gastgeber gibt seinen eigenen Platz an eine KI oder räumt ihn (er schaut dann zu), oder setzt sich wieder hin */
+export function setzeGastgeber(l: Lobby, art: PlatzArt, profil: Profil, name: string, kennung: string) {
+  if (art === 'offen' || !Object.hasOwn(KI_PROFILE, profil)) return;
+  const ich = art === 'mensch';
+  Object.assign(l.plaetze[0], { art, profil, kennung: ich ? kennung : '', name: ich ? sauber(name, 'Gastgeber') : '' });
+}
+
+/** Der Gastgeber besetzt einen anderen Platz; ein Mitspieler darauf fliegt raus */
 export function besetze(l: Lobby, i: number, art: PlatzArt, profil: Profil = 'normal') {
   if (i <= 0 || i >= MAX_SPIELER || art === 'mensch' || !Object.hasOwn(KI_PROFILE, profil)) return;
   Object.assign(l.plaetze[i], { art, profil, kennung: '', name: '' });

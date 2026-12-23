@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GEBIET, TICKS_PRO_SEKUNDE } from '../src/config';
 import { ZW } from '../src/sim/gebiet';
 import { Gast, Gastgeber } from '../src/net/gleichlauf';
-import { Aufstellung, aufstellung, beitreten, besetze, neueLobby, platzVon, verlasse } from '../src/net/lobby';
+import { Aufstellung, aufstellung, beitreten, besetze, neueLobby, platzVon, setzeGastgeber, verlasse } from '../src/net/lobby';
 import { KI } from '../src/sim/ki';
 import { H, W } from '../src/sim/raster';
 import { Sim, UNENTSCHIEDEN } from '../src/sim/sim';
@@ -129,6 +129,19 @@ describe('Lobby', () => {
     verlasse(l, 'b');
     besetze(l, 1, 'zu');
     expect((aufstellung(l) as Aufstellung).ki).toEqual([null, 'aggressiv']);
+  });
+
+  it('der Gastgeber kann zuschauen: sein Platz geht an eine KI, KI gegen KI', () => {
+    const l = neueLobby('Anna', 'a');
+    setzeGastgeber(l, 'ki', 'oekonom', 'Anna', 'a');
+    besetze(l, 1, 'ki');
+    const a = aufstellung(l) as Aufstellung;
+    expect([a.ki, a.kennungen]).toEqual([['oekonom', 'normal'], [[], []]]);
+    expect(platzVon(l, 'a')).toBe(-1);
+    setzeGastgeber(l, 'mensch', 'normal', 'Anna', 'a');
+    expect(platzVon(l, 'a')).toBe(0);
+    setzeGastgeber(l, 'offen', 'normal', 'Anna', 'a'); // der eigene Platz steht nie offen
+    expect(l.plaetze[0].art).toBe('mensch');
   });
 
   it('sagt, warum es noch nicht losgeht', () => {
