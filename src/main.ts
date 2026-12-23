@@ -16,7 +16,6 @@ import { UNENTSCHIEDEN } from './sim/sim';
 import { zeichneLobby } from './ansicht/lobby';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
-import { stelle, stelleBei } from './sim/anschluss';
 import { gewaehlteKarte, ladeKarten, waehleKarte } from './karten';
 import { KLASSISCH, Satz, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
@@ -76,7 +75,7 @@ let satz: Satz = KLASSISCH;
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
-let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0, eingang: 0 } as Record<Forschung, number> };
+let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
 let kartenLage = '';
 
@@ -266,7 +265,6 @@ function zeigeAktionen() {
 /** Ohne Werkzeug: der nächste Schritt, solange noch nichts liefert, danach die Bedienung */
 function ruhehinweis() {
   if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
-  if ([...karte.bauten.values()].some((b) => b.p === ich && b.offen)) return 'Neuer Vortex-Eingang: Klick auf eine markierte Stelle am Rand deines Vortex.';
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
   if (!habe.has('zerschneider')) return 'Führe das Band (Taste 2) in einen Zerschneider (Taste 6). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.';
@@ -325,19 +323,6 @@ function feldVon(e: PointerEvent): [number, number] {
   return [Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T)];
 }
 
-/** Klick an den eigenen Vortex, solange ein Eingang offen ist: dorthin kommt er */
-function setzeEingang(e: PointerEvent): boolean {
-  const v = [...karte.bauten.values()].find((b) => b.art === 'vortex' && b.p === ich);
-  if (!v?.offen || zuschaut()) return false;
-  const r = karte.app.canvas.getBoundingClientRect(), w = karte.welt;
-  const platz = stelleBei(v.x, v.y, (e.clientX - r.left - w.x) / w.scale.x / T, (e.clientY - r.top - w.y) / w.scale.y / T);
-  if (platz === null) return false;
-  const neu = stelle(v.x, v.y, platz);
-  if (v.eingaenge?.some((a) => a.f === neu.f && a.d === neu.d)) return false;
-  sende({ t: 'befehl', c: { t: 'eingang', p: ich, platz } });
-  return true;
-}
-
 /** Brücke vom gesetzten Einstieg bis hierhin graben, wenn das geht */
 function grabe(x: number, y: number) {
   if (!einstieg || (einstieg[0] === x && einstieg[1] === y) || !grabung(x, y)) return;
@@ -352,7 +337,6 @@ function zeiger() {
     c.setPointerCapture(e.pointerId);
     maus = feldVon(e);
     const [x, y] = maus;
-    if (e.button === 0 && setzeEingang(e)) return;
     if (e.button === 2) {
       if (zug || einstieg) zug = einstieg = null;
       else if (vorlage || auswahl.size) { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
@@ -874,10 +858,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);
   }
   else if (m.t === 'bauten') {
-    const offen = () => [...karte.bauten.values()].find((b) => b.art === 'vortex' && b.p === ich)?.offen ?? 0;
-    const vorher = offen();
     karte.setzeBauten(m.liste, ich);
-    if (offen() > vorher && !zuschaut()) toast('Neuer Eingang erforscht: Klick auf eine markierte Stelle am Rand deines Vortex.');
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
     $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
     vorschau();

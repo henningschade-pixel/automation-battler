@@ -146,7 +146,7 @@ export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
 /** Ringe um den Frontposten: dort ist der Druck auf 1/n gefallen. Nur Anzeige */
 export const POSTEN_RINGE = [2, 4, 10] as const;
 
-export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel' | 'eingang';
+export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [100, 300, 800, 1600],
@@ -156,13 +156,12 @@ export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   maschine: [200, 800, 2500],
   frontTempo: [300, 900, 2000, 4000],
   tunnel: [100, 400, 1200],
-  eingang: [40, 80, 140, 220, 320, 450, 600, 800],
 };
 /**
- * Eingänge des Vortex in der Reihenfolge, in der FORSCHUNG.eingang sie freischaltet: [Seite, Randfeld 0..2 im
- * Uhrzeigersinn], für Seite 0 (Seite 0 = Osten, also zur Front).
+ * Die vier Eingänge des Vortex, je Seite einer in der Mitte, alle von Anfang an offen (Henning):
+ * [Seite, Randfeld 0..2 im Uhrzeigersinn], für Seite 0 (Seite 0 = Osten, also zur Front). Der erste zeigt zur Front.
  */
-export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1], [0, 0], [0, 2], [3, 2], [1, 0], [2, 0]] as const;
+export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
 /**
  * Ticks je verbrauchter Form am Frontposten, je Forschungsschritt (FORSCHUNG.frontTempo): 20, 30, 43, 60, 80 je Minute.
  * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 begrenzt es.
@@ -187,12 +186,10 @@ export const UEBUNG = [
 
 /** so viele gleiche Maschinen stellt die KI nebeneinander, der erste passende Wert zählt: 4 füllen ein Band */
 export const KI_BREITEN = [4, 2, 1] as const;
-/** so viele zusätzliche Vortex-Eingänge erforscht die KI außer der Reihe, wenn ihre Linien keinen Platz finden */
-export const KI_EINGAENGE = 5;
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern zuerst in den Vortex, die nächsten an Frontposten; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 2, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'eingang', 'stufe', 'posten', 'foerderung', 'maschine', 'eingang', 'posten', 'frontTempo'] },
-  aggressiv: { name: 'Aggressiv', linien: 2, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'eingang', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
-  oekonom: { name: 'Ökonom', linien: 3, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'eingang', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'foerderung', 'maschine', 'eingang', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
+  normal: { name: 'Normal', linien: 2, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
+  aggressiv: { name: 'Aggressiv', linien: 2, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
+  oekonom: { name: 'Ökonom', linien: 3, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;

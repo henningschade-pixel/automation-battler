@@ -29,7 +29,6 @@ export function pruefeBefehl(c: unknown): c is Befehl {
   if (b.t === 'dig') return ganz(b.x0, b.y0, b.x1, b.y1, b.dir) && (b.einDir === undefined || ganz(b.einDir));
   if (b.t === 'remove') return ganz(b.x, b.y);
   if (b.t === 'sperre') return ganz(b.x0, b.y0, b.x1, b.y1) && typeof b.an === 'boolean';
-  if (b.t === 'eingang') return ganz(b.platz);
   return b.t === 'research' && typeof b.was === 'string' && Object.hasOwn(FORSCHUNG, b.was);
 }
 

@@ -1,7 +1,7 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
 import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4 } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
-import { Eingang, postenEingang, RAND_STELLEN, stelle, ueblich } from './anschluss';
+import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
 import { lochKarte, vorkommenKarte, vorlageFuer } from './karte';
 import { kartenInhalt, Landkarte } from './landkarte';
@@ -20,7 +20,6 @@ export type Befehl = { wer?: number } & (
   | { t: 'remove'; p: number; x: number; y: number }
   | { t: 'research'; p: number; was: Forschung }
   /** einen erforschten Vortex-Eingang an eine freie Randstelle setzen (0..11, siehe anschluss.ts) */
-  | { t: 'eingang'; p: number; platz: number }
   /** Rechteck für die anderen an der Fabrik sperren (an) oder die eigene Sperre aufheben */
   | { t: 'sperre'; p: number; x0: number; y0: number; x1: number; y1: number; an: boolean });
 
@@ -67,7 +66,6 @@ export interface Bau {
 }
 
 export interface Seite {
-  plaetze: number[]; // Randstellen der gesetzten Vortex-Eingänge (0..11)
   forschung: Record<Forschung, number>; // erledigte Schritte
   punkte: number; // noch nicht ausgegeben
   geliefert: number[]; // je Stufe 1..5 an Index 0..4
@@ -128,10 +126,9 @@ export class Sim {
     const n4 = this.teams.length;
     this.lebt = this.teams.map(() => true);
     this.seiten = this.teams.map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
-      plaetze: [] as number[],
     }));
     const karte = n4 === 2 ? opt.karte : undefined;
     const vorlage = vorlageFuer(n4);
@@ -151,8 +148,6 @@ export class Sim {
     this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte(n4);
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
-    // der erste Eingang zeigt zur Front; in der Werkbank für Tests liegen alle erforschten schon
-    this.seiten.forEach((s, p) => { for (let i = 0; i <= s.forschung.eingang; i++) s.plaetze.push(ueblich(this.front(p), i)); });
     for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);
   }
 
@@ -183,9 +178,9 @@ export class Sim {
     return this.bauten.get(p + 1)!; // die ersten Gebäude
   }
 
-  /** wo Vortex oder Frontposten gerade Ware annehmen */
+  /** wo Vortex oder Frontposten Ware annehmen */
   eingaenge(b: Bau): Eingang[] {
-    return b.art === 'vortex' ? this.seiten[b.p].plaetze.map((n) => stelle(b.x, b.y, n))
+    return b.art === 'vortex' ? vortexEingaenge(b.x, b.y, this.front(b.p))
       : b.art === 'posten' ? [postenEingang(b.x, b.y, b.dir)] : [];
   }
 
@@ -193,10 +188,6 @@ export class Sim {
     return this.eingaenge(b).some((e) => e.f === f && e.d === d);
   }
 
-  /** erforschte, aber noch nicht gesetzte Vortex-Eingänge */
-  offeneEingaenge(p: number) {
-    return 1 + this.seiten[p].forschung.eingang - this.seiten[p].plaetze.length;
-  }
 
   /** höchste erforschte Stufe */
   stufe(p: number) {
@@ -268,7 +259,7 @@ export class Sim {
   }
 
   /** Rührt der Befehl an ein Feld, das der Partner gesperrt hat? */
-  private verwehrt(c: Exclude<Befehl, { t: 'research' | 'sperre' | 'eingang' }>): boolean {
+  private verwehrt(c: Exclude<Befehl, { t: 'research' | 'sperre' }>): boolean {
     const nein = (f: number) => this.gesperrtFuer(f, c.p, c.wer);
     // Brücken verschwinden an beiden Enden: beide zählen
     const ganz = (b?: Bau) => (b ? [...b.felder, ...(this.bauten.get(b.partner)?.felder ?? [])] : []);
@@ -300,7 +291,6 @@ export class Sim {
   anwenden(c: Befehl) {
     if (!this.lebt[c.p]) return; // unbekannt oder ausgeschieden
     if (c.t === 'sperre') return this.sperren(c);
-    if (c.t === 'eingang') return this.setzeEingang(c.p, c.platz);
     if (c.t !== 'research' && this.verwehrt(c)) return;
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
@@ -325,13 +315,6 @@ export class Sim {
       const b = this.bei(c.x, c.y);
       if (b && b.p === c.p && b.art !== 'vortex') this.entferne(b);
     }
-  }
-
-  private setzeEingang(p: number, platz: number) {
-    const s = this.seiten[p];
-    if (!Number.isInteger(platz) || platz < 0 || platz >= RAND_STELLEN || s.plaetze.includes(platz) || this.offeneEingaenge(p) <= 0) return;
-    s.plaetze.push(platz);
-    this.stand++;
   }
 
   /**
@@ -437,7 +420,7 @@ export class Sim {
     this.sperre.forEach(add);
     this.lebt.forEach((l) => add(+l));
     for (const s of this.seiten) {
-      Object.values(s.forschung).forEach(add); add(s.punkte); liste(s.geliefert); liste(s.plaetze);
+      Object.values(s.forschung).forEach(add); add(s.punkte); liste(s.geliefert);
     }
     this.gebiet.wert.forEach(add);
     this.gebiet.herr.forEach(add);

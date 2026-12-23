@@ -65,7 +65,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 4 s |
 | Färber | 2×1 | hinten links: Form, hinten rechts: Farbe | vorne links | 4 s |
 | Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
-| Vortex | 3×3 | jede Seite | keiner | sofort |
+| Vortex | 3×3 | 4, je Seite einer in der Mitte (Henning, 23.12.2026) | keiner | sofort |
 
 **Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, eine Maschine schafft 15 (Rotor 30). Ein volles Band braucht also vier Extraktoren, Zerschneider, Stapler oder Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
 
@@ -185,7 +185,7 @@ Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation
 ### Feste technische Regeln
 
 1. **Gleichlauf:** Zwei Rechner müssen mit gleichem Startwert und gleichen Befehlen denselben Zustand haben. In der Simulation sind `Math.random`, `Date`, `Math.sin`, `Math.exp` und `Math.hypot` verboten.
-2. **Befehle:** Mensch, KI und Netzgegner ändern das Spiel nur über Befehle: `place`, `dig`, `remove`, `research`, `eingang`.
+2. **Befehle:** Mensch, KI und Netzgegner ändern das Spiel nur über Befehle: `place`, `dig`, `remove`, `research`.
 3. **Takt:** 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
 4. **Richtungen:** 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Bei zwei Feldern breiten Maschinen ist der Anker das linke Feld in Blickrichtung.
 5. **Übergabe:** Alle Gebäude nehmen Ware über eine gemeinsame Funktion an, die Feld, Seite und Ware prüft. Maschinen dürfen direkt aneinander stehen.

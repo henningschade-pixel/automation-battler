@@ -35,7 +35,6 @@ export interface BauBild {
   filter: number;
   felder: number[];
   eingaenge?: { f: number; d: number }[]; // Vortex: gesetzte Eingänge
-  offen?: number; // Vortex: erforschte, noch nicht gesetzte Eingänge
   einstieg: boolean;
   partner: number;
   weg: number[];
