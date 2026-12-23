@@ -121,8 +121,8 @@ export const SIEG: Sieg = { art: 'zeit', wert: 40 };
  * staerke: Druck in der Mitte; halbwert: Felder, nach denen er halb so stark ist. Nach außen fällt er invers-quadratisch,
  * halbwert² / (halbwert² + Abstand²), ohne harte Grenze (Henning).
  */
-export const FRONTPOSTEN = { staerke: 8, halbwert: 7, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
-export const VORTEX_DRUCK = { staerke: 10, halbwert: 4 } as const;
+export const FRONTPOSTEN = { staerke: 16, halbwert: 7, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
+export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
 /** Ringe um den Frontposten: dort ist der Druck auf 1/n gefallen. Nur Anzeige */
 export const POSTEN_RINGE = [2, 4, 10] as const;
 
