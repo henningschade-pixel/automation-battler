@@ -75,7 +75,8 @@ export class KI {
     // 1. eine Linie verlängern, die niedrigste zuerst
     for (const l of [...this.linien].sort((a, b) => a.module.length - b.module.length)) {
       const n = l.module.length + 1;
-      if (n <= hoechste && this.versuche(s, `hoch${this.linien.indexOf(l)}`, () => this.verlaengere(s, l))) return true;
+      // ein vergeblicher Versuch reißt die Leitungen ab und legt sie neu: selten, sonst kommt nie Ware an
+      if (n <= hoechste && this.versuche(s, `hoch${this.linien.indexOf(l)}`, () => this.verlaengere(s, l), 180)) return true;
     }
     // 2. Abnehmer für freie Ausgänge
     if (this.linien.some((l, i) => this.versuche(s, `ab${i}`, () => this.verteile(s, l, i)))) return true;
@@ -85,10 +86,10 @@ export class KI {
     return false;
   }
 
-  private versuche(s: Sim, was: string, tu: () => boolean): boolean {
+  private versuche(s: Sim, was: string, tu: () => boolean, pause = 20): boolean {
     if ((this.gesperrt.get(was) ?? 0) > s.tick) return false;
     if (tu()) return true;
-    this.gesperrt.set(was, s.tick + 20 * TICKS_PRO_SEKUNDE);
+    this.gesperrt.set(was, s.tick + pause * TICKS_PRO_SEKUNDE);
     return false;
   }
 
@@ -140,8 +141,12 @@ export class KI {
     if (amVortex >= soll) return;
     const kandidaten = this.linien.filter((x) => !x.abnehmer.some((a) => a.art === 'vortex') && x.abnehmer.length)
       .sort((a, b) => b.module.length - a.module.length);
+    // sind alle Eingänge belegt, hilft Platz schaffen nicht: nur noch in eine Leitung münden, nichts abreißen
+    const direkt = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.art === 'vortex' && !a.muendet)).length;
+    const frei = direkt < s.eingaenge(s.vortex(this.p)).length;
     for (const l of kandidaten) {
       if (this.zumVortex(s, l, l.module[l.module.length - 1])) return;
+      if (!frei) continue;
       this.entferne(s, l, l.abnehmer[l.abnehmer.length - 1]);
       if (this.zumVortex(s, l, l.module[l.module.length - 1])) return;
     }
@@ -419,6 +424,9 @@ export class KI {
   private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1, nur = new Map<number, number>()): Weg | null {
     const passt = (f: number, d: number) => (nur.get(f) ?? d) === d; // Eingänge nehmen nur aus einer Richtung
     const sperre = this.belegtVorne(s);
+    // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
+    const v = s.vortex(this.p);
+    for (const e of vortexEingaenge(v.x, v.y, this.p, VORTEX_PLAETZE.length)) if (!ziel.has(e.f)) sperre.add(nachbar(e.f, gegen(e.d)));
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
     const eng = (f: number) => (rand[f] ? 5 : 0);
