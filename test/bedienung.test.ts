@@ -116,7 +116,7 @@ describe('Kreuzung auf ein bestehendes Band setzen', () => {
     const s = leer();
     quelle(s, 'CuCuCuCu', 3, 5);
     weg(s, [[4, 5], [9, 5]]);
-    lauf(s, 200);
+    lauf(s, 400);
     const ware = s.bei(6, 5)!.ware;
     expect(ware).not.toBe(0);
     s.anwenden({ t: 'place', p: 0, art: 'verteiler', x: 6, y: 5, dir: 1 });

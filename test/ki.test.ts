@@ -24,7 +24,7 @@ describe('KI-Gegner', () => {
     const s = new Sim(1), ki = new KI(1, 'normal');
     const start = () => s.gebiet.anteile()[1];
     const anfang = start();
-    await spiele(s, [ki], 12 * MINUTE);
+    await spiele(s, [ki], 20 * MINUTE);
     expect(s.stufe(1)).toBeGreaterThanOrEqual(3);
     expect(s.posten(1)).toBeGreaterThan(1);
     expect(start()).toBeGreaterThan(anfang);

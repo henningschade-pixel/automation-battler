@@ -1,8 +1,9 @@
 // Kleine Prüfkarte (die frühere Standardkarte, 96×60 und 96×96). Die Tests mit festen Koordinaten bauen darauf,
 // damit sie nicht an der Größe der Spielkarte hängen. Die Spielkarte selbst prüfen karte.test, loch.test und ki.test.
-import { KARTE, KARTE4, UEBUNG } from '../src/config';
+import { GEBIET, KARTE, KARTE4, UEBUNG } from '../src/config';
 import { setzeMasse } from '../src/sim/raster';
 
+Object.assign(GEBIET, { startRadius: 11 });
 const v = (ware: string, x: number, y: number, r: number) => ({ ware, x, y, r });
 Object.assign(KARTE, {
   breite: 96, hoehe: 60, vortex: { x: 9, y: 27 },

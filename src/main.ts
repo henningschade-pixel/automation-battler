@@ -85,13 +85,13 @@ function einpassen(ganz: boolean) {
   const { width, height } = karte.app.screen;
   // Start: beide Vorkommen an der Basis samt Namen im Bild
   const oben = 80, unten = 110;
-  const z = ganz ? Math.min(width / (W * T), (height - oben - unten) / (H * T)) : Math.min(1.5, width / (32 * T), height / (25 * T));
+  const z = ganz ? Math.min(width / (W * T), (height - oben - unten) / (H * T)) : Math.min(1.5, width / (48 * T), height / (43 * T));
   karte.welt.scale.set(z);
   if (ganz) karte.welt.position.set((width - W * T * z) / 2, oben + (height - oben - unten - H * T * z) / 2);
   else {
     // eigene Basis, ein Stück zur Front hin
     const v = karte.vortex[ich];
-    const x = v ? v.x + 1.5 + 4.5 * DX[v.front] : W / 2, y = v ? v.y + 1.5 + 4.5 * DY[v.front] : H / 2;
+    const x = v ? v.x + 1.5 - 2 * DX[v.front] : W / 2, y = v ? v.y + 1.5 - 2 * DY[v.front] : H / 2;
     karte.welt.position.set(width / 2 - x * T * z, height / 2 - y * T * z);
   }
 }

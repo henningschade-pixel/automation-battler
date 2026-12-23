@@ -21,7 +21,8 @@ export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2
     for (let y = v.y - r; y <= v.y + r; y++)
       for (let x = v.x - r; x <= v.x + r; x++) {
         const d2 = (x - v.x) ** 2 + (y - v.y) ** 2;
-        if (d2 > v.r * v.r || (d2 >= (v.r - 1) ** 2 && zufall() >= 0.7)) continue;
+        // kleine Vorkommen bleiben ganz: dort zählt jedes Feld
+        if (d2 > v.r * v.r || (v.r > 2 && d2 >= (v.r - 1) ** 2 && zufall() >= 0.7)) continue;
         for (const [a, b] of drehbilder(spieler, x, y)) out[feld(a, b)] = w;
       }
   }

@@ -92,7 +92,7 @@ export class KI {
     if (this.linien.some((l, i) => this.versuche(s, `ab${i}`, () => this.verteile(s, l, i)))) return true;
     // 3. noch eine Linie
     // erst wenige Linien und die ausbauen: viele kurze Linien verstellen den Platz für die höheren Stufen
-    if (this.linien.length < Math.min(KI_PROFILE[this.profil].linien, s.stufe(this.p) + 2) && this.versuche(s, 'linie', () => this.neueLinie(s))) return true;
+    if (this.linien.length < Math.min(KI_PROFILE[this.profil].linien, 2 * s.stufe(this.p) + 4) && this.versuche(s, 'linie', () => this.neueLinie(s))) return true;
     return false;
   }
 
@@ -131,15 +131,17 @@ export class KI {
     return true;
   }
 
-  /** Ein freier Ausgang bekommt einen Weg in den Vortex oder zu einem Frontposten */
+  /**
+   * Jede Linie beliefert genau einen Abnehmer: ein Verteiler gäbe sonst dem Vortex, der alles sofort nimmt, den
+   * größten Teil, und die Frontposten hungerten. Erst die Vortex-Linien des Profils, dann je Posten eine Linie.
+   */
   private verteile(s: Sim, l: Linie, i: number): boolean {
+    if (l.abnehmer.length) return false;
     const m = l.module[l.module.length - 1];
-    const vortex = l.abnehmer.some((a) => a.art === 'vortex'), posten = l.abnehmer.filter((a) => a.art === 'posten').length;
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
-    const voll = s.posten(this.p) >= 1 + s.seiten[this.p].forschung.posten;
-    if (!vortex && (amVortex < KI_PROFILE[this.profil].vortexLinien || voll) && this.versuche(s, `v${i}`, () => this.zumVortex(s, l, m))) return true;
-    if (posten < 2 && (posten === 0 || !voll) && this.zumPosten(s, l, m)) return true;
-    return !vortex && !l.abnehmer.length && this.zumVortex(s, l, m);
+    const zuerstPosten = (s.posten(this.p) === 0 && amVortex > 0) || (amVortex >= KI_PROFILE[this.profil].vortexLinien && s.posten(this.p) < 1 + s.seiten[this.p].forschung.posten);
+    if (zuerstPosten && this.zumPosten(s, l, m)) return true;
+    return this.versuche(s, `v${i}`, () => this.zumVortex(s, l, m)) || this.zumPosten(s, l, m);
   }
 
   /** Hängt an den Vortex noch zu wenig, gibt eine Linie einen Posten dafür her */
@@ -169,8 +171,8 @@ export class KI {
     for (const x of this.linien)
       if (x !== l)
         for (const a of x.abnehmer)
-          // ein Band trägt 60 je Minute: höchstens drei Linien teilen sich eines
-          if (a.art === 'vortex' && !a.muendet && this.linien.flatMap((o) => o.abnehmer).filter((q) => q.muendet === a).length < 2) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band') {
+          // ein Band trägt 60 je Minute: höchstens vier Linien teilen sich eines
+          if (a.art === 'vortex' && !a.muendet && this.linien.flatMap((o) => o.abnehmer).filter((q) => q.muendet === a).length < 3) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band') {
             ziel.add(feld(c.x, c.y));
             in_.set(feld(c.x, c.y), a);
           }

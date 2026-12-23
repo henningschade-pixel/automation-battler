@@ -19,17 +19,21 @@ export const BAND_TICKS = [20, 16, 12, 10] as const;
 /** Maschinentempo: so viel Prozent schneller je Forschungsschritt */
 export const MASCHINEN_PLUS = 25;
 
-/** Gebäude: breit = Felder quer zur Blickrichtung (bzw. Kantenlänge beim Vortex), takt in Ticks */
+/**
+ * Gebäude: breit = Felder quer zur Blickrichtung (bzw. Kantenlänge beim Vortex), takt in Ticks.
+ * Maschinen sind viel langsamer als das Band (60 je Minute): ein volles Band braucht 4 Extraktoren, 4 Zerschneider,
+ * 4 Stapler oder 4 Färber nebeneinander (Henning: erst Vervielfachen und Zusammenführen macht das Spiel tief).
+ */
 export const GEBAEUDE = {
-  extraktor: { breit: 1, takt: 40 },
+  extraktor: { breit: 1, takt: 80 },
   band: { breit: 1, takt: 0 },
   verteiler: { breit: 1, takt: 0 },
   untergrund: { breit: 1, takt: 0 },
   muell: { breit: 1, takt: 0 },
-  zerschneider: { breit: 2, takt: 40 },
-  rotor: { breit: 1, takt: 20 },
-  stapler: { breit: 2, takt: 40 },
-  faerber: { breit: 2, takt: 40 },
+  zerschneider: { breit: 2, takt: 80 },
+  rotor: { breit: 1, takt: 40 },
+  stapler: { breit: 2, takt: 80 },
+  faerber: { breit: 2, takt: 80 },
   vortex: { breit: 3, takt: 0 },
   posten: { breit: 3, takt: 0 },
   filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
@@ -43,22 +47,26 @@ export const UNTERGRUND_LAENGE = [1, 2, 3, 4] as const;
  * Der Vortex liegt genau auf einer Gebietszone (Vielfache von 3).
  */
 export const KARTE = {
-  breite: 132,
-  hoehe: 84,
-  vortex: { x: 12, y: 39 },
+  breite: 192,
+  hoehe: 120,
+  vortex: { x: 24, y: 57 },
+  // Die Vorkommen bilden eine Pyramide (Henning: auf hohen Stufen soll sich mehr als ein Ausgang rechnerisch nicht
+  // lohnen, ohne feste Obergrenze). Jedes Stück braucht seinen Rohstoff, und auf ein Vorkommen passen höchstens so
+  // viele Extraktoren: Grundformen gut 30 (8 Bänder), nahe Farbe 13 (3 Bänder), Farbe an der Mittellinie 10
+  // (2 Bänder), Kartenmitte 4 (1 Band: genau ein Ausgang für Stufe 5, solange man dem Gegner keines abnimmt).
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 7, y: 34, r: 2.3 }, // Grundformen im Hinterland, hinter dem Vortex
-    { ware: 'RuRuRuRu', x: 7, y: 46, r: 2.3 },
-    { ware: 'rot', x: 43, y: 19, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
-    { ware: 'blau', x: 59, y: 13, r: 2.5 }, // nahe der Mittellinie
-    { ware: 'SuSuSuSu', x: 61, y: 36, r: 2.3 }, // Kartenmitte
-    { ware: 'gruen', x: 61, y: 48, r: 2.3 },
+    { ware: 'CuCuCuCu', x: 13, y: 46, r: 4 }, // Grundformen im Hinterland, hinter dem Vortex
+    { ware: 'RuRuRuRu', x: 13, y: 70, r: 4 },
+    { ware: 'rot', x: 58, y: 31, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
+    { ware: 'blau', x: 84, y: 20, r: 2 }, // nahe der Mittellinie
+    { ware: 'SuSuSuSu', x: 89, y: 52, r: 1 }, // Kartenmitte
+    { ware: 'gruen', x: 89, y: 68, r: 1 },
   ],
   // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder breit:
   // erst eine ausgebaute Brücke kommt hinüber, außen herum geht es immer.
   loecher: [
-    { x: 38, y: 28, b: 2, h: 28 }, // vor der Basis, kürzt den Weg in die Mitte
-    { x: 50, y: 4, b: 2, h: 21 }, // vor dem blauen Vorkommen
+    { x: 54, y: 42, b: 2, h: 36 }, // vor der Basis, kürzt den Weg in die Mitte
+    { x: 72, y: 6, b: 2, h: 27 }, // vor dem blauen Vorkommen
   ],
 } as const;
 
@@ -70,27 +78,27 @@ export const MAX_SPIELER = 4;
  * Uhrzeigersinn weitergedreht. vortex.front: Richtung, in die der erste Eingang zeigt.
  */
 export const KARTE4 = {
-  breite: 132,
-  hoehe: 132,
-  vortex: { x: 21, y: 24, front: 0 },
+  breite: 180,
+  hoehe: 180,
+  vortex: { x: 33, y: 36, front: 0 },
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 14, y: 22, r: 2.3 },
-    { ware: 'RuRuRuRu', x: 21, y: 16, r: 2.3 },
-    { ware: 'rot', x: 47, y: 14, r: 2.5 },
-    { ware: 'blau', x: 61, y: 33, r: 2.5 }, // an der Grenze zum Nachbarn
-    { ware: 'SuSuSuSu', x: 55, y: 55, r: 2.3 }, // zur Kartenmitte hin
-    { ware: 'gruen', x: 59, y: 48, r: 2.3 },
+    { ware: 'CuCuCuCu', x: 20, y: 34, r: 4 },
+    { ware: 'RuRuRuRu', x: 33, y: 22, r: 4 },
+    { ware: 'rot', x: 66, y: 20, r: 2.5 },
+    { ware: 'blau', x: 84, y: 45, r: 2 }, // an der Grenze zum Nachbarn
+    { ware: 'SuSuSuSu', x: 76, y: 76, r: 1 }, // zur Kartenmitte hin
+    { ware: 'gruen', x: 81, y: 66, r: 1 },
   ],
   loecher: [
-    { x: 37, y: 37, b: 2, h: 16 }, // vor der Basis, Richtung Mitte
-    { x: 39, y: 37, b: 14, h: 2 },
+    { x: 58, y: 58, b: 2, h: 20 }, // vor der Basis, Richtung Mitte
+    { x: 60, y: 58, b: 18, h: 2 },
   ],
 } as const;
 
 /** Grenzen für eigene Karten aus dem Map-Designer, Maße in Feldern (Vielfache von GEBIET.zone) */
 export const KARTEN_GRENZEN = {
-  breite: { von: 48, bis: 180 },
-  hoehe: { von: 36, bis: 132 },
+  breite: { von: 48, bis: 240 },
+  hoehe: { von: 36, bis: 180 },
   vortexRand: 3, // so viel Platz bleibt zwischen Vortex und Kartenrand
   vortexAbstand: 30, // Felder zwischen den Vortex-Mitten, sonst überlappen die Startgebiete
 } as const;
@@ -100,7 +108,7 @@ export const GEBIET = {
   zone: 3,
   max: 1000,
   kritisch: 600, // ab diesem Wert wechselt eine Zone den Besitzer
-  startRadius: 11, // um den Vortex, in Feldern
+  startRadius: 24, // um den Vortex, in Feldern: Platz für Fabriken von Anfang an
   alle: 5, // Ticks zwischen zwei Verrechnungen
   verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
 } as const;
@@ -147,21 +155,21 @@ export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { staple
  * Lagen wie für Seite 0 angegeben und um 180° gedreht. Ein Posten entsteht nur auf Gebiet, das dem Gegner gehört.
  */
 export const UEBUNG = [
-  { minute: 2, stufe: 1, neu: [{ x: 18, y: 39 }] },
-  { minute: 7, stufe: 1, neu: [{ x: 17, y: 30 }, { x: 17, y: 48 }] },
+  { minute: 2, stufe: 1, neu: [{ x: 38, y: 57 }] },
+  { minute: 7, stufe: 1, neu: [{ x: 36, y: 42 }, { x: 36, y: 72 }] },
   { minute: 11, stufe: 2, neu: [] },
-  { minute: 14, stufe: 2, neu: [{ x: 27, y: 39 }] },
-  { minute: 19, stufe: 3, neu: [{ x: 26, y: 27 }, { x: 26, y: 51 }] },
-  { minute: 25, stufe: 4, neu: [{ x: 35, y: 39 }] },
-  { minute: 31, stufe: 5, neu: [{ x: 34, y: 27 }, { x: 34, y: 51 }] },
+  { minute: 14, stufe: 2, neu: [{ x: 50, y: 57 }] },
+  { minute: 19, stufe: 3, neu: [{ x: 45, y: 36 }, { x: 45, y: 78 }] },
+  { minute: 25, stufe: 4, neu: [{ x: 62, y: 57 }] },
+  { minute: 31, stufe: 5, neu: [{ x: 60, y: 39 }, { x: 60, y: 75 }] },
 ] as const;
 
 /** so viele zusätzliche Vortex-Eingänge erforscht die KI außer der Reihe, wenn ihre Linien keinen Platz finden */
 export const KI_EINGAENGE = 5;
-/** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern in den Vortex; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
+/** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern zuerst in den Vortex, die nächsten an Frontposten; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 6, vortexLinien: 6, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'posten', 'maschine', 'eingang', 'posten', 'frontTempo'] },
-  aggressiv: { name: 'Aggressiv', linien: 6, vortexLinien: 6, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
-  oekonom: { name: 'Ökonom', linien: 7, vortexLinien: 7, angriffAb: 5, reihenfolge: ['posten', 'eingang', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
+  normal: { name: 'Normal', linien: 12, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'posten', 'maschine', 'eingang', 'posten', 'frontTempo'] },
+  aggressiv: { name: 'Aggressiv', linien: 12, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
+  oekonom: { name: 'Ökonom', linien: 14, vortexLinien: 4, angriffAb: 5, reihenfolge: ['posten', 'eingang', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;
