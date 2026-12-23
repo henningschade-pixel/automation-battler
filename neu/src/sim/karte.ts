@@ -1,16 +1,17 @@
-import { FARBE, KARTE } from '../config';
-import { parse } from './formen';
+import { KARTE } from '../config';
 import { feld, H, W } from './raster';
 import { rng } from './rng';
+import { KLASSISCH, Satz, vorkommenWare } from './satz';
 
-const ware = (name: string) => (name in FARBE ? FARBE[name as keyof typeof FARBE] : parse(name));
+// die Einträge der Karte benennen Stellen; was dort liegt, sagt der Satz der Partie
+const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gruen: 'gruen' } as const;
 
 /** Vorkommen je Feld (Ware oder 0), um 180° drehsymmetrisch. Der Startwert franst nur die Ränder aus. */
-export function vorkommenKarte(seed: number): number[] {
+export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH): number[] {
   const zufall = rng(seed);
   const out = new Array<number>(W * H).fill(0);
   for (const v of KARTE.vorkommen) {
-    const w = ware(v.ware), r = Math.ceil(v.r);
+    const w = vorkommenWare(satz, STELLE[v.ware]), r = Math.ceil(v.r);
     for (let y = v.y - r; y <= v.y + r; y++)
       for (let x = v.x - r; x <= v.x + r; x++) {
         const d2 = (x - v.x) ** 2 + (y - v.y) ** 2;

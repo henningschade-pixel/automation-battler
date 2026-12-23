@@ -4,6 +4,7 @@ import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
 import type { Art } from '../sim/raster';
+import { farbStelle, Satz, Stueck } from '../sim/satz';
 import { stufeVon } from '../sim/stufen';
 
 export const NAMEN: Record<Art, string> = {
@@ -33,14 +34,26 @@ const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quad
 export const vorkommenName = (w: number) => (w < 4 ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? code(w)));
 export const warenName = (w: number) => (!w ? 'nichts' : w < 4 ? `Farbe ${FARBNAMEN[w]}` : code(w));
 
+// die Formen nach Typ, so wie sie im Satz stehen
+const GANZ = { C: 'Kreis', R: 'Quadrat', S: 'Stern' } as const;
+const HALB = { C: 'den halben Kreis', R: 'das halbe Quadrat', S: 'den halben Stern' } as const;
+const FARBWORT = ['', 'rot', 'grün', 'blau'];
+
 /** Bauschritte je Stufe, für die Zielleiste */
-export const REZEPTE = [
-  'Kreis fördern und zerschneiden. Die linke Ausgabe (Osthälfte) ist Stufe 1, die rechte in den Müll.',
-  'Quadrat fördern und zerschneiden, die rechte Ausgabe (Westhälfte) nehmen. Im Stapler: Stufe 1 in den linken, das halbe Quadrat in den rechten Eingang.',
-  'Stufe 2 in den Färber (links), rote Farbe rechts.',
-  'Halben Kreis (Osthälfte) blau färben und im Rotor einmal drehen. Im Stapler: Stufe 3 links, der blaue Halbkreis rechts.',
-  'Stern fördern und grün färben. Im Stapler: Stufe 4 links, der grüne Stern rechts.',
-];
+export function rezepte({ formen, farben, schritte }: Satz): string[] {
+  return schritte.map(({ bau, form }, i) => {
+    const typ = formen[form ?? 0], farbe = FARBWORT[farben[farbStelle(i + 1)]], ganz = GANZ[typ], halb = HALB[typ];
+    const vor = `Stufe ${i}`;
+    if (bau === 'halb') return `${ganz} fördern und zerschneiden. Die linke Ausgabe ist Stufe 1, die rechte in den Müll.`;
+    if (bau === 'viertel') return `${ganz} zerschneiden, die linke Ausgabe einmal drehen und noch einmal zerschneiden. Die linke Ausgabe ist Stufe 1.`;
+    if (bau === 'faerben') return `${vor} in den Färber (links), Farbe ${farbe} rechts.`;
+    const faerben = bau.endsWith('Farbig');
+    const stueck = bau.replace('Farbig', '') as Stueck;
+    if (stueck === 'ganz') return faerben ? `${ganz} ${farbe} färben. Im Stapler: ${vor} links, die gefärbte Form rechts.` : `Im Stapler: ${vor} links, ${ganz} rechts.`;
+    const schritte = [`${halb[0].toUpperCase()}${halb.slice(1)} schneiden (${stueck === 'west' ? 'rechte' : 'linke'} Ausgabe)`, faerben && `${farbe} färben`, stueck === 'sued' && 'einmal drehen'].filter(Boolean);
+    return `${schritte.join(', ')}. Im Stapler: ${vor} links, die Hälfte rechts.`;
+  });
+}
 
 const SEITE = ['links', 'rechts'];
 /** Seite des Ein- oder Ausgangs k; gespiegelte Maschinen haben ihn auf der anderen */
@@ -56,14 +69,14 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
 ];
 
 /** Was tut das Gebäude gerade, und warum steht es? */
-export function lageText(i: InfoBild): { text: string; warnung: boolean } {
+export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung: boolean } {
   const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
   if (i.art === 'vortex') return ok('Liefere Zielformen an eine beliebige Seite.');
   if (i.art === 'posten') return i.kraft ? ok('drückt') : w('Kein Nachschub: liefere Zielformen per Band an eine beliebige Seite.');
   if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund') {
     if (!i.ware) return ok('leer');
     if (!i.wartet) return ok('befördert');
-    return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware) || i.ware < 4 ? '' : ' (Vortex und Frontposten nehmen diese Form nicht an)'}.`);
+    return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware, ziele) || i.ware < 4 ? '' : ' (Vortex und Frontposten nehmen diese Form nicht an)'}.`);
   }
   if (!istMaschine(i.art)) return ok('');
   const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${seite(i, k)})` : ''}` : '')).filter(Boolean);

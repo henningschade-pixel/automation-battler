@@ -2,13 +2,14 @@
 import type { Forschung, Profil } from './config';
 import type { Eintrag, Rahmen } from './net/gleichlauf';
 import type { Art } from './sim/raster';
+import type { Satz } from './sim/satz';
 import type { Befehl } from './sim/sim';
 
 export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; lasttest?: boolean; blau: Spieler; rot: Gegner }
+  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner }
   // Online-Partie
   | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
@@ -66,7 +67,7 @@ export interface Auswertung {
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; vorkommen: number[] }
+  | { t: 'karte'; vorkommen: number[]; satz: Satz }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';

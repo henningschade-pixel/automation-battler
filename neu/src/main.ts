@@ -4,11 +4,12 @@ import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, FORSCHUNGEN, lageText, NAMEN, REZEPTE, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
+import { KLASSISCH, Satz, stufenFormen } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
 import { bauverbot } from './sim/regeln';
@@ -49,6 +50,9 @@ let untergrundAn = false;
 let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
+let satz: Satz = KLASSISCH;
+let zielText = '';
+let forschText = '';
 let grundhinweis = '';
 let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, druck: 0 } as Record<Forschung, number> };
 let beendet = false;
@@ -373,7 +377,7 @@ function zeigeInfo(i: InfoBild | null) {
   const el = $('info');
   el.hidden = !info;
   if (!info) return void (infoText = el.innerHTML = '');
-  const l = lageText(info);
+  const l = lageText(info, stufenFormen(satz).map(parse));
   const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
   let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
@@ -391,7 +395,6 @@ function zeigeInfo(i: InfoBild | null) {
   if (teile !== infoText) el.innerHTML = infoText = teile;
 }
 
-let forschText = '';
 function zeigeForschung() {
   const t = JSON.stringify(stand);
   if (t === forschText) return;
@@ -414,7 +417,6 @@ function zeigeForschung() {
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
 
-let zielText = '';
 function zeigeZiele(punkte: number, geliefert: number[]) {
   const t = `${punkte}|${geliefert}`;
   if (t === zielText) return;
@@ -423,13 +425,22 @@ function zeigeZiele(punkte: number, geliefert: number[]) {
   geliefert.forEach((n, i) => ($(`anzahl${i}`).textContent = String(n)));
 }
 
-function baueLeisten() {
-  $('ziele').innerHTML = STUFEN.map((s, i) => `<button data-stufe="${i}" title="Stufe ${i + 1}: ${s.form}">${warenBild(parse(s.form), 30)}<span>Stufe ${i + 1}<b id="anzahl${i}">0</b></span></button>`).join('');
+/** Zielleiste und Rezepte der laufenden Partie: jede Partie hat eigene Formen */
+function baueZiele(neu: Satz) {
+  satz = neu;
+  const formen = stufenFormen(satz), schritte = rezepte(satz);
+  $('ziele').innerHTML = formen.map((f, i) => `<button data-stufe="${i}" title="Stufe ${i + 1}: ${f}">${warenBild(parse(f), 30)}<span>Stufe ${i + 1}<b id="anzahl${i}">0</b></span></button>`).join('');
   for (const k of $('ziele').querySelectorAll<HTMLElement>('button'))
     k.addEventListener('click', () => {
       const i = +k.dataset.stufe!;
-      $('hinweis').textContent = grundhinweis = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${REZEPTE[i]}`;
+      $('hinweis').textContent = grundhinweis = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${schritte[i]}`;
     });
+  $('rezepte').innerHTML = schritte.map((r, i) => `<li>${warenBild(parse(formen[i]), 26)} <span>${r}</span></li>`).join('');
+  zielText = forschText = ''; // Zähler und gesperrte Stufen neu eintragen
+}
+
+function baueLeisten() {
+  baueZiele(satz);
   $('werkzeuge').innerHTML = WERKZEUGE.map(([w, t, n]) => {
     const symbol = w === 'abriss' ? '<em>✕</em>' : w === 'auswahl' ? '<em>▭</em>' : `<img alt="" src="${bauBild(w!).toDataURL()}">`;
     return `<button data-w="${w}" title="${n} (Taste ${t})">${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
@@ -468,7 +479,6 @@ function baueLeisten() {
   $('ansehen').addEventListener('click', () => ($('ende').hidden = true));
   $('hilfeknopf').addEventListener('click', () => ($('hilfe').hidden = false));
   $('hilfezu').addEventListener('click', () => ($('hilfe').hidden = true));
-  $('rezepte').innerHTML = REZEPTE.map((r, i) => `<li>${warenBild(parse(STUFEN[i].form), 26)} <span>${r}</span></li>`).join('');
 }
 
 // ---------- Start ----------
@@ -484,12 +494,13 @@ function setzeZurueck() {
   $('ende').hidden = $('forschung').hidden = true;
 }
 function starte() {
-  if (MP?.started) return sende({ t: 'neu', blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
+  if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
   const blau = ($('blau') as HTMLSelectElement).value as Spieler, rot = ($('rot') as HTMLSelectElement).value as Gegner;
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') { waehle(null); grundhinweis = $('hinweis').textContent = 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.'; }
-  sende({ t: 'neu', lasttest: lasttest(), blau, rot });
+  // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
+  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot });
   setzeTempo(1);
 }
 
@@ -559,7 +570,7 @@ function zeigeAuswertung(a: Auswertung) {
   const linie = (p: 1 | 2) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[p]) / max).toFixed(1)}`).join(' ');
   const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80"><polyline fill="none" stroke="#3aa0ff" stroke-width="2" points="${linie(1)}"/><polyline fill="none" stroke="#ff5b45" stroke-width="2" points="${linie(2)}"/></svg>`;
   $('auswertung').innerHTML = `<table><tr><th></th>${namen.map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
-    + STUFEN.map((s, i) => zeile(`${warenBild(parse(s.form), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
+    + stufenFormen(satz).map((f, i) => zeile(`${warenBild(parse(f), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
     + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].punkte, 0)))
     + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
     + zeile('Frontposten am Ende', a.posten)
@@ -570,7 +581,7 @@ function zeigeAuswertung(a: Auswertung) {
 worker.onmessage = (e: MessageEvent<VonWorker>) => {
   const m = e.data;
   if (mpFromWorker(m)) return;
-  if (m.t === 'karte') karte.setzeKarte(m.vorkommen);
+  if (m.t === 'karte') { karte.setzeKarte(m.vorkommen); baueZiele(m.satz); }
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste);
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));

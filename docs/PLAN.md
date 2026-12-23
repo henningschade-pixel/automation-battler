@@ -33,6 +33,8 @@ Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist le
 
 Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
 
+**Seit dem 23.12.2026 (Henning) lost jede Partie Formen, Farben und Bauschritte neu aus** (`neu/src/sim/satz.ts`), für beide Seiten dieselben. Stufe 1 ist zerschneiden oder vierteln, Stufe 2 stapelt ein Stück einer Basisform, Stufe 3 und 4 färben oder stapeln ein gefärbtes Stück, Stufe 5 nimmt die Form aus der Kartenmitte mit der dritten Farbe. Die Tabelle unten ist der feste Satz für Tests und Etappe-0-Werte; Druckfaktor und Punkte gelten je Stufe für jeden Satz.
+
 | Stufe | Form | Neuer Schritt | Rohstoff je Stück | Druckfaktor | Forschungspunkte |
 |---|---|---|---|---|---|
 | 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 | 1 |
@@ -378,7 +380,7 @@ Der Plan ist ohne weitere Antworten umsetzbar. Diese Punkte sind Auslegungen und
 |---|---|---|---|
 | „Splitter“ | beides: Zerschneider für Formen und Verteiler für Bänder | nur eines davon | Etappe 2 |
 | Farbe | kommt als Ware über das Band | Rohre wie in Shapez 2 | Etappe 2 |
-| Zielformen | fünf feste Formen, in jeder Partie gleich | je Partie wechselnde Formen | Etappe 4 |
+| Zielformen | je Partie neu ausgelost, auch die Bauschritte (Henning, 23.12.2026) | fünf feste Formen | erledigt |
 | Untergrund | bleibt wie in 0.30 | einfacher gerader Tunnel | Etappe 2 |
 | Limits | nur Frontposten, 1 bis 10 | auch Transport begrenzen | Etappe 4 |
 | Zeitlimit | nach 40 Minuten zählt der Gebietsanteil | ohne Zeitlimit | Etappe 4 |
