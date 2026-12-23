@@ -502,6 +502,19 @@ const rezeptListe = () => {
   return stufenFormen(satz).map((f, i) => `<li>${warenBild(parse(f), 30)}<span>${schritte[i]}</span></li>`).join('');
 };
 
+/** Bei Zeitlimit läuft die Uhr rückwärts; beim Gebietsziel steht die Schwelle beider Seiten auf der Leiste */
+function zeigeUhr(sekunden: number, { art, wert }: Sieg) {
+  const uhr = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  $('zeit').textContent = art === 'zeit' ? `noch ${uhr(Math.max(0, wert * 60 - sekunden))}`
+    : art === 'gebiet' ? `Ziel ${wert} % der Karte, gespielt ${uhr(sekunden)}` : uhr(sekunden);
+  for (const [p, stelle] of [wert, 100 - wert].entries()) {
+    const marke = $(`marke${p}`);
+    marke.hidden = art !== 'gebiet';
+    marke.style.left = `${stelle}%`;
+    marke.title = `${namen()[p]}: Sieg ab ${wert} %`;
+  }
+}
+
 function zeigeZiele(punkte: number, geliefert: number[]) {
   const t = `${punkte}|${geliefert}`;
   if (t === zielText) return;
@@ -737,8 +750,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     if (geaendert) vorschau();
     siegPartie = m.sieg;
     const s = Math.floor(m.tick / 20);
-    const uhr = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    $('zeit').textContent = m.sieg.art === 'zeit' ? `${uhr} von ${m.sieg.wert}:00` : uhr;
+    zeigeUhr(s, m.sieg);
     const zonen = [1, 2].map((p) => m.herr.filter((h) => h === p).length);
     ($('anteil0') as HTMLElement).style.width = `${(100 * zonen[0]) / m.herr.length}%`;
     ($('anteil1') as HTMLElement).style.width = `${(100 * zonen[1]) / m.herr.length}%`;
