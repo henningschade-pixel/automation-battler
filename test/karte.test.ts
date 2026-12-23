@@ -1,6 +1,7 @@
 // Kartenbild: die Grundformen liegen geschützt hinter dem eigenen Vortex, Umkämpftes weiter vorn.
 import { describe, expect, it } from 'vitest';
 import { feld, H, W } from '../src/sim/raster';
+import { UEBUNG } from '../src/config';
 import { Sim } from '../src/sim/sim';
 import { KLASSISCH, vorkommenWare } from '../src/sim/satz';
 
@@ -27,5 +28,14 @@ describe('Karte', () => {
         expect(Math.min(f % W, W - 1 - (f % W))).toBeGreaterThanOrEqual(26);
       }
     expect(s.vorkommen[feld(10, 10)]).toBe(s.vorkommen[feld(W - 11, H - 11)]);
+  });
+});
+
+describe('Übungsgegner auf der Spielkarte', () => {
+  it('bekommt alle Posten gebaut und gewinnt gegen Nichtstun', { timeout: 60000 }, () => {
+    const s = new Sim(1, { uebung: true });
+    while (s.tick < 41 * 1200 && s.sieger < 0) s.schritt();
+    expect(s.posten(1)).toBe(UEBUNG.reduce((n, e) => n + e.neu.length, 0));
+    expect(s.sieger).toBe(1);
   });
 });

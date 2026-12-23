@@ -43,22 +43,22 @@ export const UNTERGRUND_LAENGE = [1, 2, 3, 4] as const;
  * Der Vortex liegt genau auf einer Gebietszone (Vielfache von 3).
  */
 export const KARTE = {
-  breite: 96,
-  hoehe: 60,
-  vortex: { x: 9, y: 27 },
+  breite: 132,
+  hoehe: 84,
+  vortex: { x: 12, y: 39 },
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 4, y: 22, r: 2.3 }, // Grundformen im Hinterland, hinter dem Vortex
-    { ware: 'RuRuRuRu', x: 4, y: 34, r: 2.3 },
-    { ware: 'rot', x: 31, y: 14, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
-    { ware: 'blau', x: 43, y: 10, r: 2.5 }, // nahe der Mittellinie
-    { ware: 'SuSuSuSu', x: 44, y: 26, r: 2.3 }, // Kartenmitte
-    { ware: 'gruen', x: 44, y: 34, r: 2.3 },
+    { ware: 'CuCuCuCu', x: 7, y: 34, r: 2.3 }, // Grundformen im Hinterland, hinter dem Vortex
+    { ware: 'RuRuRuRu', x: 7, y: 46, r: 2.3 },
+    { ware: 'rot', x: 43, y: 19, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
+    { ware: 'blau', x: 59, y: 13, r: 2.5 }, // nahe der Mittellinie
+    { ware: 'SuSuSuSu', x: 61, y: 36, r: 2.3 }, // Kartenmitte
+    { ware: 'gruen', x: 61, y: 48, r: 2.3 },
   ],
   // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder breit:
   // erst eine ausgebaute Brücke kommt hinüber, außen herum geht es immer.
   loecher: [
-    { x: 28, y: 20, b: 2, h: 20 }, // vor der Basis, kürzt den Weg in die Mitte
-    { x: 36, y: 3, b: 2, h: 15 }, // vor dem blauen Vorkommen
+    { x: 38, y: 28, b: 2, h: 28 }, // vor der Basis, kürzt den Weg in die Mitte
+    { x: 50, y: 4, b: 2, h: 21 }, // vor dem blauen Vorkommen
   ],
 } as const;
 
@@ -70,27 +70,27 @@ export const MAX_SPIELER = 4;
  * Uhrzeigersinn weitergedreht. vortex.front: Richtung, in die der erste Eingang zeigt.
  */
 export const KARTE4 = {
-  breite: 96,
-  hoehe: 96,
-  vortex: { x: 15, y: 18, front: 0 },
+  breite: 132,
+  hoehe: 132,
+  vortex: { x: 21, y: 24, front: 0 },
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 8, y: 15, r: 2.3 },
-    { ware: 'RuRuRuRu', x: 14, y: 8, r: 2.3 },
-    { ware: 'rot', x: 34, y: 10, r: 2.5 },
-    { ware: 'blau', x: 44, y: 24, r: 2.5 }, // an der Grenze zum Nachbarn
-    { ware: 'SuSuSuSu', x: 40, y: 40, r: 2.3 }, // zur Kartenmitte hin
-    { ware: 'gruen', x: 43, y: 35, r: 2.3 },
+    { ware: 'CuCuCuCu', x: 14, y: 22, r: 2.3 },
+    { ware: 'RuRuRuRu', x: 21, y: 16, r: 2.3 },
+    { ware: 'rot', x: 47, y: 14, r: 2.5 },
+    { ware: 'blau', x: 61, y: 33, r: 2.5 }, // an der Grenze zum Nachbarn
+    { ware: 'SuSuSuSu', x: 55, y: 55, r: 2.3 }, // zur Kartenmitte hin
+    { ware: 'gruen', x: 59, y: 48, r: 2.3 },
   ],
   loecher: [
-    { x: 27, y: 27, b: 2, h: 12 }, // vor der Basis, Richtung Mitte
-    { x: 29, y: 27, b: 10, h: 2 },
+    { x: 37, y: 37, b: 2, h: 16 }, // vor der Basis, Richtung Mitte
+    { x: 39, y: 37, b: 14, h: 2 },
   ],
 } as const;
 
 /** Grenzen für eigene Karten aus dem Map-Designer, Maße in Feldern (Vielfache von GEBIET.zone) */
 export const KARTEN_GRENZEN = {
-  breite: { von: 48, bis: 144 },
-  hoehe: { von: 36, bis: 96 },
+  breite: { von: 48, bis: 180 },
+  hoehe: { von: 36, bis: 132 },
   vortexRand: 3, // so viel Platz bleibt zwischen Vortex und Kartenrand
   vortexAbstand: 30, // Felder zwischen den Vortex-Mitten, sonst überlappen die Startgebiete
 } as const;
@@ -142,13 +142,13 @@ export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { staple
  * Lagen wie für Seite 0 angegeben und um 180° gedreht. Ein Posten entsteht nur auf Gebiet, das dem Gegner gehört.
  */
 export const UEBUNG = [
-  { minute: 2, stufe: 1, neu: [{ x: 15, y: 27 }] },
-  { minute: 7, stufe: 1, neu: [{ x: 14, y: 18 }, { x: 14, y: 36 }] },
+  { minute: 2, stufe: 1, neu: [{ x: 18, y: 39 }] },
+  { minute: 7, stufe: 1, neu: [{ x: 17, y: 30 }, { x: 17, y: 48 }] },
   { minute: 11, stufe: 2, neu: [] },
-  { minute: 14, stufe: 2, neu: [{ x: 24, y: 27 }] },
-  { minute: 19, stufe: 3, neu: [{ x: 23, y: 15 }, { x: 23, y: 39 }] },
-  { minute: 25, stufe: 4, neu: [{ x: 33, y: 27 }] },
-  { minute: 31, stufe: 5, neu: [{ x: 33, y: 15 }, { x: 33, y: 39 }] },
+  { minute: 14, stufe: 2, neu: [{ x: 27, y: 39 }] },
+  { minute: 19, stufe: 3, neu: [{ x: 26, y: 27 }, { x: 26, y: 51 }] },
+  { minute: 25, stufe: 4, neu: [{ x: 35, y: 39 }] },
+  { minute: 31, stufe: 5, neu: [{ x: 34, y: 27 }, { x: 34, y: 51 }] },
 ] as const;
 
 /** so viele zusätzliche Vortex-Eingänge erforscht die KI außer der Reihe, wenn ihre Linien keinen Platz finden */

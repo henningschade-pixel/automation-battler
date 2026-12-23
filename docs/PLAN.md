@@ -112,7 +112,7 @@ Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle T
 
 ### Karte
 
-Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich starten.
+Die Karte hat 132×84 Felder (zu dritt und viert 132×132; Henning, 23.12.2026: 96×60 war zu klein) und ist drehsymmetrisch, damit beide Seiten gleich starten.
 
 | Vorkommen | Lage | Reicht für |
 |---|---|---|

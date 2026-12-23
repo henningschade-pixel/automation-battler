@@ -1,4 +1,5 @@
 // Etappe 6: zwei Rechner bleiben gleich, auch bei verlorenen Nachrichten, und eine Partie geht nach Neuladen weiter.
+import './klein';
 import { describe, expect, it } from 'vitest';
 import { TICKS_PRO_SEKUNDE } from '../src/config';
 import { Gast, Gastgeber, pruefeBefehl } from '../src/net/gleichlauf';
