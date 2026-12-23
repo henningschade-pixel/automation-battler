@@ -130,10 +130,17 @@ function melde() {
     if (b.ware) waren.push(b.id, b.ware, b.alter);
     if (istMaschine(b.art) || (b.art === 'posten' && b.p === ich)) lagen.push([b.id, lage(b)]);
   }
+  // nur für die Brücken-Ansicht: wo die Ware zwischen den Schächten ist; wartende stauen sich am Ende
+  const unterwegs: number[] = [];
+  for (const b of sim.bauten.values()) {
+    const dauer = b.weg.length * BAND_TICKS[sim.seiten[b.p].forschung.band];
+    b.schlange.forEach(([ware, ankunft], i) =>
+      unterwegs.push(b.id, ware, Math.max(0, Math.min(1 - i / (b.weg.length + 1), 1 - (ankunft - sim.tick) / dauer))));
+  }
   const s = sim.seiten[ich];
   if (sim.sieger >= 0) auswertung ??= werteAus();
   sende({
-    t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band],
+    t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
     herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
     warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, ich, auswertung,

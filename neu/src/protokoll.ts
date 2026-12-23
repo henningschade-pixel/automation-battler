@@ -75,6 +75,7 @@ export type VonWorker =
       tempo: number;
       waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld
       takt: number; // Ticks je Bandfeld
+      unterwegs: number[]; // Ware im Untergrund, je drei: Einstieg-ID, Ware, Anteil des Wegs (0 bis 1)
       lagen: [id: number, lage: Lage][];
       punkte: number;
       geliefert: number[];
