@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drehe, kopiere, spiegle, strecke, waehleAus } from '../src/ansicht/auswahl';
-import { planeBaender, wegUeber, kurveVon } from '../src/ansicht/bauen';
+import { muendungen, planeBaender, wegUeber, kurveVon } from '../src/ansicht/bauen';
 import { lageText } from '../src/ansicht/texte';
 import type { BauBild } from '../src/protokoll';
 import { code, parse } from '../src/sim/formen';
@@ -155,5 +155,13 @@ describe('Strecke der Maus', () => {
     expect(strecke([2, 2], [5, 2])).toEqual([[3, 2], [4, 2], [5, 2]]);
     expect(strecke([3, 3], [1, 1])).toEqual([[2, 2], [1, 1]]);
     expect(strecke([4, 4], [4, 4])).toEqual([]);
+  });
+});
+
+describe('Einmündung', () => {
+  it('nennt jede Seite, die neben dem gezeichneten Zulauf liefert', () => {
+    expect(muendungen(0, 0, (d) => d === 0 || d === 3)).toEqual([3]); // von hinten und von unten
+    expect(muendungen(0, 3, (d) => d === 3)).toEqual([]); // nur seitlich: das ist die Kurve
+    expect(muendungen(0, 0, (d) => d === 1 || d === 3)).toEqual([1, 3]);
   });
 });

@@ -3,9 +3,9 @@ import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js
 import { FRONTPOSTEN, POSTEN_RINGE, GEBIET } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
-import { kurveVon, zulauf } from './bauen';
+import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
-import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
+import { bandBild, bauBild, eingangBild, KACHEL, muendungBild } from './grafik';
 import { RAND_STELLEN, stelle } from '../sim/anschluss';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
@@ -198,6 +198,13 @@ export class Karte {
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       s.tint = this.spielerFarbe(b.p).toenung;
       this.gebaeude.addChild(s);
+      if (b.art === 'band')
+        for (const d of muendungen(b.dir, this.zulaeufe.get(b.id)!, (d) => this.liefert(b.felder[0], d))) {
+          const m = new Sprite(this.textur('muendung', muendungBild));
+          this.lege(m, 'band', b.felder, d);
+          m.tint = s.tint;
+          this.gebaeude.addChild(m);
+        }
       // eigener Vortex mit offenem Eingang: freie Randstellen als Ringe zum Anklicken
       if (b.p === ich && b.offen) {
         const g = new Graphics(), belegt = new Set((b.eingaenge ?? []).map((e) => `${e.f},${e.d}`));

@@ -64,3 +64,7 @@ export function zulauf(dir: number, liefert: (richtungDerWare: number) => boolea
   const seiten = [(dir + 1) % 4, (dir + 3) % 4].filter(liefert);
   return seiten.length === 1 ? seiten[0] : dir;
 }
+
+/** Seiten, von denen Ware zusätzlich einmündet (Laufrichtung der Ware); der Zulauf z selbst ist schon gezeichnet */
+export const muendungen = (dir: number, z: number, liefert: (richtungDerWare: number) => boolean): number[] =>
+  [(dir + 1) % 4, (dir + 3) % 4].filter((d) => d !== z && liefert(d));

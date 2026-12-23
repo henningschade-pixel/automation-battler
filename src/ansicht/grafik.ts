@@ -53,6 +53,14 @@ export const bandBild = (kurve: -1 | 0 | 1) =>
     c.beginPath(); c.moveTo(K * 0.56, K * 0.34); c.lineTo(K * 0.74, K * 0.5); c.lineTo(K * 0.56, K * 0.66); c.stroke();
   });
 
+/** Stück vom Feldrand bis in ein querlaufendes Band, deckt dessen Rand ab: so sieht man die Einmündung */
+export const muendungBild = () =>
+  leinwand(KACHEL, KACHEL, (c) => {
+    const K = KACHEL, r = 0.36 * K, bis = K / 2 - r + 5;
+    c.fillStyle = '#59636f'; c.fillRect(0, K / 2 - r, K / 2 - r, r * 2);
+    c.fillStyle = '#2a3038'; c.fillRect(0, K / 2 - r + 4, bis, r * 2 - 8);
+  });
+
 export function bauBild(art: Art): HTMLCanvasElement {
   const K = KACHEL, n = GEBAEUDE[art].breit;
   if (art === 'band') return bandBild(0);
