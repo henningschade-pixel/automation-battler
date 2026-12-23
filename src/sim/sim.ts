@@ -1,23 +1,26 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4 } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
-import { lochKarte, vorkommenKarte } from './karte';
+import { lochKarte, vorkommenKarte, vorlageFuer } from './karte';
 import { kartenInhalt, Landkarte } from './landkarte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
-import { Art, DX, DY, felder, gegen, H, richtung, setzeMasse, W } from './raster';
+import { Art, DX, DY, felder, gegen, H, inKarte, richtung, setzeMasse, W } from './raster';
 import { bauverbot } from './regeln';
 import { KLASSISCH, Satz, stufenWaren, zieheSatz } from './satz';
 import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
 
-export type Befehl =
+/** wer: welcher Mensch an einer gemeinsamen Fabrik den Befehl gibt (0, 1, …); setzt der Gastgeber */
+export type Befehl = { wer?: number } & (
   | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number; spiegel?: boolean; filter?: number }
   /** Untergrund von (x0, y0) nach (x1, y1). dir: Laufrichtung am Ausstieg, einDir: am Einstieg (sonst wie dir) */
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
   | { t: 'remove'; p: number; x: number; y: number }
-  | { t: 'research'; p: number; was: Forschung };
+  | { t: 'research'; p: number; was: Forschung }
+  /** Rechteck für die anderen an der Fabrik sperren (an) oder die eigene Sperre aufheben */
+  | { t: 'sperre'; p: number; x0: number; y0: number; x1: number; y1: number; an: boolean });
 
 /** auch Werte aus dem Netz: alles Unbekannte wird zum Standard */
 function gueltig(w?: Sieg): Sieg {
@@ -73,7 +76,18 @@ export interface Optionen {
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
-  karte?: Landkarte; // eigene Karte aus dem Map-Designer statt der Standardkarte
+  karte?: Landkarte; // eigene Karte aus dem Map-Designer statt der Standardkarte, nur zu zweit
+  /** Team je Spieler; die Länge ist die Spielerzahl. Ohne Angabe zwei Spieler gegeneinander */
+  teams?: readonly number[];
+}
+
+/** Wert von `sieger`, wenn niemand gewinnt; 0 bis 3 ist das Siegerteam, -1 läuft noch */
+export const UNENTSCHIEDEN = MAX_SPIELER;
+
+/** auch Werte aus dem Netz: Teams 0..3, zwei bis vier Spieler, mindestens zwei Teams */
+export function gueltigeTeams(t?: readonly number[]): number[] {
+  const ok = Array.isArray(t) && t.length >= 2 && t.length <= MAX_SPIELER && t.every((n) => Number.isInteger(n) && n >= 0 && n < MAX_SPIELER) && new Set(t).size > 1;
+  return ok ? [...t] : [0, 1];
 }
 
 const filterWert = (w = 0) => (Number.isSafeInteger(w) && w > 0 ? w : 0);
@@ -88,12 +102,16 @@ export class Sim {
   bauten = new Map<number, Bau>();
   belegt: Int32Array; // Gebäude-ID je Feld
   unter: Int32Array; // Untergrund: ID des Einstiegs, dessen Weg hier läuft
+  sperre: Uint8Array; // je Feld: 0 frei, sonst 1 + 8 * Fabrik + wer
+  sperrStand = 0; // zählt Änderungen, nur für die Anzeige
   naechste = 1;
   stand = 0; // zählt jede Änderung an Gebäuden, nur für die Anzeige
   befehle: Befehl[] = [];
   seiten: Seite[];
   gebiet: Gebiet;
-  sieger = -1; // 0, 1 oder 2 = unentschieden
+  sieger = -1; // Siegerteam oder UNENTSCHIEDEN
+  readonly teams: number[]; // Team je Spieler
+  lebt: boolean[]; // false: Vortex gefallen, ausgeschieden
   grund: '' | 'vortex' | 'zeit' | 'gebiet' = '';
   readonly frei: boolean;
   readonly uebung: boolean;
@@ -103,15 +121,20 @@ export class Sim {
   constructor(seed = 1, opt: Optionen = {}) {
     this.frei = !!opt.frei;
     this.uebung = !!opt.uebung;
-    this.seiten = [0, 1].map(() => ({
+    this.teams = gueltigeTeams(opt.teams);
+    const n4 = this.teams.length;
+    this.lebt = this.teams.map(() => true);
+    this.seiten = this.teams.map(() => ({
       forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
-    const karte = opt.karte;
-    setzeMasse(karte?.breite, karte?.hoehe);
+    const karte = n4 === 2 ? opt.karte : undefined;
+    const vorlage = vorlageFuer(n4);
+    setzeMasse(karte?.breite ?? vorlage.breite, karte?.hoehe ?? vorlage.hoehe);
     this.belegt = new Int32Array(W * H);
     this.unter = new Int32Array(W * H);
+    this.sperre = new Uint8Array(W * H);
     this.gebiet = new Gebiet();
     // ohne Auslosen ist auf einer eigenen Karte ein gemalter Kreis auch ein Kreis, Rot auch Rot
     const gezogen = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
@@ -119,22 +142,39 @@ export class Sim {
     this.ziele = stufenWaren(this.satz);
     this.sieg = gueltig(opt.sieg);
     const n = GEBAEUDE.vortex.breit;
-    this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : [[KARTE.vortex.x, KARTE.vortex.y], [W - KARTE.vortex.x - n, H - KARTE.vortex.y - n]];
+    this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);
     const inhalt = karte && kartenInhalt(karte, this.satz);
-    this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte();
-    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz);
+    this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte(n4);
+    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
-    for (let p = 0; p < 2; p++) this.gebiet.start(this.vortex(p), p);
+    for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);
   }
 
-  /** Himmelsrichtung von der eigenen Basis zur gegnerischen */
+  private standardLagen(spieler: number, n: number): [number, number][] {
+    const { x, y } = vorlageFuer(spieler).vortex;
+    const alle: [number, number][] = spieler <= 2
+      ? [[x, y], [W - x - n, H - y - n]]
+      : [[x, y], [W - y - n, x], [W - x - n, H - y - n], [y, H - x - n]];
+    return alle.slice(0, spieler);
+  }
+
+  get spieler() {
+    return this.teams.length;
+  }
+
+  verbuendet(p: number, q: number) {
+    return this.teams[p] === this.teams[q];
+  }
+
+  /** Himmelsrichtung von der eigenen Basis zur gegnerischen; zu dritt und viert dreht sie mit dem Platz */
   front(p: number): number {
+    if (this.spieler > 2) return richtung(KARTE4.vortex.front + p);
     const dx = this.lagen[1 - p][0] - this.lagen[p][0], dy = this.lagen[1 - p][1] - this.lagen[p][1];
     return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : dy > 0 ? 1 : 3;
   }
 
   vortex(p: number): Bau {
-    return this.bauten.get(p + 1)!; // die ersten beiden Gebäude
+    return this.bauten.get(p + 1)!; // die ersten Gebäude
   }
 
   /** wo Vortex oder Frontposten gerade Ware annehmen */
@@ -195,7 +235,35 @@ export class Sim {
 
   /** Darf die Seite hier bauen? */
   eigen(p: number, f: number) {
-    return this.frei || this.gebiet.besitzer(f) === p + 1;
+    return this.frei || this.gebiet.besitzer(f) === this.teams[p] + 1;
+  }
+
+  /** Hat jemand anderes an derselben Fabrik das Feld gesperrt? Sperren fremder Fabriken gelten nicht */
+  gesperrtFuer(f: number, p: number, wer = 0) {
+    const s = this.sperre[f];
+    return !!s && (s - 1) >> 3 === p && ((s - 1) & 7) !== wer;
+  }
+
+  private sperren(c: Extract<Befehl, { t: 'sperre' }>) {
+    const ich = 1 + 8 * c.p + (c.wer ?? 0);
+    for (let y = Math.max(0, Math.min(c.y0, c.y1)); y <= Math.min(H - 1, Math.max(c.y0, c.y1)); y++)
+      for (let x = Math.max(0, Math.min(c.x0, c.x1)); x <= Math.min(W - 1, Math.max(c.x0, c.x1)); x++) {
+        const f = y * W + x, alt = this.sperre[f];
+        // eine Sperre der eigenen Fabrik bleibt beim anderen; die eines Gegners auf erobertem Boden verfällt
+        if (c.an && (!alt || (alt - 1) >> 3 !== c.p)) this.sperre[f] = ich;
+        else if (!c.an && alt === ich) this.sperre[f] = 0;
+      }
+    this.sperrStand++;
+  }
+
+  /** Rührt der Befehl an ein Feld, das der Partner gesperrt hat? */
+  private verwehrt(c: Exclude<Befehl, { t: 'research' | 'sperre' }>): boolean {
+    const nein = (f: number) => this.gesperrtFuer(f, c.p, c.wer);
+    // Brücken verschwinden an beiden Enden: beide zählen
+    const ganz = (b?: Bau) => (b ? [...b.felder, ...(this.bauten.get(b.partner)?.felder ?? [])] : []);
+    if (c.t === 'place') return [...(felder(c.art, c.x, c.y, richtung(c.dir), c.spiegel) ?? []), ...ganz(this.bei(c.x, c.y))].some(nein);
+    if (c.t === 'remove') return ganz(this.bei(c.x, c.y)).some(nein);
+    return [[c.x0, c.y0], [c.x1, c.y1]].some(([x, y]) => inKarte(x, y) && nein(y * W + x));
   }
 
   erforsche(p: number, was: Forschung) {
@@ -219,6 +287,9 @@ export class Sim {
   }
 
   anwenden(c: Befehl) {
+    if (!this.lebt[c.p]) return; // unbekannt oder ausgeschieden
+    if (c.t === 'sperre') return this.sperren(c);
+    if (c.t !== 'research' && this.verwehrt(c)) return;
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
       if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
@@ -250,7 +321,7 @@ export class Sim {
    */
   annehmen(p: number, f: number, d: number, ware: number): boolean {
     const b = this.bauten.get(this.belegt[f] ?? 0);
-    if (!b || b.p !== p || f < 0) return false;
+    if (!b || b.p !== p || f < 0 || !this.lebt[p]) return false;
     switch (b.art) {
       case 'band':
       case 'verteiler':
@@ -306,7 +377,7 @@ export class Sim {
         const vor = l.x - KARTE.vortex.x, seite = l.y - KARTE.vortex.y;
         const x = vx + vor * DX[d] + seite * DX[q], y = vy + vor * DY[d] + seite * DY[q];
         const fs = felder('posten', x, y, 0);
-        if (fs?.every((f) => !this.belegt[f] && !this.loch[f] && this.gebiet.besitzer(f) === 2)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
+        if (fs?.every((f) => !this.belegt[f] && !this.loch[f] && this.gebiet.besitzer(f) === this.teams[1] + 1)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
       }
     }
   }
@@ -343,11 +414,15 @@ export class Sim {
         +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.aufbau, b.uebung, b.filter].forEach(add);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
+    this.teams.forEach(add);
+    this.sperre.forEach(add);
+    this.lebt.forEach((l) => add(+l));
     for (const s of this.seiten) {
       Object.values(s.forschung).forEach(add); add(s.punkte); liste(s.geliefert);
     }
     this.gebiet.wert.forEach(add);
     this.gebiet.herr.forEach(add);
+    this.gebiet.anspruch.forEach(add);
     add(this.sieger);
     return h >>> 0;
   }

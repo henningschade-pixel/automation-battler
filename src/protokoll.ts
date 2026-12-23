@@ -2,6 +2,7 @@ import type { Sieg } from './config';
 // Nachrichten zwischen Anzeige und Simulation (Web Worker)
 import type { Forschung, Profil } from './config';
 import type { Eintrag, Rahmen } from './net/gleichlauf';
+import type { Aufstellung } from './net/lobby';
 import type { Landkarte } from './sim/landkarte';
 import type { Art } from './sim/raster';
 import type { Satz } from './sim/satz';
@@ -13,10 +14,12 @@ export type AnWorker =
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
   | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte }
   // Online-Partie
-  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean; sieg?: Sieg; karte?: Landkarte }
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[] }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
-  | { t: 'fern'; c: unknown } // beim Gastgeber: Befehl des Gasts
-  | { t: 'da'; da: boolean }; // beim Gastgeber: ist der Mitspieler verbunden?
+  | { t: 'fern'; c: unknown; p: number; wer: number } // beim Gastgeber: Befehl eines Gasts
+  | { t: 'da'; fehlt: number[] } // beim Gastgeber: Plätze, deren Mensch gerade nicht verbunden ist
+  | { t: 'uebernahme'; p: number } // beim Gastgeber: die KI spielt für diesen Platz weiter
+  | { t: 'gibFrei'; p: number; wer: number }; // beim Gastgeber: Sperren eines Ausgeschiedenen aufheben
 
 export type Spieler = 'mensch' | Profil;
 export type Gegner = 'uebung' | Profil;
@@ -60,19 +63,19 @@ export interface InfoBild {
   aufbau: number; // Prozent
 }
 
-/** Zahlen nach der Partie, je Seite [Blau, Rot] */
+/** Zahlen nach der Partie, je Spieler; zonen und verlauf je Team 0..3 */
 export interface Auswertung {
   geliefert: number[][]; // an den Vortex, je Stufe
   forschung: Record<Forschung, number>[];
   posten: number[];
   zonen: number[];
-  verlauf: [tick: number, blau: number, rot: number][]; // Gebiet in Zonen
+  verlauf: [tick: number, ...zonen: number[]][]; // Gebiet in Zonen je Team
 }
 
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; vortex: { x: number; y: number; front: number }[]; satz: Satz }
+  | { t: 'karte'; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[] }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';
@@ -85,13 +88,16 @@ export type VonWorker =
       punkte: number;
       geliefert: number[];
       info: InfoBild | null;
-      herr: number[]; // Besitzer je Zone
+      herr: number[]; // Besitzer (Team + 1) je Zone
       wert: number[];
+      anspruch: number[]; // Team + 1, das gerade an der Zone baut
+      lebt: boolean[];
+      sperre: Uint8Array; // je Feld: 0 frei, sonst 1 + 8 * Fabrik + wer
       forschung: Record<Forschung, number>;
       stufe: number;
       posten: number;
       warnungen: number[]; // Felder, auf denen eine Form nicht angenommen wird
-      sieger: number; // -1 = läuft
+      sieger: number; // Siegerteam oder UNENTSCHIEDEN, -1 = läuft
       grund: '' | 'vortex' | 'zeit' | 'gebiet';
       sieg: Sieg;
       ich: number; // eigene Seite

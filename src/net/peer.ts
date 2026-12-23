@@ -7,10 +7,12 @@
 import Peer, { type DataConnection } from 'peerjs';
 
 export interface Room {
-  emit(t: string, d?: unknown): void;
-  on(t: string, f: (d: any) => void): () => void;
+  /** beim Gastgeber an alle Mitspieler oder nur an `an`, beim Gast an den Gastgeber */
+  emit(t: string, d?: unknown, an?: string): void;
+  /** `von`: welche Verbindung die Nachricht geschickt hat */
+  on(t: string, f: (d: any, von: string) => void): () => void;
   online(): boolean;
-  onPeers(f: (on: boolean) => void): () => void;
+  onPeers(f: (on: boolean, wer: string) => void): () => void;
   leave(): void;
   srv?: string;
   err?: string;
@@ -32,58 +34,63 @@ const OPTS = () => ({ debug: 0, ...((globalThis as any).__PEER_OPTS || {}) });
 export function joinRoom(code: string, host: boolean): Promise<Room> {
   return new Promise((resolve, reject) => {
     const id = PREFIX + code;
-    const subs: Record<string, ((d: any) => void)[]> = {};
-    const pl = new Set<(on: boolean) => void>();
-    let conn: DataConnection | null = null;
+    const subs: Record<string, ((d: any, von: string) => void)[]> = {};
+    const pl = new Set<(on: boolean, wer: string) => void>();
+    // der Gast hat eine Verbindung (zum Gastgeber), der Gastgeber je Mitspieler eine
+    interface Link { conn: DataConnection; last: number; war: boolean; seit: number }
+    const links = new Map<string, Link>();
     let peer: Peer | null = null;
     let left = false,
       opened = false,
       retry: any = null,
       timer: any = null;
-    let last = 0,
-      dialAt = 0,
+    let dialAt = 0,
       dials = 0,
       had = false,
-      wasOn = false,
       lostAt = 0,
       cycleAt = 0,
       sigAt = 0,
-      seit = 0, // Beginn des laufenden Verbindungsversuchs
       tickAt = Date.now(),
       tries = 0;
-    const fire = (t: string, d: any) =>
+    const fire = (t: string, d: any, von: string) =>
       (subs[t] || []).slice().forEach((f) => {
         try {
-          f(d);
+          f(d, von);
         } catch (e) {
           console.error(e);
         }
       });
-    const isOn = () => !!(conn && conn.open);
-    const ping = () => {
-      const on = isOn();
+    const isOn = () => [...links.values()].some((l) => l.conn.open);
+    /** meldet, wenn eine Verbindung aufgegangen oder weggefallen ist */
+    const ping = (wer: string) => {
+      const l = links.get(wer);
+      const on = !!l?.conn.open;
       if (on) {
         had = true;
         dials = 0;
-      } else if (wasOn) lostAt = Date.now();
-      if (on !== wasOn) pl.forEach((f) => f(on));
-      wasOn = on;
+        if (!l!.war) {
+          l!.war = true;
+          pl.forEach((f) => f(true, wer));
+        }
+      }
     };
-    const drop = () => {
-      const c = conn;
-      conn = null;
-      if (c) try { c.close(); } catch {}
-      ping();
+    const drop = (wer: string) => {
+      const l = links.get(wer);
+      if (!l) return;
+      links.delete(wer);
+      try { l.conn.close(); } catch {}
+      if (l.war) {
+        lostAt = Date.now();
+        pl.forEach((f) => f(false, wer));
+      }
     };
     const attach = (c: DataConnection | undefined) => {
       if (!c) return; // peer.connect liefert nichts, solange die Anmeldung beim Vermittlungsserver fehlt
-      if (conn && conn !== c) {
-        const o = conn;
-        conn = null;
-        try { o.close(); } catch {}
-      }
-      conn = c;
-      seit = Date.now();
+      const wer = c.peer;
+      drop(wer);
+      const link: Link = { conn: c, last: Date.now(), war: false, seit: Date.now() };
+      links.set(wer, link);
+      const gilt = () => links.get(wer) === link;
       room.wege = new Set();
       c.peerConnection?.addEventListener('icecandidate', (e) => {
         if (e.candidate?.type) room.wege.add(e.candidate.type);
@@ -92,20 +99,19 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         if (!host && c.peerConnection?.signalingState === 'stable') room.antwort = true;
       });
       c.on('open', () => {
-        if (conn === c) {
-          last = Date.now();
-          ping();
+        if (gilt()) {
+          link.last = Date.now();
+          ping(wer);
         }
       });
       c.on('data', (m: any) => {
-        if (conn !== c) return;
-        last = Date.now();
-        if (m && m.t && m.t !== '_p') fire(m.t, m.d);
+        if (!gilt()) return;
+        link.last = Date.now();
+        if (m && m.t && m.t !== '_p') fire(m.t, m.d, wer);
       });
       c.on('close', () => {
-        if (conn === c) {
-          conn = null;
-          ping();
+        if (gilt()) {
+          drop(wer);
           if (!host) later();
         }
       });
@@ -115,10 +121,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       c.on('iceStateChanged', (st: any) => {
         room.ice = st;
       });
-      if (c.open) {
-        last = Date.now();
-        ping();
-      }
+      if (c.open) ping(wer);
     };
     const dial = () => {
       if (left || host || isOn() || !peer || peer.destroyed || peer.disconnected || !peer.open) return;
@@ -135,20 +138,22 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
     };
     // Ein Verbindungsaufbau braucht über einen Vermittler (TURN) oft länger als ein paar Sekunden: nicht abwürgen
     const laeuft = (now: number) =>
-      !!conn && !conn.open && now - seit < 25000 && !['failed', 'closed'].includes(conn.peerConnection?.iceConnectionState ?? 'closed');
+      [...links.values()].some((l) => !l.conn.open && now - l.seit < 25000 && !['failed', 'closed'].includes(l.conn.peerConnection?.iceConnectionState ?? 'closed'));
     const tick = () => {
       if (left) return;
       const now = Date.now();
-      if (now - tickAt > 6000) last = Math.max(last, now - 5000); // Gerät war eingefroren: der Verbindung 3 s geben
+      const eingefroren = now - tickAt > 6000; // Gerät war eingefroren: den Verbindungen 3 s geben
       tickAt = now;
-      if (isOn()) {
-        try { conn!.send({ t: '_p' }); } catch {}
-        if (now - last > 8000) {
+      for (const [wer, l] of [...links]) {
+        if (!l.conn.open) continue;
+        if (eingefroren) l.last = Math.max(l.last, now - 5000);
+        try { l.conn.send({ t: '_p' }); } catch {}
+        if (now - l.last > 8000) {
           room.err = 'keine Antwort';
-          drop();
+          drop(wer);
         }
       }
-      if (isOn()) return;
+      if (!host && isOn()) return;
       if (!peer || peer.destroyed) {
         if (now - sigAt > 4000) create();
       } else if (peer.disconnected) {
@@ -157,7 +162,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
           try { peer.reconnect(); } catch {}
         }
       } else if (!peer.open) {
-        if (now - sigAt > 15000) try { peer.destroy(); } catch {}
+        if (now - sigAt > 15000 && !isOn()) try { peer.destroy(); } catch {}
       } else if (!host) {
         if (now - dialAt > 6000 && !laeuft(now)) {
           if (dials >= 3) {
@@ -165,9 +170,9 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
             try { peer.destroy(); } catch {}
           } else dial();
         }
-      } else if (!laeuft(now) && (had ? now - Math.max(lostAt, cycleAt) > 20000 : now - Math.max(sigAt, cycleAt) > 30000)) {
-        // Anmeldung auffrischen, auch beim Warten auf den ersten Mitspieler: nach einem Netz- oder VPN-Wechsel
-        // bleibt sie sonst unbemerkt tot, und Anfragen laufen ins Leere
+      } else if (!laeuft(now) && (had && !isOn() ? now - Math.max(lostAt, cycleAt) > 20000 : now - Math.max(sigAt, cycleAt) > 30000)) {
+        // Anmeldung auffrischen, auch beim Warten auf weitere Mitspieler: nach einem Netz- oder VPN-Wechsel
+        // bleibt sie sonst unbemerkt tot, und Anfragen laufen ins Leere. Offene Verbindungen bleiben dabei bestehen.
         cycleAt = now;
         try { peer.disconnect(); } catch {}
       }
@@ -184,10 +189,13 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       window.removeEventListener('online', wake);
     };
     const room: Room = {
-      emit(t, d) {
-        try {
-          if (isOn()) conn!.send({ t, d });
-        } catch {}
+      emit(t, d, an) {
+        for (const [wer, l] of links) {
+          if (an !== undefined && wer !== an) continue;
+          try {
+            if (l.conn.open) l.conn.send({ t, d });
+          } catch {}
+        }
       },
       on(t, f) {
         (subs[t] = subs[t] || []).push(f);
@@ -205,7 +213,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       },
       leave() {
         stop();
-        try { conn?.close(); } catch {}
+        for (const l of links.values()) try { l.conn.close(); } catch {}
         try { peer?.destroy(); } catch {}
       },
     };

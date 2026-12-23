@@ -15,7 +15,7 @@ describe('Siegbedingung', () => {
   it('Zeit: endet zur gewählten Minute', () => {
     const s = new Sim(1, { sieg: { art: 'zeit', wert: 1 } });
     bis(s, MINUTE + 100);
-    expect([s.sieger, s.grund, s.tick]).toEqual([2, 'zeit', MINUTE]);
+    expect([s.sieger, s.grund, s.tick]).toEqual([4, 'zeit', MINUTE]);
   });
 
   it('Zerstörung: kein Zeitlimit', () => {

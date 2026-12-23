@@ -6,6 +6,7 @@ import type { Sieg } from '../config';
 import type { AnWorker, VonWorker } from '../protokoll';
 import { Landkarte, pruefeKarte } from '../sim/landkarte';
 import type { Eintrag, Rahmen } from './gleichlauf';
+import { Aufstellung, aufstellung, beitreten, fabrikVon, Lobby, neueLobby, platzVon, sauber, verlasse, waehleTeam, ZU_ZWEIT } from './lobby';
 import { joinRoom, newCode, type Room } from './peer';
 
 declare const __BUILD__: string;
@@ -19,6 +20,13 @@ export interface Partie {
   seed: number;
   sieg?: Sieg; // Wahl des Gastgebers
   karte?: Landkarte; // Karte des Gastgebers, ohne die Standardkarte
+  kennung: string; // wer ich bin, auch nach dem Neuladen
+  name: string;
+  lobby: Lobby; // beim Gast: die zuletzt gemeldete
+  platz: number; // eigener Platz in der Lobby, -1 solange unbekannt
+  wer: Aufstellung; // erst ab dem Start
+  ich: number; // eigener Platz in der Partie
+  gaeste: Map<string, string>; // beim Gastgeber: Verbindung → Kennung
   log: Eintrag[]; // nur beim Gastgeber
   upTo: number;
   tempo: number; // zuletzt gemeldet
@@ -40,6 +48,8 @@ export interface Hooks {
   start(): void;
   /** zurück zum Spiel gegen die KI */
   solo(): void;
+  /** die Lobby hat sich geändert: neu zeichnen, falls sie offen ist oder `zeigen` */
+  lobby(zeigen?: boolean): void;
   /** gewählte Siegbedingung; fehlt sie, gilt der Standard */
   sieg?(): Sieg | undefined;
   /** gewählte eigene Karte; fehlt sie, gilt die Standardkarte */
@@ -55,17 +65,80 @@ export function mpInit(hooks: Hooks) {
   H = hooks;
 }
 
+/** gilt je Browser-Tab: so erkennt der Gastgeber einen Mitspieler nach dem Neuladen wieder */
+function eigeneKennung(): string {
+  try {
+    let k = sessionStorage.getItem('neu-kennung');
+    if (!k) sessionStorage.setItem('neu-kennung', (k = newCode() + newCode()));
+    return k;
+  } catch {
+    return newCode() + newCode();
+  }
+}
+export function meinName(): string {
+  try {
+    return localStorage.getItem('neu-name') ?? '';
+  } catch {
+    return '';
+  }
+}
+export function mpName(name: string) {
+  const n = sauber(name, '');
+  try {
+    localStorage.setItem('neu-name', n);
+  } catch { /* gesperrt */ }
+  if (!MP || MP.started) return;
+  MP.name = n;
+  if (MP.host) {
+    MP.lobby.plaetze[0].name = n || 'Gastgeber';
+    lobbyGeaendert();
+  } else emit('wunsch', { name: n });
+}
+
+/** an welcher Stelle der eigenen Fabrik man sitzt */
+export const mpMitglied = () => (MP?.started ? Math.max(0, MP.wer.kennungen[MP.ich]?.indexOf(MP.kennung) ?? 0) : 0);
+
+/** Menschen der Partie, die gerade nicht verbunden sind, mit ihrer Fabrik */
+function fehlende(): { p: number; kennung: string }[] {
+  const m = MP!;
+  const da = new Set([m.kennung, ...m.gaeste.values()]);
+  return m.wer.kennungen.flatMap((menschen, p) => menschen.filter((k) => k && !da.has(k)).map((kennung) => ({ p, kennung })));
+}
+const fehltAn = () => fehlende().map((f) => f.p);
+export const mpFehlende = () => (MP?.host && MP.started ? fehlende().map((f) => ({ ...f, name: nameVon(f.kennung) })) : []);
+const nameVon = (kennung: string) => MP!.lobby.plaetze[platzVon(MP!.lobby, kennung)]?.name || MP!.wer.namen[fabrikVon(MP!.wer, kennung)] || 'Mitspieler';
+
+/** Ohne diesen Menschen weiterspielen: an seine Stelle tritt die KI, außer jemand aus dem Team baut an derselben Fabrik */
+export function mpUebernimm(kennung: string) {
+  const m = MP;
+  if (!m?.host || !m.started || kennung === m.kennung) return;
+  const p = fabrikVon(m.wer, kennung);
+  if (p < 0) return;
+  const name = nameVon(kennung);
+  // die Stelle bleibt leer stehen: die Nummern der anderen ändern sich nicht
+  const wer = m.wer.kennungen[p].indexOf(kennung);
+  m.wer.kennungen[p][wer] = '';
+  const allein = !m.wer.kennungen[p].some(Boolean);
+  H.worker(allein ? { t: 'uebernahme', p } : { t: 'gibFrei', p, wer });
+  H.worker({ t: 'da', fehlt: fehltAn() });
+  H.toast(allein ? `Die KI spielt für ${name} weiter.` : `${name} ist nicht mehr dabei.`);
+  save();
+}
+
 function zumWorker(rolle: 'gastgeber' | 'gast', log: Eintrag[], upTo: number, tempo: number) {
   gen++;
   H.start();
-  H.worker({ t: 'netz', rolle, seed: MP!.seed, log, upTo, tempo, da: MP!.room.online(), sieg: MP!.sieg, karte: MP!.karte });
+  const m = MP!;
+  H.worker({ t: 'netz', rolle, seed: m.seed, log, upTo, tempo, sieg: m.sieg, karte: m.karte, wer: m.wer, ich: m.ich, mitglied: mpMitglied(), fehlt: rolle === 'gastgeber' ? fehltAn() : [] });
 }
+
+export interface Gespeichert { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; kennung: string }
 
 function save() {
   if (!MP?.started) return;
-  const { code, host, seed, log, upTo, sieg, karte } = MP;
+  const { code, host, seed, log, upTo, sieg, karte, wer, ich, kennung } = MP;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, karte, ts: Date.now(), v: BUILD }));
+    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, karte, wer, ich, kennung, ts: Date.now(), v: BUILD }));
   } catch { /* Speicher voll oder gesperrt: dann ohne Wiederaufnahme */ }
 }
 export function mpForget() {
@@ -73,15 +146,15 @@ export function mpForget() {
     localStorage.removeItem(KEY);
   } catch { /* gesperrt */ }
 }
-export function mpSaved(): { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg; karte?: Landkarte } | null {
+export function mpSaved(): Gespeichert | null {
   try {
     const sv = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (sv && sv.code && Array.isArray(sv.log) && sv.v === BUILD && Date.now() - sv.ts < 6 * 3600e3) return sv;
+    if (sv && sv.code && Array.isArray(sv.log) && Array.isArray(sv.wer?.teams) && sv.v === BUILD && Date.now() - sv.ts < 6 * 3600e3) return sv;
   } catch { /* unlesbar */ }
   return null;
 }
 
-const emit = (t: string, d?: unknown) => MP?.room.emit(t, d);
+const emit = (t: string, d?: unknown, an?: string) => MP?.room.emit(t, d, an);
 const schliessen = { text: 'Schließen', tu: () => void mpLeave() };
 
 function alteVersion(wer: string) {
@@ -96,61 +169,23 @@ async function open(code: string, host: boolean): Promise<boolean> {
     H.status('Keine Verbindung', `<p>${(e as { type?: string })?.type === 'unavailable-id' ? 'Dieser Raumcode ist gerade belegt. Bitte noch einmal versuchen.' : 'Der Vermittlungsserver ist nicht erreichbar. Besteht eine Internetverbindung?'}</p>`, [{ text: 'Schließen', tu: () => H.status(null) }]);
     return false;
   }
-  MP = { code, host, room, started: false, seed: 0, log: [], upTo: 0, tempo: 1, online: false, subs: [], bad: 0 };
+  const kennung = eigeneKennung(), name = meinName();
+  MP = { code, host, room, started: false, seed: 0, kennung, name, lobby: neueLobby(name, kennung), platz: host ? 0 : -1, wer: ZU_ZWEIT, ich: 0, gaeste: new Map(), log: [], upTo: 0, tempo: 1, online: false, subs: [], bad: 0 };
   // fremde Daten: alles, was kommt, ist erst einmal unbekannt
-  const on = (t: string, f: (d: any) => void) => MP!.subs.push(room.on(t, (d) => f(d || {})));
-  if (host) {
-    on('hello', (d) => {
-      if (d.v !== BUILD) {
-        emit('start', { v: BUILD });
-        if (!MP!.started) alteVersion('Der Mitspieler');
-        return;
-      }
-      if (!MP!.started) begin(neuerSeed());
-      sendStart();
-    });
-    on('cmd', (d) => H.worker({ t: 'fern', c: d.cmd }));
-    on('ctl', (d) => {
-      if (d.t === 'tempo') H.worker({ t: 'tempo', v: [0, 1, 2, 4, 8, 16].includes(d.v) ? d.v : 1 });
-      else if (d.t === 'neu') mpRestart();
-    });
-    on('need', (d) => sendFrom(+d.from || 0));
-    on('desync', () => {
-      if (MP!.started) sendStart();
-    });
-  } else {
-    on('start', (d) => {
-      clearInterval(MP!.hello);
-      if (d.v !== BUILD) return alteVersion('Der Gastgeber');
-      MP!.started = true;
-      MP!.seed = d.seed;
-      MP!.sieg = d.sieg;
-      MP!.karte = pruefeKarte(d.karte) ?? undefined;
-      MP!.upTo = d.upTo;
-      H.status(null);
-      zumWorker('gast', d.log, d.upTo, d.tempo);
-      save();
-      H.chip();
-    });
-    on('rahmen', (r: Rahmen) => {
-      if (!MP!.started) return;
-      if (r.from > MP!.upTo) return emit('need', { from: MP!.upTo }); // Lücke: ab dem eigenen Stand nachfordern
-      MP!.upTo = Math.max(MP!.upTo, r.upTo);
-      H.worker({ t: 'rahmen', rahmen: r });
-    });
-    on('bye', () => {
-      H.status('Mitspieler hat den Raum verlassen', '<p>Der Gastgeber hat die Partie beendet.</p>', [{ text: 'Zurück zum Spiel gegen die KI', wichtig: true, tu: () => void mpLeave(true) }]);
-    });
-  }
+  const on = (t: string, f: (d: any, von: string) => void) => MP!.subs.push(room.on(t, (d, von) => f(d || {}, von)));
+  if (host) gastgeberEmpfang(on);
+  else gastEmpfang(on);
   MP.subs.push(
-    room.onPeers((o) => {
+    room.onPeers((o, wer) => {
       if (!MP) return;
-      const war = MP.online;
-      MP.online = o;
-      if (MP.started && war !== o) H.toast(o ? 'Mitspieler wieder verbunden.' : 'Verbindung unterbrochen. Sie wird neu aufgebaut …');
-      if (MP.host) H.worker({ t: 'da', da: o });
-      else if (o && MP.started) emit('need', { from: MP.upTo });
-      else if (o) emit('hello', { v: BUILD });
+      MP.online = room.online();
+      if (MP.host) {
+        if (!o) abgang(wer);
+      } else {
+        if (MP.started) H.toast(o ? 'Wieder mit dem Gastgeber verbunden.' : 'Verbindung unterbrochen. Sie wird neu aufgebaut …');
+        if (o && MP.started) emit('need', { from: MP.upTo });
+        if (o) melde();
+      }
       H.chip();
     }),
   );
@@ -158,13 +193,131 @@ async function open(code: string, host: boolean): Promise<boolean> {
   return true;
 }
 
+type Empfang = (t: string, f: (d: any, von: string) => void) => void;
+
+/** eine Verbindung ist weg */
+function abgang(von: string) {
+  const m = MP!, k = m.gaeste.get(von);
+  if (k === undefined) return;
+  m.gaeste.delete(von);
+  if (!m.started) {
+    verlasse(m.lobby, k);
+    lobbyGeaendert();
+  } else {
+    if (fabrikVon(m.wer, k) < 0) return;
+    H.toast(`Verbindung zu ${nameVon(k)} unterbrochen. Die Partie steht.`);
+    H.worker({ t: 'da', fehlt: fehltAn() });
+    H.lobby();
+  }
+}
+
+function lobbyGeaendert() {
+  const m = MP!;
+  for (const [wer, k] of m.gaeste) emit('lobby', { lobby: m.lobby, du: platzVon(m.lobby, k) }, wer);
+  H.lobby();
+}
+
+function gastgeberEmpfang(on: Empfang) {
+  const absender = (von: string) => MP!.gaeste.get(von) ?? '';
+  const platz = (von: string) => (absender(von) ? fabrikVon(MP!.wer, absender(von)) : -1);
+  on('hello', (d, von) => {
+    const m = MP!;
+    if (d.v !== BUILD) {
+      emit('start', { v: BUILD }, von);
+      if (!m.started) H.toast('Ein Mitspieler hat eine andere Spielversion. Bitte beide neu laden.');
+      return;
+    }
+    const k = typeof d.kennung === 'string' ? d.kennung.slice(0, 20) : '';
+    if (!k || k === m.kennung) return;
+    if (m.started) {
+      if (fabrikVon(m.wer, k) < 0) return emit('voll', { laeuft: true }, von);
+      m.gaeste.set(von, k);
+      sendStart(von);
+      H.worker({ t: 'da', fehlt: fehltAn() });
+      H.lobby();
+    } else {
+      if (beitreten(m.lobby, k, d.name) < 0) return emit('voll', {}, von);
+      m.gaeste.set(von, k);
+      lobbyGeaendert();
+    }
+  });
+  on('wunsch', (d, von) => {
+    const m = MP!, i = platzVon(m.lobby, absender(von));
+    if (m.started || i < 0) return;
+    if (typeof d.name === 'string') m.lobby.plaetze[i].name = sauber(d.name, `Spieler ${i + 1}`);
+    if (d.team !== undefined) waehleTeam(m.lobby, i, d.team);
+    lobbyGeaendert();
+  });
+  on('cmd', (d, von) => {
+    const p = platz(von);
+    if (MP!.started && p >= 0) H.worker({ t: 'fern', c: d.cmd, p, wer: MP!.wer.kennungen[p].indexOf(absender(von)) });
+  });
+  on('ctl', (d, von) => {
+    if (platz(von) < 0) return;
+    if (d.t === 'tempo') H.worker({ t: 'tempo', v: [0, 1, 2, 4, 8, 16].includes(d.v) ? d.v : 1 });
+  });
+  on('need', (d, von) => {
+    if (platz(von) >= 0) sendFrom(+d.from || 0, von);
+  });
+  on('desync', (_, von) => {
+    if (MP!.started && platz(von) >= 0) sendStart(von);
+  });
+  // wer den Raum bewusst verlässt, wird in einer laufenden Partie von der KI ersetzt
+  on('bye', (_, von) => {
+    const k = absender(von);
+    abgang(von);
+    if (MP!.started && k) mpUebernimm(k);
+  });
+}
+
+function gastEmpfang(on: Empfang) {
+  on('lobby', (d) => {
+    const m = MP!;
+    if (m.started || !d.lobby?.plaetze) return;
+    clearInterval(m.hello);
+    const erst = m.platz < 0;
+    m.lobby = d.lobby;
+    m.platz = d.du;
+    H.lobby(erst);
+  });
+  on('voll', (d) => {
+    clearInterval(MP!.hello);
+    H.status('Kein Platz frei', `<p>${d.laeuft ? 'In diesem Raum läuft schon eine Partie ohne dich.' : 'Alle Plätze sind belegt. Bitte den Gastgeber, einen zu öffnen.'}</p>`, [{ text: 'Schließen', tu: () => void mpLeave(true) }]);
+  });
+  on('start', (d) => {
+    const m = MP!;
+    clearInterval(m.hello);
+    if (d.v !== BUILD) return alteVersion('Der Gastgeber');
+    m.started = true;
+    m.seed = d.seed;
+    m.sieg = d.sieg;
+    m.karte = pruefeKarte(d.karte) ?? undefined;
+    m.wer = d.wer;
+    m.ich = d.ich;
+    m.upTo = d.upTo;
+    H.status(null);
+    zumWorker('gast', d.log, d.upTo, d.tempo);
+    save();
+    H.chip();
+  });
+  on('rahmen', (r: Rahmen) => {
+    if (!MP!.started) return;
+    if (r.from > MP!.upTo) return emit('need', { from: MP!.upTo }); // Lücke: ab dem eigenen Stand nachfordern
+    MP!.upTo = Math.max(MP!.upTo, r.upTo);
+    H.worker({ t: 'rahmen', rahmen: r });
+  });
+  on('bye', () => {
+    H.status('Der Gastgeber hat den Raum verlassen', '<p>Die Partie ist damit beendet.</p>', [{ text: 'Zurück zum Spiel gegen die KI', wichtig: true, tu: () => void mpLeave(true) }]);
+  });
+}
+
+/** Gast: sich beim Gastgeber melden */
+const melde = () => emit('hello', { v: BUILD, kennung: MP!.kennung, name: MP!.name });
+
 const neuerSeed = () => (Math.random() * 2 ** 31) | 0; // außerhalb der Simulation erlaubt
 
-function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1, sieg = H.sieg?.(), ...rest: [karte?: Landkarte]) {
-  const karte = rest.length ? rest[0] : H.karte?.();
+function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1) {
   const m = MP!;
-  m.sieg = sieg;
-  m.karte = karte;
   Object.assign(m, { started: true, seed, log, upTo, tempo });
   H.status(null);
   zumWorker('gastgeber', [...log], upTo, tempo);
@@ -172,15 +325,52 @@ function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1, sieg = H.
   H.chip();
 }
 
-function sendStart() {
-  const m = MP!;
-  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, karte: m.karte, log: m.log, upTo: m.upTo, tempo: m.tempo });
+/** Gastgeber: aus der Lobby in die Partie. Liefert den Grund, falls es noch nicht geht */
+export function mpStart(): string | null {
+  const m = MP;
+  if (!m?.host || m.started) return null;
+  const wer = aufstellung(m.lobby);
+  if (typeof wer === 'string') return wer;
+  m.wer = wer;
+  m.ich = fabrikVon(wer, m.kennung);
+  m.sieg = H.sieg?.();
+  m.karte = wer.teams.length === 2 ? H.karte?.() : undefined; // eigene Karten haben nur zwei Vortexe
+  begin(neuerSeed());
+  for (const wen of m.gaeste.keys()) sendStart(wen);
+  return null;
 }
-function sendFrom(from: number) {
+
+/** Gastgeber: Lobby ändern */
+export function mpLobby(aendern: (l: Lobby) => void) {
+  const m = MP;
+  if (!m?.host || m.started) return;
+  aendern(m.lobby);
+  // wessen Platz neu besetzt wurde, fliegt raus
+  for (const [wer, k] of m.gaeste)
+    if (platzVon(m.lobby, k) < 0) {
+      emit('voll', {}, wer);
+      m.gaeste.delete(wer);
+    }
+  lobbyGeaendert();
+}
+
+/** eigenes Team in der Lobby */
+export function mpTeam(team: number) {
+  if (!MP || MP.started) return;
+  if (MP.host) mpLobby((l) => waehleTeam(l, 0, team));
+  else emit('wunsch', { team });
+}
+
+function sendStart(an: string) {
+  const m = MP!, k = m.gaeste.get(an);
+  if (!k) return;
+  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, karte: m.karte, wer: m.wer, ich: fabrikVon(m.wer, k), log: m.log, upTo: m.upTo, tempo: m.tempo }, an);
+}
+function sendFrom(from: number, an: string) {
   const m = MP!;
   if (!m.started) return;
   const r: Rahmen = { from, upTo: m.upTo, cmds: m.log.filter((e) => e[0] >= from), summen: [], tempo: m.tempo };
-  emit('rahmen', r);
+  emit('rahmen', r, an);
 }
 
 /** Nachrichten des Workers, die das Netz betreffen; true, wenn erledigt */
@@ -194,7 +384,7 @@ export function mpFromWorker(m: VonWorker): boolean {
     MP.tempo = m.rahmen.tempo;
     emit('rahmen', m.rahmen);
   } else if (++MP.bad > 3) {
-    H.status('Spielstände weichen ab', '<p>Die beiden Geräte rechnen trotz Abgleich unterschiedlich. Bitte auf beiden neu laden und „Partie fortsetzen“ wählen.</p>', [{ text: 'Raum verlassen', tu: () => void mpLeave(true) }]);
+    H.status('Spielstände weichen ab', '<p>Die Geräte rechnen trotz Abgleich unterschiedlich. Bitte alle neu laden und „Partie fortsetzen“ wählen.</p>', [{ text: 'Raum verlassen', tu: () => void mpLeave(true) }]);
   } else {
     H.toast('Spielstand wird mit dem Gastgeber abgeglichen …');
     emit('desync');
@@ -207,7 +397,7 @@ export function mpLocal(m: AnWorker): boolean {
   if (!MP?.started) return false;
   if (m.t === 'neu') {
     if (MP.host) mpRestart();
-    else emit('ctl', { t: 'neu' });
+    else H.toast('Eine neue Partie startet der Gastgeber.');
     return true;
   }
   if (MP.host) return false;
@@ -217,10 +407,13 @@ export function mpLocal(m: AnWorker): boolean {
   return true;
 }
 
+/** Revanche mit derselben Aufstellung */
 export function mpRestart() {
-  if (!MP?.host) return;
+  if (!MP?.host || !MP.started) return;
+  MP.sieg = H.sieg?.();
+  MP.karte = MP.wer.teams.length === 2 ? H.karte?.() : undefined;
   begin(neuerSeed());
-  sendStart();
+  for (const wen of MP.gaeste.keys()) sendStart(wen);
 }
 
 function raumLink(code: string) {
@@ -239,20 +432,11 @@ export async function mpHost() {
   const code = newCode();
   H.status('Raum wird geöffnet …', '<p>Verbinde mit dem Vermittlungsserver …</p>', [abbrechen]);
   if (!(await open(code, true))) return;
-  const link = raumLink(code);
-  H.status(raum(code), `<p>Schicke deinem Mitspieler den Link. Wer lieber den Code eintippt, muss dafür dieses Spiel öffnen.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau, dein Gegner Rot.</p><p id="raumstand"></p>`, [
-    { text: 'Link kopieren', tu: () => void navigator.clipboard?.writeText(link).then(() => H.toast('Link kopiert')) },
-    abbrechen,
-  ]);
-  // zeigt beim Warten, ob der Raum erreichbar ist und ob eine Anfrage ankommt
-  const zeige = () => {
-    if (!MP || MP.code !== code || MP.started) return clearInterval(uhr);
-    const el = document.getElementById('raumstand');
-    if (el) el.textContent = gastgeberStand(MP.room);
-  };
-  const uhr = setInterval(zeige, 1000);
-  zeige();
+  H.chip();
+  H.lobby(true);
 }
+
+export { raumLink };
 
 /** Ursache in Worten: kein Raum unter diesem Code, oder Raum da, aber keine direkte Verbindung */
 export function warumNicht(r: { srv?: string; err?: string; ice?: string; antwort?: boolean }) {
@@ -275,16 +459,17 @@ export async function mpJoin(roh: string) {
   if (MP) await mpLeave();
   H.status(raum(code), '<p>Verbinde mit dem Gastgeber …</p>', [abbrechen]);
   if (!(await open(code, false))) return;
+  H.chip();
   let tries = 0;
   const ask = () => {
-    if (!MP || MP.started) return;
+    if (!MP || MP.started || MP.platz >= 0) return;
     if (++tries > 45) {
       clearInterval(MP.hello);
       const r = MP.room;
       H.status(raum(code), `<p>${warumNicht(r)}</p><p>Technisch: ${[r.srv || 'Vermittlungsserver nicht erreicht', r.err ? 'Fehler ' + r.err : '', r.ice ? 'ICE ' + r.ice : '', wegeText(r.wege)].filter(Boolean).join(' · ')}</p>`, [{ text: 'Schließen', tu: () => void mpLeave(true) }]);
       return;
     }
-    emit('hello', { v: BUILD });
+    melde();
   };
   MP!.hello = setInterval(ask, 2000);
   ask();
@@ -295,11 +480,16 @@ export async function mpResume() {
   const sv = mpSaved();
   if (!sv) return;
   if (MP) await mpLeave();
+  // derselbe Platz wie vorher, auch wenn der Tab neu ist
+  try {
+    sessionStorage.setItem('neu-kennung', sv.kennung);
+  } catch { /* gesperrt */ }
   if (!sv.host) return mpJoin(sv.code);
   H.status(raum(sv.code), '<p>Partie wird fortgesetzt …</p>', [abbrechen]);
   if (!(await open(sv.code, true))) return;
-  begin(sv.seed, sv.log, sv.upTo, 0, sv.sieg, pruefeKarte(sv.karte) ?? undefined); // fortgesetzte Partie startet angehalten
-  H.status(raum(sv.code), `<p>Die Partie ist wiederhergestellt und angehalten. Dein Mitspieler verbindet sich von selbst wieder oder gibt den Code erneut ein.</p><p class="code">${sv.code.toUpperCase()}</p>`, [{ text: 'Weiter', wichtig: true, tu: () => H.status(null) }]);
+  Object.assign(MP!, { sieg: sv.sieg, karte: pruefeKarte(sv.karte) ?? undefined, wer: sv.wer, ich: sv.ich });
+  begin(sv.seed, sv.log, sv.upTo, 0); // fortgesetzte Partie startet angehalten
+  H.status(raum(sv.code), `<p>Die Partie ist wiederhergestellt und angehalten. Deine Mitspieler verbinden sich von selbst wieder oder geben den Code erneut ein.</p><p class="code">${sv.code.toUpperCase()}</p>`, [{ text: 'Weiter', wichtig: true, tu: () => H.status(null) }]);
 }
 
 export async function mpLeave(toSolo = false) {

@@ -62,6 +62,31 @@ export const KARTE = {
   ],
 } as const;
 
+/** höchstens so viele Spieler in einer Partie */
+export const MAX_SPIELER = 4;
+
+/**
+ * Karte für drei und vier Spieler. Alles gilt für Platz 0 (links oben); Platz 1, 2 und 3 sind um je 90° im
+ * Uhrzeigersinn weitergedreht. vortex.front: Richtung, in die der erste Eingang zeigt.
+ */
+export const KARTE4 = {
+  breite: 96,
+  hoehe: 96,
+  vortex: { x: 15, y: 18, front: 0 },
+  vorkommen: [
+    { ware: 'CuCuCuCu', x: 8, y: 15, r: 2.3 },
+    { ware: 'RuRuRuRu', x: 14, y: 8, r: 2.3 },
+    { ware: 'rot', x: 34, y: 10, r: 2.5 },
+    { ware: 'blau', x: 44, y: 24, r: 2.5 }, // an der Grenze zum Nachbarn
+    { ware: 'SuSuSuSu', x: 40, y: 40, r: 2.3 }, // zur Kartenmitte hin
+    { ware: 'gruen', x: 43, y: 35, r: 2.3 },
+  ],
+  loecher: [
+    { x: 27, y: 27, b: 2, h: 12 }, // vor der Basis, Richtung Mitte
+    { x: 29, y: 27, b: 10, h: 2 },
+  ],
+} as const;
+
 /** Grenzen für eigene Karten aus dem Map-Designer, Maße in Feldern (Vielfache von GEBIET.zone) */
 export const KARTEN_GRENZEN = {
   breite: { von: 48, bis: 144 },
