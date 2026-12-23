@@ -1,6 +1,7 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
 import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
+import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
 import { vorkommenKarte } from './karte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
@@ -88,7 +89,7 @@ export class Sim {
     this.frei = !!opt.frei;
     this.uebung = !!opt.uebung;
     this.seiten = [0, 1].map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, druck: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, druck: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0, eingang: this.frei ? FORSCHUNG.eingang.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
@@ -103,6 +104,16 @@ export class Sim {
 
   vortex(p: number): Bau {
     return this.bauten.get(p + 1)!; // die ersten beiden Gebäude
+  }
+
+  /** wo Vortex oder Frontposten gerade Ware annehmen */
+  eingaenge(b: Bau): Eingang[] {
+    return b.art === 'vortex' ? vortexEingaenge(b.x, b.y, b.p, 1 + this.seiten[b.p].forschung.eingang)
+      : b.art === 'posten' ? [postenEingang(b.x, b.y, b.dir)] : [];
+  }
+
+  private istEingang(b: Bau, f: number, d: number) {
+    return this.eingaenge(b).some((e) => e.f === f && e.d === d);
   }
 
   /** höchste erforschte Stufe */
@@ -160,6 +171,7 @@ export class Sim {
     if (kosten === undefined || s.punkte < kosten) return;
     s.punkte -= kosten;
     s.forschung[was]++;
+    this.stand++; // neue Eingänge am Vortex muss die Anzeige zeichnen
   }
 
   entferne(b: Bau) {
@@ -220,13 +232,13 @@ export class Sim {
         return true;
       case 'posten': {
         const stufe = this.zaehlt(p, ware);
-        if (!stufe || b.uebung || b.vorrat.length >= FRONTPOSTEN.vorrat) return false;
+        if (!stufe || b.uebung || b.vorrat.length >= FRONTPOSTEN.vorrat || !this.istEingang(b, f, d)) return false;
         b.vorrat.push(stufe);
         return true;
       }
       case 'vortex': {
         const stufe = this.zaehlt(p, ware);
-        if (!stufe) return false;
+        if (!stufe || !this.istEingang(b, f, d)) return false;
         this.seiten[p].punkte += STUFEN[stufe - 1].punkte;
         this.seiten[p].geliefert[stufe - 1]++;
         return true;

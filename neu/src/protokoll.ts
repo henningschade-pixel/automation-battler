@@ -29,6 +29,7 @@ export interface BauBild {
   spiegel: boolean;
   filter: number;
   felder: number[];
+  eingaenge?: { f: number; d: number }[]; // Vortex: freigeschaltete Eingänge
   einstieg: boolean;
   partner: number;
   weg: number[];

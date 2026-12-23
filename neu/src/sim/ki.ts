@@ -1,5 +1,6 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE } from '../config';
+import { postenEingang, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
@@ -52,11 +53,16 @@ export class KI {
     const liste = KI_PROFILE[this.profil].reihenfolge, f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'maschine', 'druck', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
+      const offen = (['stufe', 'posten', 'band', 'maschine', 'druck', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
     if (!was) return;
+    // sind alle Eingänge des Vortex belegt und Linien ohne Weg dorthin, geht ein weiterer Eingang vor
+    const direkt = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.art === 'vortex' && !a.muendet)).length;
+    const ohne = this.linien.filter((l) => !l.abnehmer.some((a) => a.art === 'vortex')).length;
+    const eng = ohne > 0 && direkt > f.eingang && f.eingang < KI_EINGAENGE && s.seiten[this.p].punkte >= FORSCHUNG.eingang[f.eingang];
+    if (eng) return void s.anwenden({ t: 'research', p: this.p, was: 'eingang' });
     const kosten = FORSCHUNG[was][f[was]];
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
@@ -142,17 +148,18 @@ export class KI {
   }
 
   private zumVortex(s: Sim, l: Linie, m: Modul): boolean {
-    const ziel = new Set(s.vortex(this.p).felder), in_ = new Map<number, Abnehmer>();
+    const eingaenge = s.eingaenge(s.vortex(this.p)), nur = new Map(eingaenge.map((e) => [e.f, e.d]));
+    const ziel = new Set(nur.keys()), in_ = new Map<number, Abnehmer>();
     // auch seitlich in eine Leitung münden, die schon in den Vortex führt
     for (const x of this.linien)
       if (x !== l)
         for (const a of x.abnehmer)
-          // ein Band trägt 60 je Minute: höchstens zwei Linien teilen sich eines
-          if (a.art === 'vortex' && !a.muendet && !this.linien.some((o) => o.abnehmer.some((q) => q.muendet === a))) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band') {
+          // ein Band trägt 60 je Minute: höchstens drei Linien teilen sich eines
+          if (a.art === 'vortex' && !a.muendet && this.linien.flatMap((o) => o.abnehmer).filter((q) => q.muendet === a).length < 2) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band') {
             ziel.add(feld(c.x, c.y));
             in_.set(feld(c.x, c.y), a);
           }
-    const weg = this.weg(s, this.ausgaenge(m), ziel);
+    const weg = this.weg(s, this.ausgaenge(m), ziel, undefined, -1, nur);
     if (!weg || !this.baue(s, weg.befehle)) return false;
     l.abnehmer.push({ art: 'vortex', befehle: weg.befehle, fehltSeit: 0, muendet: in_.get(weg.ende) });
     return true;
@@ -160,15 +167,19 @@ export class KI {
 
   private zumPosten(s: Sim, l: Linie, m: Modul): boolean {
     if (s.posten(this.p) >= 1 + s.seiten[this.p].forschung.posten) return false;
+    const heim = this.p ? 2 : 0; // Eingang am liebsten zur eigenen Basis
     for (const [x, y] of this.postenPlaetze(s).slice(0, 8)) {
-      const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir: 0 }], fehltSeit: 0 };
-      if (!this.baue(s, posten.befehle)) continue;
-      const weg = this.weg(s, this.ausgaenge(m), new Set(felder('posten', x, y, 0)!));
-      if (weg && this.baue(s, weg.befehle)) {
-        l.abnehmer.push({ art: 'posten', befehle: weg.befehle, fehltSeit: 0, posten });
-        return true;
+      for (const dir of [heim, (heim + 1) % 4, (heim + 3) % 4, (heim + 2) % 4]) {
+        const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir }], fehltSeit: 0 };
+        if (!this.baue(s, posten.befehle)) break;
+        const { f, d } = postenEingang(x, y, dir);
+        const weg = this.weg(s, this.ausgaenge(m), new Set([f]), undefined, -1, new Map([[f, d]]));
+        if (weg && this.baue(s, weg.befehle)) {
+          l.abnehmer.push({ art: 'posten', befehle: weg.befehle, fehltSeit: 0, posten });
+          return true;
+        }
+        this.reisseAb(s, posten);
       }
-      this.reisseAb(s, posten);
     }
     return false;
   }
@@ -346,6 +357,9 @@ export class KI {
       anker.push(q);
     }
     const sperre = this.belegtVorne(s);
+    // vor den Vortex-Eingängen Platz lassen, auch vor den noch nicht erforschten
+    const v = s.vortex(this.p);
+    for (const e of vortexEingaenge(v.x, v.y, this.p, VORTEX_PLAETZE.length)) sperre.add(nachbar(e.f, gegen(e.d)));
     const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
     for (let n = 0; n < 4; n++) {
       const plan = gedreht(basis, n);
@@ -402,7 +416,8 @@ export class KI {
    * Billigster Weg für ein Band von einem der Starts in ein Zielfeld, mit Untergrund über Hindernisse.
    * verboten: Richtung, mit der nicht ins Ziel geliefert werden darf.
    */
-  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1): Weg | null {
+  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1, nur = new Map<number, number>()): Weg | null {
+    const passt = (f: number, d: number) => (nur.get(f) ?? d) === d; // Eingänge nehmen nur aus einer Richtung
     const sperre = this.belegtVorne(s);
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
@@ -439,7 +454,7 @@ export class KI {
         for (let e = 0; e < 4; e++) {
           if (e === gegen(d)) continue;
           const f = nachbar(c, e);
-          if (ziel.has(f) && e !== verboten) return this.zurueck(s, z, e, 0, von, sprung, start, f);
+          if (ziel.has(f) && e !== verboten && passt(f, e)) return this.zurueck(s, z, e, 0, von, sprung, start, f);
           if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + e, k + 1 + eng(f), z);
         }
         // unter einem Hindernis durch: Einstieg hier, Ausstieg weiter vorn
@@ -449,7 +464,7 @@ export class KI {
           if (x < 0 || tunnelZu(x)) break;
           if (weit < 2 || !offenes(x) || sperre.has(x)) continue;
           const f = nachbar(x, d);
-          if (ziel.has(f) && d !== verboten) return this.zurueck(s, z, d, weit, von, sprung, start, f);
+          if (ziel.has(f) && d !== verboten && passt(f, d)) return this.zurueck(s, z, d, weit, von, sprung, start, f);
           if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + d, k + weit + 4 + eng(f), z, weit);
         }
       }

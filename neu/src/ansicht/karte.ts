@@ -4,7 +4,7 @@ import { FRONTPOSTEN, GEBIET, KARTE } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
-import { bandBild, bauBild, KACHEL } from './grafik';
+import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
 
@@ -119,7 +119,7 @@ export class Karte {
     const xs = felder.map((f) => f % W), ys = felder.map((f) => Math.floor(f / W));
     s.anchor.set(0.5);
     s.position.set(((Math.min(...xs) + Math.max(...xs) + 1) * T) / 2, ((Math.min(...ys) + Math.max(...ys) + 1) * T) / 2);
-    s.rotation = art === 'vortex' || art === 'posten' ? 0 : (dir * Math.PI) / 2;
+    s.rotation = art === 'vortex' ? 0 : (dir * Math.PI) / 2;
     s.scale.set(MASS, spiegel ? -MASS : MASS); // die Vorlage zeigt nach Osten, gespiegelt also oben und unten getauscht
   }
 
@@ -148,6 +148,11 @@ export class Karte {
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.p === 1) s.tint = 0xff9a88;
       this.gebaeude.addChild(s);
+      for (const e of b.eingaenge ?? []) {
+        const m = new Sprite(this.textur('eingang', eingangBild));
+        this.lege(m, 'band', [e.f], e.d);
+        this.gebaeude.addChild(m);
+      }
       if (b.art === 'filter' && b.filter) {
         const f = b.felder[0];
         this.gebaeude.addChild(this.warenSprite(b.filter, ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));

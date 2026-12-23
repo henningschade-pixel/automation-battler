@@ -103,7 +103,8 @@ function warnungen(): number[] {
   const out: number[] = [];
   const pruefe = (p: number, f: number, d: number, ware: number) => {
     const z = sim.bauten.get(sim.belegt[nachbar(f, d)] ?? 0);
-    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && !sim.zaehlt(p, ware)) out.push(f);
+    // Form zählt nicht, oder an dieser Stelle ist kein Eingang
+    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && (!sim.zaehlt(p, ware) || !sim.eingaenge(z).some((e) => e.f === nachbar(f, d) && e.d === d))) out.push(f);
   };
   for (const b of sim.bauten.values()) {
     if (b.p !== ich) continue;
@@ -119,7 +120,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' ? sim.eingaenge(b) : undefined,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });
