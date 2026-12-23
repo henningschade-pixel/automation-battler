@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE_MAX, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -69,7 +69,6 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
   { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren)` },
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => (n ? `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` : 'noch keine Brücken') },
-  { was: 'gebaeude', name: 'Gebäudeanzahl', wirkung: (n) => `jetzt höchstens ${GEBAEUDE_MAX[n]} Extraktoren und Maschinen` },
   { was: 'frontTempo', name: 'Frontposten-Tempo', wirkung: (n) => `jetzt ${Math.round((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[n])} Formen je Minute` },
 ];
 
