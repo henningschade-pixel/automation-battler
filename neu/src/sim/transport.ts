@@ -1,5 +1,5 @@
 // Bänder, Verteiler, Untergrund, Filter.
-import { BAND_TICKS, UNTERGRUND_MAX } from '../config';
+import { BAND_TICKS, UNTERGRUND_LAENGE } from '../config';
 import { feld, inKarte, nachbar, richtung } from './raster';
 import type { Bau, Befehl, Sim } from './sim';
 
@@ -112,10 +112,10 @@ export function tunnelAusgeben(s: Sim) {
  * Kürzester freier Weg unter der Erde von a nach e, ohne die beiden Schächte, oder null.
  * Wege kreuzen sich nicht und laufen unter keinem Schacht durch; Gebäude darüber stören nicht.
  */
-export function untergrundWeg(gesperrt: (f: number) => boolean, a: number, e: number): number[] | null {
+export function untergrundWeg(gesperrt: (f: number) => boolean, a: number, e: number, max: number): number[] | null {
   const davor = new Map<number, number>([[a, -1]]);
   let rand = [a];
-  for (let laenge = 0; laenge <= UNTERGRUND_MAX && rand.length; laenge++) {
+  for (let laenge = 0; laenge <= max && rand.length; laenge++) {
     const weiter: number[] = [];
     for (const i of rand)
       for (let d = 0; d < 4; d++) {
@@ -143,7 +143,7 @@ export function graben(s: Sim, c: Extract<Befehl, { t: 'dig' }>) {
   const fest = (b: typeof va) => !!b && (b.art !== 'band' || b.p !== c.p);
   if (a === e || fest(va) || fest(ve) || s.unter[a] || s.unter[e]) return;
   if (!s.eigen(c.p, a) || !s.eigen(c.p, e)) return;
-  const weg = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', a, e);
+  const weg = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', a, e, UNTERGRUND_LAENGE[s.seiten[c.p].forschung.tunnel]);
   if (!weg) return;
   if (va) s.entferne(va);
   if (ve) s.entferne(ve);

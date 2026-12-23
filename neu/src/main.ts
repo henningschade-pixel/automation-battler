@@ -1,5 +1,5 @@
 // Oberfläche: Kamera, Bauleiste, Eingabe, Infokarte, Zielleiste.
-import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, KI_PROFILE, STUFEN } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, GEBIET, KI_PROFILE, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
@@ -30,7 +30,7 @@ let ich = 0; // eigene Seite: 0 Blau, 1 Rot (nur als Gast einer Online-Partie)
 
 type Werkzeug = Art | 'abriss' | 'auswahl' | null;
 const WERKZEUGE: [Werkzeug, string, string][] = [
-  ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Untergrund'], ['muell', '5', 'Müll'],
+  ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Brücke'], ['muell', '5', 'Müll'],
   ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['posten', '0', 'Frontposten'], ['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'],
 ];
 
@@ -47,7 +47,6 @@ let vorlage: Vorlage | null = null; // Kopie an der Maus
 let einstieg: [number, number] | null = null; // gesetzter, noch nicht gegrabener Untergrund-Einstieg
 let abreissen = false;
 let schieben: { x: number; y: number } | null = null;
-let untergrundAn = false;
 let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
@@ -55,7 +54,7 @@ let satz: Satz = KLASSISCH;
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
-let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, druck: 0 } as Record<Forschung, number> };
+let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, druck: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
 
 // ---------- Kamera ----------
@@ -131,6 +130,7 @@ function bandGeister(): Geist[] {
     return { art: 'band', ...s, kurve: kurveVon(s.dir, zu) };
   });
 }
+const maxLaenge = () => UNTERGRUND_LAENGE[lasttest() ? UNTERGRUND_LAENGE.length - 1 : stand.forschung.tunnel];
 const gesperrtUnten = () => {
   const belegt = new Set<number>();
   for (const b of karte.bauten.values()) if (b.art === 'untergrund') { belegt.add(b.felder[0]); b.weg.forEach((f) => belegt.add(f)); }
@@ -141,7 +141,7 @@ function tunnelWeg(von: [number, number], nach: [number, number]) {
   if (!inKarte(...von) || !inKarte(...nach)) return null;
   const gesperrt = gesperrtUnten(), a = feld(...von), e = feld(...nach);
   if (a === e || fest(e) || gesperrt.has(e) || gesperrt.has(a) || fest(a) || !eigen(a) || !eigen(e)) return null;
-  return untergrundWeg((f) => gesperrt.has(f), a, e);
+  return untergrundWeg((f) => gesperrt.has(f), a, e, maxLaenge());
 }
 
 /** Was beim Ablegen der Kopie an dieser Stelle entstünde */
@@ -217,7 +217,7 @@ function vorschau() {
   let nein: string | null = null;
   if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
   $('hinweis').textContent = (v ? `Vorkommen: ${vorkommenName(v)}. ` : '') + (nein && !b ? nein : grundhinweis);
-  karte.zeigeUnter(untergrundAn || werkzeug === 'untergrund', b?.art === 'untergrund' ? b.id : 0);
+  karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
   if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === ich && b.art !== 'vortex' ? b : null);
@@ -231,6 +231,7 @@ function vorschau() {
   if (werkzeug === 'untergrund') {
     if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir: b?.art === 'band' ? b.dir : dir, ok: !inKarte(x, y) || !fest(feld(x, y)), einstieg: true }]);
     const weg = grabung(x, y);
+    $('hinweis').textContent = weg ? `${weg.length} von höchstens ${maxLaenge()} Feldern.` : `Hier geht kein Brückenende: höchstens ${maxLaenge()} Felder dazwischen (mehr im Vortex erforschen).`;
     return karte.vorschau(
       [{ art: 'untergrund', x: einstieg[0], y: einstieg[1], dir, ok: true, einstieg: true }, { art: 'untergrund', x, y, dir, ok: !!weg, einstieg: false }],
       weg ?? [],
@@ -351,7 +352,7 @@ function taste(e: KeyboardEvent) {
   if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
   const k = e.key.toLowerCase();
   // wer zuschaut, baut nicht
-  if (document.body.classList.contains('zuschauen') && !['t', 'u', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
+  if (document.body.classList.contains('zuschauen') && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
@@ -364,7 +365,6 @@ function taste(e: KeyboardEvent) {
   else if (k === 'r') drehen(e.shiftKey ? 3 : 1);
   else if (k === 'm') spiegeln();
   else if (k === 'escape') { $('forschung').hidden = true; if (zug || einstieg) zug = einstieg = null; else if (vorlage || auswahl.size) { vorlage = null; auswahl = new Set(); zeigeAuswahl(); } else waehle(null); infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); vorschau(); }
-  else if (k === 'u') { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); }
   else if (k === 'f') einpassen(true);
   else if (k === 'p' || k === ' ') { e.preventDefault(); setzeTempo(tempo ? 0 : 1); }
   else {
@@ -397,7 +397,7 @@ function zeigeInfo(i: InfoBild | null) {
     teile += `<div class="balken"><i style="width:${Math.round(info.anteil * 100)}%"></i></div>`;
     teile += zeile('Auslastung (30 s)', `${info.auslastung} %`);
   } else if (info.ware) teile += zeile('Auf dem Feld', ware(info.ware));
-  if (info.art === 'untergrund') teile += zeile('Unter der Erde', `${info.unterwegs} Stück`);
+  if (info.art === 'untergrund') teile += zeile('Auf der Brücke', `${info.unterwegs} Stück`);
   teile += `<p class="${l.warnung ? 'warn' : ''}">${l.text}</p>`;
   if (teile !== infoText) el.innerHTML = infoText = teile;
 }
@@ -473,12 +473,6 @@ function baueLeisten() {
   $('spiegeln').addEventListener('click', spiegeln);
   $('kopieren').addEventListener('click', kopiereAuswahl);
   $('loeschen').addEventListener('click', loescheAuswahl);
-  // Brücken-Ansicht zum Ausprobieren, nur mit #bruecken in der Adresse
-  const brueckenknopf = $('brueckenknopf');
-  const bruecken = (an: boolean) => { karte.zeigeBruecken(an); brueckenknopf.classList.toggle('an', an); };
-  brueckenknopf.addEventListener('click', () => bruecken(!karte.bruecken));
-  if (location.hash.includes('bruecken')) { brueckenknopf.hidden = false; bruecken(true); }
-  $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
   $('ganz').addEventListener('click', () => einpassen(true));
   $('neustart').addEventListener('click', () => { if (confirm(MP?.started ? 'Neu beginnen? Das gilt auch für deinen Mitspieler.' : 'Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
   $('onlineknopf').addEventListener('click', onlineFenster);

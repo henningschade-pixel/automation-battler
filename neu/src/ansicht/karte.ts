@@ -24,15 +24,12 @@ export class Karte {
   private warnt = new Graphics();
   private landStand = '';
   herr: number[] = [];
-  private unten = new Graphics();
   private gebaeude = new Container();
   private warenEbene = new Container();
-  private decks = new Graphics(); // Brücken-Ansicht: Fahrbahnen über allem, darauf die Ware
+  private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
   private deckWaren = new Container();
   private deckSprites: Sprite[] = [];
   private unterwegs: number[] = [];
-  /** Vorschau: den Untergrund als Brücke zeichnen. Nur Anzeige, die Regeln bleiben. */
-  bruecken = false;
   private marken = new Graphics();
   private oben = new Container();
   private warenSprites: Sprite[] = [];
@@ -45,15 +42,14 @@ export class Karte {
   private takt = 20;
   private tempo = 1;
   private empfangen = 0;
-  untergrund = false;
-  private hervor = 0;
+  private hervor = 0; // Brücke unter der Maus
 
   async init(host: HTMLElement) {
     await this.app.init({ resizeTo: host, background: '#12161a', antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.unten, this.marken, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -127,10 +123,10 @@ export class Karte {
     s.scale.set(MASS, spiegel ? -MASS : MASS); // die Vorlage zeigt nach Osten, gespiegelt also oben und unten getauscht
   }
 
-  private bild(art: BauBild['art'], einstieg: boolean) {
-    // als Brücke ist der Schacht einfach ein Stück Band, über dem die Rampe beginnt
-    if (art === 'untergrund' && this.bruecken) return this.textur('band0', () => bandBild(0));
-    return this.textur(`${art}${art === 'untergrund' ? +einstieg : ''}`, () => bauBild(art, einstieg));
+  private bild(art: BauBild['art']) {
+    // die Enden einer Brücke sind ein Stück Band, über dem die Rampe beginnt
+    if (art === 'untergrund') return this.textur('band0', () => bandBild(0));
+    return this.textur(art, () => bauBild(art));
   }
 
   setzeBauten(liste: BauBild[]) {
@@ -145,7 +141,7 @@ export class Karte {
         this.zulaeufe.set(b.id, z);
         const kurve = kurveVon(b.dir, z); // Ware läuft nach Süden = kommt von Norden
         t = this.textur(`band${kurve}`, () => bandBild(kurve));
-      } else t = this.bild(b.art, b.einstieg);
+      } else t = this.bild(b.art);
       const s = new Sprite(t);
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.p === 1) s.tint = 0xff9a88;
@@ -160,12 +156,6 @@ export class Karte {
       }
     }
     this.zeichneDecks();
-    this.zeichneUnter();
-  }
-
-  zeigeBruecken(an: boolean) {
-    this.bruecken = an;
-    this.setzeBauten([...this.bauten.values()]);
   }
 
   /** Felder einer Brücke: Einstieg, Weg, Ausstieg */
@@ -176,7 +166,6 @@ export class Karte {
 
   private zeichneDecks() {
     const g = this.decks.clear();
-    if (!this.bruecken) return;
     for (const b of this.bauten.values()) {
       if (b.art !== 'untergrund' || !b.einstieg) continue;
       const p = this.strecke(b);
@@ -185,7 +174,7 @@ export class Karte {
         g.stroke({ width, color, alpha, join: 'round', cap: 'butt' });
       };
       linie(24, 0x000000, 0.35, 5, 7); // Schatten: die Fahrbahn liegt höher
-      linie(24, b.p === 1 ? 0xc0776a : 0x9fb3c8); // Geländer
+      linie(24, b.id === this.hervor || b.partner === this.hervor ? 0xffffff : b.p === 1 ? 0xc0776a : 0x9fb3c8); // Geländer
       linie(18, 0x39424d); // Belag
       // Rampen an beiden Enden
       for (const [[x, y], [nx, ny]] of [[p[0], p[1]], [p[p.length - 1], p[p.length - 2]]]) {
@@ -297,7 +286,7 @@ export class Karte {
   private zeichneDeckWaren() {
     let n = 0;
     const u = this.unterwegs;
-    for (let i = 0; this.bruecken && i < u.length; i += 3) {
+    for (let i = 0; i < u.length; i += 3) {
       const b = this.bauten.get(u[i]);
       if (!b) continue;
       const p = this.strecke(b), ort = u[i + 2] * (p.length - 1), k = Math.min(p.length - 2, Math.floor(ort)), r = ort - k;
@@ -317,31 +306,13 @@ export class Karte {
     for (let i = n; i < this.deckSprites.length; i++) this.deckSprites[i].visible = false;
   }
 
-  zeigeUnter(an: boolean, hervor = 0) {
-    if (an === this.untergrund && hervor === this.hervor) return;
-    this.untergrund = an;
-    this.hervor = hervor;
-    this.zeichneUnter();
+  hebeHervor(id: number) {
+    if (id === this.hervor) return;
+    this.hervor = id;
+    this.zeichneDecks();
   }
 
-  private zeichneUnter() {
-    const g = this.unten.clear();
-    this.gebaeude.alpha = this.warenEbene.alpha = this.untergrund && !this.bruecken ? 0.35 : 1;
-    for (const b of this.bauten.values()) {
-      const an = b.id === this.hervor || b.partner === this.hervor;
-      if (b.art !== 'untergrund' || !b.einstieg || (!an && (!this.untergrund || this.bruecken))) continue;
-      const ziel = this.bauten.get(b.partner);
-      const punkte = [b.felder[0], ...b.weg, ...(ziel ? [ziel.felder[0]] : [])];
-      punkte.forEach((f, i) => {
-        const x = ((f % W) + 0.5) * T, y = (Math.floor(f / W) + 0.5) * T;
-        if (i) g.lineTo(x, y);
-        else g.moveTo(x, y);
-      });
-      g.stroke({ width: 8, color: an ? 0xffffff : 0x3aa0ff, alpha: 0.75 });
-    }
-  }
-
-  /** Bauvorschau: halbtransparente Gebäude, Untergrundweg und Abriss-Markierung */
+  /** Bauvorschau: halbtransparente Gebäude, Brückenweg und Abriss-Markierung */
   vorschau(geister: Geist[], weg: number[] = [], abriss: BauBild | null = null, reichweite: [number, number] | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
     this.oben.removeChildren().forEach((c) => c.destroy());
     const g = new Graphics();
@@ -360,7 +331,7 @@ export class Karte {
         }
       if (!felder.length) continue;
       const kurve = q.kurve ?? 0;
-      const s = new Sprite(q.art === 'band' ? this.textur(`band${kurve}`, () => bandBild(kurve)) : this.bild(q.art, q.einstieg ?? true));
+      const s = new Sprite(q.art === 'band' ? this.textur(`band${kurve}`, () => bandBild(kurve)) : this.bild(q.art));
       this.lege(s, q.art, felder, q.dir, q.spiegel && (breit === 2 || q.art === 'filter'));
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;

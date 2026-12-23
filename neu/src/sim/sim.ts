@@ -88,7 +88,7 @@ export class Sim {
     this.frei = !!opt.frei;
     this.uebung = !!opt.uebung;
     this.seiten = [0, 1].map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, druck: 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, maschine: 0, druck: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));

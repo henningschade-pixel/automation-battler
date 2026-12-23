@@ -81,8 +81,10 @@ describe('Front', () => {
     expect(s.darfSetzen('band', 15, 28, 0)).toBe(true);
     expect(s.darfSetzen('band', 45, 28, 0)).toBe(false); // niemandes
     expect(s.darfSetzen('band', 80, 30, 0)).toBe(false); // gegnerisch
-    s.anwenden({ t: 'dig', p: 0, x0: 15, y0: 25, x1: 45, y1: 25, dir: 0 });
-    expect(s.bei(15, 25)).toBeUndefined();
+    // ein Schacht auf eigenem, einer auf fremdem Gebiet (nah genug, die Länge ist es also nicht)
+    expect(s.darfSetzen('band', 24, 28, 0)).toBe(false);
+    s.anwenden({ t: 'dig', p: 0, x0: 19, y0: 28, x1: 24, y1: 28, dir: 0 });
+    expect(s.bei(19, 28)).toBeUndefined();
   });
 });
 
