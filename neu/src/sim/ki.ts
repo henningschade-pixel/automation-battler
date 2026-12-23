@@ -1,7 +1,7 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { AB_STUFE, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_MAX } from '../config';
-import { BAUPLAENE, Bauplan, gedreht, Zutat } from './bauplan';
-import { parse } from './formen';
+import { FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_MAX } from '../config';
+import { BAUPLAENE, Bauplan, gedreht, planAb, Zutat } from './bauplan';
+import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
 import { untergrundWeg } from './transport';
@@ -14,9 +14,11 @@ interface Modul extends Gruppe { stufe: number; plan: Bauplan; x: number; y: num
 interface Abnehmer extends Gruppe { art: 'vortex' | 'posten'; posten?: Gruppe; muendet?: Abnehmer }
 interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
 
-const WARE: Record<Exclude<Zutat, 'vorstufe'>, number> = {
-  kreis: parse('CuCuCuCu'), quadrat: parse('RuRuRuRu'), stern: parse('SuSuSuSu'), rot: 1, gruen: 2, blau: 3,
-};
+/** die Ware, die ein Eingang (außer der Vorstufe) in dieser Partie und Stufe braucht */
+const ware = (s: Sim, stufe: number, zutat: Zutat) =>
+  zutat === 'farbe' ? s.satz.farben[farbStelle(stufe)] : vorkommenWare(s.satz, (['kreis', 'quadrat', 'stern'] as const)[s.satz.schritte[stufe - 1].form!]);
+/** der Grundriss der Stufe in dieser Partie */
+const planFuer = (s: Sim, stufe: number) => BAUPLAENE[s.satz.schritte[stufe - 1].bau];
 const ALLE = TICKS_PRO_SEKUNDE; // ein Zug je Sekunde
 const AUFGEBEN = 30 * TICKS_PRO_SEKUNDE; // so lange darf etwas auf verlorenem Gebiet fehlen
 const STILLSTAND = 150 * TICKS_PRO_SEKUNDE; // so lange ohne Zug: dann wird Platz geschaffen
@@ -87,7 +89,7 @@ export class KI {
   /** Höchste erforschte Stufe, für deren Vorkommen das Gebiet reicht */
   private hoechsteStufe(s: Sim): number {
     let n = 0;
-    while (n < s.stufe(this.p) && BAUPLAENE[n].eingaenge.every((e) => e.zutat === 'vorstufe' || this.quellen(s, WARE[e.zutat]).length)) n++;
+    while (n < s.stufe(this.p) && planFuer(s, n + 1).eingaenge.every((e) => e.zutat === 'vorstufe' || this.quellen(s, ware(s, n + 1, e.zutat)).length)) n++;
     return n;
   }
 
@@ -334,12 +336,12 @@ export class KI {
 
   private baueModul(s: Sim, stufe: number, vor: Modul | null): Modul | null {
     if (stufe > 1 && !vor) return null;
-    const basis = BAUPLAENE[stufe - 1];
-    if (basis.teile.some((q) => (AB_STUFE[q.art] ?? 1) > s.stufe(this.p))) return null;
+    const basis = planFuer(s, stufe);
+    if (planAb(basis) > s.stufe(this.p)) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
     for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
-      const q = this.quellen(s, WARE[e.zutat])[0];
+      const q = this.quellen(s, ware(s, stufe, e.zutat))[0];
       if (q === undefined) return null;
       anker.push(q);
     }
@@ -384,7 +386,7 @@ export class KI {
       const starts: Start[] = [];
       if (e.zutat === 'vorstufe') starts.push(...this.ausgaenge(vor!));
       else
-        for (const q of this.quellen(s, WARE[e.zutat]))
+        for (const q of this.quellen(s, ware(s, m.stufe, e.zutat)))
           for (let d = 0; d < 4; d++) starts.push({ f: nachbar(q, d), d, quelle: q });
       const weg = this.weg(s, starts, new Set([stummel[i]]), offen, gegen(n));
       if (!weg) return false;
@@ -488,7 +490,7 @@ export class KI {
   // ---------- Front ----------
   /** Wohin die Front soll: zum nächsten fehlenden Vorkommen, sonst zum gegnerischen Vortex */
   private ziel(s: Sim): [number, number] {
-    for (const ware of [WARE.rot, WARE.blau, WARE.stern, WARE.gruen]) {
+    for (const ware of (['rot', 'blau', 'stern', 'gruen'] as const).map((z) => vorkommenWare(s.satz, z))) {
       if (this.quellen(s, ware).length) continue;
       let beste = -1, wert = Infinity;
       const v = s.vortex(this.p).felder[4];

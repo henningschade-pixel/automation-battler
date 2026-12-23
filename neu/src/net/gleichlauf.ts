@@ -35,7 +35,7 @@ export class Gastgeber {
 
   /** log und upTo: eine gespeicherte Partie nachrechnen */
   constructor(readonly seed: number, log: Eintrag[] = [], upTo = 0, nach: (s: Sim) => void = () => {}) {
-    this.sim = new Sim(seed);
+    this.sim = new Sim(seed, { wechselnd: true });
     let i = 0;
     while (this.sim.tick < upTo && this.sim.sieger < 0) {
       for (; i < log.length && log[i][0] <= this.sim.tick; i++) this.sim.befehle.push(log[i][1]);
@@ -89,7 +89,7 @@ export class Gast {
   private ist = new Map<number, number>();
 
   constructor(seed: number, log: Eintrag[] = [], upTo = 0) {
-    this.sim = new Sim(seed);
+    this.sim = new Sim(seed, { wechselnd: true });
     this.nimm({ from: 0, upTo, cmds: log, summen: [], tempo: 1 });
   }
 

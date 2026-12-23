@@ -64,21 +64,21 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo) : null;
   gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben) : null;
   sim = (gast ?? gastgeber)!.sim;
-  sende({ t: 'karte', vorkommen: sim.vorkommen });
+  sende({ t: 'karte', vorkommen: sim.vorkommen, satz: sim.satz });
 }
 
-function neu(last: boolean, blau: Spieler, rot: Gegner) {
+function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner) {
   gast = gastgeber = null;
   ich = 0;
   frisch();
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
-  sim = new Sim(1, last ? { frei: true } : { uebung: rot === 'uebung' });
+  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true });
   zuschauen = !last && blau !== 'mensch';
   kis = [];
   if (zuschauen) kis.push(new KI(0, blau as Profil));
   if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
   if (last) lasttest();
-  sende({ t: 'karte', vorkommen: sim.vorkommen });
+  sende({ t: 'karte', vorkommen: sim.vorkommen, satz: sim.satz });
 }
 
 function info(): InfoBild | null {
@@ -173,7 +173,7 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(!!m.lasttest, m.blau, m.rot);
+  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot);
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') da = m.da;

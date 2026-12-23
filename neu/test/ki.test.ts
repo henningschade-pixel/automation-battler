@@ -56,7 +56,7 @@ const anzahl = Number(env.KI_PARTIEN ?? 0), ab = Number(env.KI_AB ?? 0);
 describe.runIf(anzahl > 0)('Abnahme über viele Partien', () => {
   const stufen: number[] = [];
   it.each(Array.from({ length: anzahl }, (_, i) => ab + i))('Partie %i', { timeout: 300000 }, async (i) => {
-    const s = new Sim(i + 1), ki = new KI(0, PROFILE[i % 3]);
+    const s = new Sim(i + 1, { wechselnd: true }), ki = new KI(0, PROFILE[i % 3]);
     let pause = 0;
     while (s.tick < 40 * MINUTE) {
       await spiele(s, [ki], 40 * MINUTE, () => (pause = Math.max(pause, s.tick - ki.zuletzt)));

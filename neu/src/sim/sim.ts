@@ -5,6 +5,7 @@ import { vorkommenKarte } from './karte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, felder, gegen, H, richtung, W } from './raster';
 import { bauverbot } from './regeln';
+import { KLASSISCH, Satz, stufenWaren, zieheSatz } from './satz';
 import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
 
@@ -58,6 +59,7 @@ export interface Optionen {
   ohneVorkommen?: boolean;
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
+  wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
 }
 
 export class Sim {
@@ -75,6 +77,8 @@ export class Sim {
   grund: '' | 'vortex' | 'zeit' = '';
   readonly frei: boolean;
   readonly uebung: boolean;
+  readonly satz: Satz;
+  private readonly ziele: number[];
 
   constructor(seed = 1, opt: Optionen = {}) {
     this.frei = !!opt.frei;
@@ -84,7 +88,9 @@ export class Sim {
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
-    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : vorkommenKarte(seed);
+    this.satz = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
+    this.ziele = stufenWaren(this.satz);
+    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : vorkommenKarte(seed, this.satz);
     const { x, y } = KARTE.vortex, n = GEBAEUDE.vortex.breit;
     this.setze('vortex', 0, x, y, 0);
     this.setze('vortex', 1, W - x - n, H - y - n, 2);
@@ -102,7 +108,7 @@ export class Sim {
 
   /** Stufe, mit der die Ware an Front oder Vortex zählt; 0 = wird nicht angenommen */
   zaehlt(p: number, ware: number) {
-    const s = stufeVon(ware);
+    const s = stufeVon(ware, this.ziele);
     return s <= this.stufe(p) ? s : 0;
   }
 
