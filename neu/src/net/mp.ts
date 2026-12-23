@@ -227,17 +227,31 @@ export async function mpHost() {
   H.status('Raum wird geöffnet …', '<p>Verbinde mit dem Vermittlungsserver …</p>', [abbrechen]);
   if (!(await open(code, true))) return;
   const link = raumLink(code);
-  H.status(raum(code), `<p>Schicke deinem Mitspieler den Link. Wer lieber den Code eintippt, muss dafür auch dieses neue Spiel öffnen (Adresse mit /neu/), im bisherigen Spiel findet er den Raum nicht.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau (links oben), dein Gegner Rot (rechts unten).</p>`, [
+  H.status(raum(code), `<p>Schicke deinem Mitspieler den Link. Wer lieber den Code eintippt, muss dafür auch dieses neue Spiel öffnen (Adresse mit /neu/), im bisherigen Spiel findet er den Raum nicht.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau (links oben), dein Gegner Rot (rechts unten).</p><p id="raumstand"></p>`, [
     { text: 'Link kopieren', tu: () => void navigator.clipboard?.writeText(link).then(() => H.toast('Link kopiert')) },
     abbrechen,
   ]);
+  // zeigt beim Warten, ob der Raum erreichbar ist und ob eine Anfrage ankommt
+  const zeige = () => {
+    if (!MP || MP.code !== code || MP.started) return clearInterval(uhr);
+    const el = document.getElementById('raumstand');
+    if (el) el.textContent = gastgeberStand(MP.room);
+  };
+  const uhr = setInterval(zeige, 1000);
+  zeige();
 }
 
 /** Ursache in Worten: kein Raum unter diesem Code, oder Raum da, aber keine direkte Verbindung */
 export function warumNicht(r: { srv?: string; err?: string; ice?: string }) {
   if (!r.srv) return 'Der Vermittlungsserver ist nicht erreichbar. Besteht eine Internetverbindung?';
+  if (!r.ice && r.err !== 'peer-unavailable') return 'Der Gastgeber antwortet nicht. Er soll das Spiel im Vordergrund lassen. Versucht es noch einmal. Hilft das nicht, soll der Gastgeber einen neuen Raum erstellen.';
   if (r.ice) return 'Der Raum wurde gefunden, aber die direkte Verbindung zwischen euren Geräten kam nicht zustande. Meist blockiert das ein Netzwerk: probiert ein anderes WLAN oder einen Handy-Hotspot.';
   return 'Unter diesem Code ist kein Raum offen. Stimmt der Code, ist das Fenster beim Gastgeber noch offen, und hat er den Raum in diesem neuen Spiel (/neu/) erstellt?';
+}
+
+export function gastgeberStand(r: { angemeldet(): boolean; klopfen: number; ice?: string }) {
+  if (r.klopfen) return `Anfrage deines Mitspielers ist angekommen, die direkte Verbindung wird aufgebaut … (${[`${r.klopfen}. Versuch`, r.ice && 'ICE ' + r.ice].filter(Boolean).join(', ')})`;
+  return r.angemeldet() ? 'Raum ist offen, noch keine Anfrage angekommen.' : 'Verbindung zum Vermittlungsserver verloren, wird neu aufgebaut …';
 }
 
 export async function mpJoin(roh: string) {
