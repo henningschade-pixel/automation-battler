@@ -67,7 +67,7 @@ let satz: Satz = KLASSISCH;
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
-let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, druck: 0, tunnel: 0, eingang: 0 } as Record<Forschung, number> };
+let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, maschine: 0, frontTempo: 0, tunnel: 0, eingang: 0 } as Record<Forschung, number> };
 let beendet = false;
 let kartenLage = '';
 

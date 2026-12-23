@@ -179,12 +179,39 @@ describe('Forschung', () => {
     expect(schnell[1]).toBeLessThan(langsam[1]);
   });
 
-  it('Druckstärke erhöht den Druck um 20 % je Schritt', () => {
-    const s = reich(), b = posten(s, 0, 15, 27);
-    b.kraft = 1;
-    b.aufbau = 900;
-    forsche(s, 'druck', 2);
-    expect(druckVon(s, b)[0]).toBe(112);
+  it('Frontpostentempo: jeder Schritt verbraucht schneller und drückt entsprechend stärker', () => {
+    const messe = (stufen: number) => {
+      const s = reich(), b = posten(s, 0, 15, 27);
+      forsche(s, 'frontTempo', stufen);
+      let verbraucht = 0;
+      for (let t = 0; t < 3000; t++) {
+        while (b.vorrat.length < 4) b.vorrat.push(1);
+        const vorher = b.vorrat.length;
+        s.schritt();
+        verbraucht += vorher - b.vorrat.length;
+      }
+      return [verbraucht, druckVon(s, b)[0]];
+    };
+    expect(messe(0)).toEqual([50, 80]);
+    expect(messe(1)).toEqual([75, expect.closeTo(120, -1)]);
+    expect(messe(4)).toEqual([200, expect.closeTo(320, -1)]);
+  });
+
+  it('Frontposten: bei hohem Tempo begrenzt das Band, mehr Tempo allein bringt dann nichts', () => {
+    const messe = (tempo: number, alle: number) => {
+      const s = reich(), b = posten(s, 0, 15, 27);
+      forsche(s, 'frontTempo', tempo);
+      let summe = 0;
+      for (let t = 0; t < 6000; t++) {
+        if (t % alle === 0 && b.vorrat.length < 4) b.vorrat.push(1);
+        s.schritt();
+        if (t >= 3000) summe += druckVon(s, b)[0];
+      }
+      return summe / 3000;
+    };
+    // Grundband: ein Stück alle 20 Ticks. Verbrauch alle 15 (Stufe 4) bringt kaum mehr als alle 20 (Stufe 3)
+    expect(messe(4, 20)).toBeLessThan(messe(3, 20) * 1.1);
+    expect(messe(4, 10)).toBeGreaterThan(messe(4, 20) * 1.25);
   });
 });
 
