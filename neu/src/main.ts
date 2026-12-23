@@ -2,12 +2,12 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { AB_STUFE, FORSCHUNG, Forschung, STUFEN, UNTERGRUND_LAENGE } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, Vorlage, waehleAus } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
-import { baueMenue, Wahl } from './ansicht/menue';
+import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
 import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
@@ -572,12 +572,12 @@ function setzeZurueck() {
 function starte() {
   if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
-  const { blau, rot } = wahl;
+  const { blau, rot, sieg } = wahl;
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') waehle(null);
   zeigeNamen();
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
-  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot });
+  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg });
   setzeTempo(1);
 }
 
@@ -586,11 +586,18 @@ function starte() {
 const wahl: Wahl = {
   blau: (localStorage.getItem('neu-blau') as Spieler) || 'mensch',
   rot: (localStorage.getItem('neu-rot') as Gegner) || 'normal',
+  sieg: leseSieg(localStorage.getItem('neu-sieg')),
 };
+let siegPartie: Sieg = wahl.sieg; // was in der laufenden Partie gilt
+function waehleSieg(sieg: Sieg) {
+  wahl.sieg = sieg;
+  localStorage.setItem('neu-sieg', JSON.stringify(sieg));
+}
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ wahl, laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, rezepte: rezeptListe }),
+  lage: () => ({ wahl, laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
+  waehleSieg,
   umgeschaltet: () => meldeTempo(),
   starte: (neu) => {
     Object.assign(wahl, neu);
@@ -640,7 +647,7 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+  status('Zu zweit spielen', `<p>Zwei Browser verbinden sich direkt. Wer den Raum erstellt, spielt Blau, wer beitritt, spielt Rot. Pause und Tempo gelten für beide.</p><p>${siegSatz(wahl.sieg)} Die Siegbedingung bestimmt der Gastgeber im Hauptmenü.</p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
     { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
@@ -706,6 +713,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
     zeigeForschung();
     if (geaendert) vorschau();
+    siegPartie = m.sieg;
     const s = Math.floor(m.tick / 20);
     const uhr = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $('zeit').textContent = m.sieg.art === 'zeit' ? `${uhr} von ${m.sieg.wert}:00` : uhr;
@@ -745,6 +753,7 @@ einpassen(false);
 waehle(null);
 zeigeRichtung();
 mpInit({
+  sieg: () => wahl.sieg,
   worker: (m) => worker.postMessage(m),
   status,
   toast,

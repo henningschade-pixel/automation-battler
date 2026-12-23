@@ -131,6 +131,12 @@ body.zuschauen #forschknopf { display: none; }
 .wahl label:has(:focus-visible) { outline: 2px solid var(--papier); }
 .wahl input { accent-color: var(--signal); margin: 3px 0 0; }
 .wahl small { grid-column: 2; color: var(--leise); font-size: 12px; }
+.werte { display: flex; flex-wrap: wrap; gap: 6px; }
+.werte input { position: absolute; opacity: 0; }
+.werte span { display: block; background: var(--knopf); border: 2px solid transparent; border-radius: 10px; padding: 5px 12px; cursor: pointer; font-weight: 600; }
+.werte input:checked + span { border-color: var(--signal); }
+.werte input:focus-visible + span { outline: 2px solid var(--papier); }
+.wahl.drei { grid-template-columns: repeat(3, 1fr); }
 .reiter { display: flex; gap: 4px; }
 .rezepte { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .rezepte li { display: flex; gap: 12px; align-items: center; }
@@ -167,6 +173,6 @@ body.zuschauen #forschknopf { display: none; }
   #werkzeuge button { width: 56px; height: 54px; font-size: 9px; }
   #werkzeuge kbd { display: none; }
   .gruppe + .gruppe { border: 0; padding: 0; }
-  .wahl { grid-template-columns: 1fr; }
+  .wahl, .wahl.drei { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
