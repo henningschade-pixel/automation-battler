@@ -2,14 +2,14 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { AB_STUFE, FORSCHUNG, Forschung, GEBAEUDE_MAX, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, rezepte, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
@@ -78,7 +78,7 @@ let satz: Satz = KLASSISCH;
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
-let stand = { stufe: 1, gebaeude: 0, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0, gebaeude: 0 } as Record<Forschung, number> };
+let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
 let kartenLage = '';
 
@@ -128,8 +128,6 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     stufe: lasttest() ? STUFEN.length : stand.stufe,
     posten: stand.posten,
     postenMax: 1 + stand.forschung.posten,
-    gebaeude: stand.gebaeude,
-    gebaeudeMax: lasttest() ? Infinity : GEBAEUDE_MAX[stand.forschung.gebaeude],
   });
 const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
@@ -331,7 +329,9 @@ function waehle(w: Werkzeug) {
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.classList.toggle('an', k.dataset.w === werkzeug);
   grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab, mit Umschalt ein ganzes Rechteck.'
     : werkzeug === 'sperre' ? 'Rechteck ziehen sperrt den Bereich für deinen Partner. In der eigenen Sperre beginnen hebt sie wieder auf.'
-    : werkzeug ? ERKLAERUNG[werkzeug] : '';
+    : ''; // was ein Gebäude tut, steht in der Infokarte
+  if (werkzeug) { infoId = 0; sende({ t: 'info', id: 0 }); }
+  zeigeInfo(null);
   vorschau();
 }
 
@@ -515,13 +515,22 @@ let infoText = '';
 function zeigeInfo(i: InfoBild | null) {
   info = i;
   const el = $('info');
-  el.hidden = !info;
-  if (!info) return void (infoText = el.innerHTML = '');
-  const l = lageText(info, stufenFormen(satz).map(parse));
   const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
+  const ratenZeilen = (art: Art) => raten(art, stand.forschung).map(([name, wert]) => zeile(name, wert)).join('');
+  // ohne angeklicktes Gebäude beschreibt die Karte das, was gerade gebaut wird
+  const bau = !info && werkzeug && werkzeug in NAMEN ? (werkzeug as Art) : null;
+  el.hidden = !info && !bau;
+  if (!info) {
+    const neu = bau ? `<h3>${NAMEN[bau]}</h3><p>${ERKLAERUNG[bau]}</p>${ratenZeilen(bau)}` : '';
+    if (neu !== infoText) el.innerHTML = infoText = neu;
+    return;
+  }
+  const l = lageText(info, stufenFormen(satz).map(parse));
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
   let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
   if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
+  // die eigene Forschung sagt nichts über fremde Gebäude
+  if (karte.bauten.get(info.id)?.p === ich) teile += ratenZeilen(info.art);
   if (info.art === 'filter') teile += zeile('Lässt durch', info.filter ? ware(info.filter) : 'alle Zielformen');
   if (istMaschine(info.art)) {
     for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${!!k !== info!.spiegel ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
@@ -556,7 +565,7 @@ function zeigeForschung() {
     k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe || (art === 'untergrund' && !stand.forschung.tunnel)));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${1 + stand.forschung.posten}`;
   }
-  $('gebaeude').textContent = `${stand.gebaeude}/${GEBAEUDE_MAX[stand.forschung.gebaeude]} Gebäude`;
+  if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
 
@@ -565,6 +574,7 @@ function zeigeRezept(i: number) {
   const el = $('rezeptkarte'), zu = i < 0 || (!el.hidden && el.dataset.stufe === String(i));
   el.hidden = zu;
   el.dataset.stufe = String(i);
+  if (!zu) $('forschung').hidden = true; // sonst läge die Karte verdeckt darunter
   $('ziele').querySelectorAll('button').forEach((k, n) => k.classList.toggle('offen', !zu && n === i));
   if (zu) return;
   const gesperrt = i >= stand.stufe ? ' (noch nicht erforscht)' : '';
@@ -900,7 +910,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     karte.setzeWarnungen(m.warnungen);
     zeigeZiele(m.punkte, m.geliefert);
     const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
-    stand = { stufe: m.stufe, gebaeude: m.gebaeude, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
+    stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
     zeigeForschung();
     if (geaendert) vorschau();
     siegPartie = m.sieg;

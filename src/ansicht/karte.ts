@@ -169,7 +169,11 @@ export class Karte {
     s.scale.set(MASS, spiegel ? -MASS : MASS); // die Vorlage zeigt nach Osten, gespiegelt also oben und unten getauscht
   }
 
-  private bild(art: BauBild['art']) {
+  private bild(art: BauBild['art'], p = 0) {
+    if (art === 'vortex') {
+      const { farbe } = this.spielerFarbe(p);
+      return this.textur(`vortex${farbe}`, () => bauBild(art, farbe));
+    }
     // die Enden einer Brücke sind ein Stück Band, über dem die Rampe beginnt
     if (art === 'untergrund') return this.textur('band0', () => bandBild(0));
     return this.textur(art, () => bauBild(art));
@@ -190,10 +194,10 @@ export class Karte {
         this.zulaeufe.set(b.id, z);
         const kurve = kurveVon(b.dir, z); // Ware läuft nach Süden = kommt von Norden
         t = this.textur(`band${kurve}`, () => bandBild(kurve));
-      } else t = this.bild(b.art);
+      } else t = this.bild(b.art, b.p);
       const s = new Sprite(t);
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
-      s.tint = this.spielerFarbe(b.p).toenung;
+      if (b.art !== 'vortex') s.tint = this.spielerFarbe(b.p).toenung; // der Vortex ist schon in Spielerfarbe gemalt
       this.gebaeude.addChild(s);
       if (b.art === 'band')
         for (const d of muendungen(b.dir, this.zulaeufe.get(b.id)!, (d) => this.liefert(b.felder[0], d))) {

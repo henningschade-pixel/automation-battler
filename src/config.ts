@@ -146,7 +146,7 @@ export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
 /** Ringe um den Frontposten: dort ist der Druck auf 1/n gefallen. Nur Anzeige */
 export const POSTEN_RINGE = [2, 4, 10] as const;
 
-export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel' | 'gebaeude';
+export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [100, 300, 800, 1600],
@@ -156,7 +156,6 @@ export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   maschine: [200, 800, 2500],
   frontTempo: [300, 900, 2000, 4000],
   tunnel: [50, 100, 400, 1200],
-  gebaeude: [100, 200, 400, 800, 1600],
 };
 /**
  * Die vier Eingänge des Vortex, je Seite einer in der Mitte, alle von Anfang an offen (Henning):
@@ -168,12 +167,6 @@ export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
  * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 begrenzt es.
  */
 export const FRONTPOSTEN_TAKT = [60, 40, 28, 20, 15] as const;
-/**
- * Höchstzahl der Gebäude je Fabrik, je Forschungsschritt (FORSCHUNG.gebaeude). Gezählt wird nur, was produziert:
- * Bänder, Brücken, Verteiler, Filter, Müllschlucker zählen nicht, Frontposten haben ihr eigenes Limit.
- */
-export const GEBAEUDE_MAX = [40, 60, 90, 130, 180, 250] as const;
-export const GEZAEHLT: readonly (keyof typeof GEBAEUDE)[] = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'];
 /** ab dieser Stufe darf das Gebäude gebaut werden */
 export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3 };
 

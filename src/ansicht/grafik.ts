@@ -61,18 +61,27 @@ export const muendungBild = () =>
     c.fillStyle = '#2a3038'; c.fillRect(0, K / 2 - r + 4, bis, r * 2 - 8);
   });
 
-export function bauBild(art: Art): HTMLCanvasElement {
+/** `farbe` ist die des Besitzers; nur der Vortex nutzt sie, alle anderen Bilder werden getönt */
+export function bauBild(art: Art, farbe = '#c07bff'): HTMLCanvasElement {
   const K = KACHEL, n = GEBAEUDE[art].breit;
   if (art === 'band') return bandBild(0);
   const breit = art === 'vortex' || art === 'posten' ? n * K : K, hoch = n * K;
   return leinwand(breit + 2 * RAND, hoch + 2 * RAND, (c) => {
     c.translate(RAND, RAND);
     if (art === 'vortex') {
+      // satte Scheibe und Ringe in der Spielerfarbe, abwechselnd aufgehellt: so heißt er "der rote Vortex"
+      const x = breit / 2, y = hoch / 2;
+      c.fillStyle = farbe;
+      c.globalAlpha = 0.4;
+      c.beginPath();
+      c.arc(x, y, breit / 2 - 3, 0, 2 * Math.PI);
+      c.fill();
+      c.globalAlpha = 1;
+      c.lineWidth = 10;
       for (let i = 0; i < 6; i++) {
-        c.strokeStyle = `hsl(${265 + i * 8} 80% ${30 + i * 8}%)`;
-        c.lineWidth = 10;
+        c.strokeStyle = i % 2 ? `color-mix(in srgb, ${farbe}, white 45%)` : farbe;
         c.beginPath();
-        c.arc(breit / 2, hoch / 2, breit / 2 - 8 - i * 13, i, i + 5);
+        c.arc(x, y, breit / 2 - 8 - i * 13, i, i + 5);
         c.stroke();
       }
       return;
