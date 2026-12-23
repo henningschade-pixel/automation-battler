@@ -30,17 +30,18 @@
       <button id="menueknopf" title="Menü (Esc)"><svg viewBox="0 0 16 16"><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z"/></svg> Menü</button>
     </div>
   </div>
-  <button class="tafel" id="forschknopf" title="Forschung (T)"><span><b id="punkte">0</b> Punkte</span><span class="tun">Forschen</span></button>
+  <div id="forschplatz">
+    <button class="tafel" id="forschknopf" title="Forschung (T)"><span><b id="punkte">0</b> Punkte</span><span class="tun">Forschen</span></button>
+    <div id="forschung" class="tafel" hidden>
+      <h3>Forschung im Vortex <button id="forschzu" aria-label="Schließen">✕</button></h3>
+      <p><b id="guthaben">0</b> Punkte zum Ausgeben. Punkte gibt es für jede Zielform, die du in den Vortex lieferst.</p>
+      <div id="forschung-liste"></div>
+    </div>
+  </div>
   <div class="tafel" id="rezeptkarte" hidden></div>
 </header>
 
 <div id="info" class="tafel" hidden></div>
-<div id="forschung" class="tafel" hidden>
-  <h3>Forschung im Vortex <button id="forschzu" aria-label="Schließen">✕</button></h3>
-  <p><b id="guthaben">0</b> Punkte zum Ausgeben. Punkte gibt es für jede Zielform, die du in den Vortex lieferst.</p>
-  <div id="forschung-liste"></div>
-</div>
-
 <footer id="fuss">
   <div id="hinweis" role="status"></div>
   <div id="filterwahl" class="tafel" hidden></div>
