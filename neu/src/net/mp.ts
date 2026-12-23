@@ -227,10 +227,17 @@ export async function mpHost() {
   H.status('Raum wird geöffnet …', '<p>Verbinde mit dem Vermittlungsserver …</p>', [abbrechen]);
   if (!(await open(code, true))) return;
   const link = raumLink(code);
-  H.status(raum(code), `<p>Gib diesen Code auf dem zweiten Gerät unter „Mitspielen“ ein oder schicke den Link:</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau (links oben), dein Gegner Rot (rechts unten).</p>`, [
+  H.status(raum(code), `<p>Schicke deinem Mitspieler den Link. Wer lieber den Code eintippt, muss dafür auch dieses neue Spiel öffnen (Adresse mit /neu/), im bisherigen Spiel findet er den Raum nicht.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${link}"></p><p>Warte auf Mitspieler … Du spielst Blau (links oben), dein Gegner Rot (rechts unten).</p>`, [
     { text: 'Link kopieren', tu: () => void navigator.clipboard?.writeText(link).then(() => H.toast('Link kopiert')) },
     abbrechen,
   ]);
+}
+
+/** Ursache in Worten: kein Raum unter diesem Code, oder Raum da, aber keine direkte Verbindung */
+export function warumNicht(r: { srv?: string; err?: string; ice?: string }) {
+  if (!r.srv) return 'Der Vermittlungsserver ist nicht erreichbar. Besteht eine Internetverbindung?';
+  if (r.ice) return 'Der Raum wurde gefunden, aber die direkte Verbindung zwischen euren Geräten kam nicht zustande. Meist blockiert das ein Netzwerk: probiert ein anderes WLAN oder einen Handy-Hotspot.';
+  return 'Unter diesem Code ist kein Raum offen. Stimmt der Code, ist das Fenster beim Gastgeber noch offen, und hat er den Raum in diesem neuen Spiel (/neu/) erstellt?';
 }
 
 export async function mpJoin(roh: string) {
@@ -245,7 +252,7 @@ export async function mpJoin(roh: string) {
     if (++tries > 15) {
       clearInterval(MP.hello);
       const r = MP.room;
-      H.status(raum(code), `<p>Kein Gastgeber gefunden. Stimmt der Code, und ist der Raum auf dem anderen Gerät noch offen?</p><p>Technisch: ${[r.srv || 'Vermittlungsserver nicht erreicht', r.err ? 'Fehler ' + r.err : '', r.ice ? 'ICE ' + r.ice : ''].filter(Boolean).join(' · ')}</p>`, [{ text: 'Schließen', tu: () => void mpLeave(true) }]);
+      H.status(raum(code), `<p>${warumNicht(r)}</p><p>Technisch: ${[r.srv || 'Vermittlungsserver nicht erreicht', r.err ? 'Fehler ' + r.err : '', r.ice ? 'ICE ' + r.ice : ''].filter(Boolean).join(' · ')}</p>`, [{ text: 'Schließen', tu: () => void mpLeave(true) }]);
       return;
     }
     emit('hello', { v: BUILD });
