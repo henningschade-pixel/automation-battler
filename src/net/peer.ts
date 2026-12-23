@@ -1,6 +1,6 @@
 /* ---------- Direkte Verbindung zweier Browser (nach dem Vorbild von Magus) ----------
    PeerJS (WebRTC). Der kostenlose Vermittlungsserver von PeerJS dient nur zum Verbindungsaufbau.
-   Der Gastgeber meldet sich als 'abattler-<code>' an, der Gast verbindet sich dorthin.
+   Der Gastgeber meldet sich als 'abattler-neu-<code>' an, der Gast verbindet sich dorthin.
    Ein Wächter (alle 2 s) überwacht die Verbindung: Beide Seiten senden ein Lebenszeichen; bleibt es 8 s aus,
    gilt die Verbindung als tot (Tablets melden einen Abbruch oft nicht) und wird neu aufgebaut. Der Wächter meldet sich
    auch beim Vermittlungsserver neu an, wenn diese Anmeldung verloren ging (Bildschirmsperre, WLAN-Wechsel). */
@@ -15,9 +15,17 @@ export interface Room {
   srv?: string;
   err?: string;
   ice?: string;
+  /** beim Vermittlungsserver angemeldet? */
+  angemeldet(): boolean;
+  /** Gastgeber: wie oft ein Mitspieler angeklopft hat */
+  klopfen: number;
+  /** eigene Verbindungswege dieses Versuchs: host (lokal), srflx (über STUN), relay (über TURN) */
+  wege: Set<string>;
+  /** Gast: der Gastgeber hat auf eine Anfrage geantwortet */
+  antwort?: boolean;
 }
 
-const PREFIX = 'abattler-';
+const PREFIX = 'abattler-neu-'; // eigener Namensraum, damit sich altes und neues Spiel nie treffen
 // nur für Tests: eigener Vermittlungsserver statt des öffentlichen von PeerJS
 const OPTS = () => ({ debug: 0, ...((globalThis as any).__PEER_OPTS || {}) });
 
@@ -40,6 +48,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       lostAt = 0,
       cycleAt = 0,
       sigAt = 0,
+      seit = 0, // Beginn des laufenden Verbindungsversuchs
       tickAt = Date.now(),
       tries = 0;
     const fire = (t: string, d: any) =>
@@ -74,6 +83,14 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         try { o.close(); } catch {}
       }
       conn = c;
+      seit = Date.now();
+      room.wege = new Set();
+      c.peerConnection?.addEventListener('icecandidate', (e) => {
+        if (e.candidate?.type) room.wege.add(e.candidate.type);
+      });
+      c.peerConnection?.addEventListener('signalingstatechange', () => {
+        if (!host && c.peerConnection?.signalingState === 'stable') room.antwort = true;
+      });
       c.on('open', () => {
         if (conn === c) {
           last = Date.now();
@@ -108,13 +125,17 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       dialAt = Date.now();
       dials++;
       try {
-        attach(peer.connect(id, { reliable: true, serialization: 'json' }));
+        // 'binary' zerlegt große Nachrichten; 'json' verwirft alles ab 16 KB, und damit den Start einer längeren Partie
+        attach(peer.connect(id, { reliable: true, serialization: 'binary' }));
       } catch {}
     };
     const later = () => {
       clearTimeout(retry);
       retry = setTimeout(dial, 2000);
     };
+    // Ein Verbindungsaufbau braucht über einen Vermittler (TURN) oft länger als ein paar Sekunden: nicht abwürgen
+    const laeuft = (now: number) =>
+      !!conn && !conn.open && now - seit < 25000 && !['failed', 'closed'].includes(conn.peerConnection?.iceConnectionState ?? 'closed');
     const tick = () => {
       if (left) return;
       const now = Date.now();
@@ -138,13 +159,15 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       } else if (!peer.open) {
         if (now - sigAt > 15000) try { peer.destroy(); } catch {}
       } else if (!host) {
-        if (now - dialAt > 6000) {
+        if (now - dialAt > 6000 && !laeuft(now)) {
           if (dials >= 3) {
             dials = 0;
             try { peer.destroy(); } catch {}
           } else dial();
         }
-      } else if (had && now - Math.max(lostAt, cycleAt) > 20000) {
+      } else if (!laeuft(now) && (had ? now - Math.max(lostAt, cycleAt) > 20000 : now - Math.max(sigAt, cycleAt) > 30000)) {
+        // Anmeldung auffrischen, auch beim Warten auf den ersten Mitspieler: nach einem Netz- oder VPN-Wechsel
+        // bleibt sie sonst unbemerkt tot, und Anfragen laufen ins Leere
         cycleAt = now;
         try { peer.disconnect(); } catch {}
       }
@@ -173,6 +196,9 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         };
       },
       online: isOn,
+      angemeldet: () => !!peer && peer.open && !peer.disconnected,
+      klopfen: 0,
+      wege: new Set<string>(),
       onPeers(f) {
         pl.add(f);
         return () => pl.delete(f);
@@ -201,7 +227,9 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
         dial();
       });
       p.on('connection', (c) => {
-        if (host && peer === p) attach(c);
+        if (!host || peer !== p) return;
+        room.klopfen++;
+        attach(c);
       });
       p.on('error', (e: any) => {
         if (peer !== p) return;
