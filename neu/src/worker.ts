@@ -1,6 +1,7 @@
 // Rechnet die Partie: 20 Ticks je Sekunde, die Anzeige bekommt nur Abbilder.
 import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
-import type { AnWorker, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
+import { Gast, Gastgeber } from './net/gleichlauf';
+import type { AnWorker, Auswertung, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
 import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
@@ -8,6 +9,7 @@ import { nachbar } from './sim/raster';
 import { Sim } from './sim/sim';
 
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
+const PROBE = 10 * TICKS_PRO_SEKUNDE; // Abstand der Punkte im Gebietsverlauf
 
 let sim: Sim;
 let kis: KI[] = [];
@@ -16,6 +18,15 @@ let tempo = 1;
 let infoId = 0;
 let gesendet = -1;
 let messung = new Map<number, { an: number; ticks: number; wert: number }>();
+let verlauf: Auswertung['verlauf'] = [];
+let auswertung: Auswertung | null = null;
+// Online-Partie: beim Gastgeber läuft die Partie frei, der Gast rechnet nach
+let gastgeber: Gastgeber | null = null;
+let gast: Gast | null = null;
+let ich = 0; // eigene Seite
+let gen = 0; // zählt die Online-Partien, damit späte Nachrichten einer alten nichts durcheinanderbringen
+let da = true; // Gastgeber: Mitspieler verbunden? Sonst steht die Partie.
+let abweichungGemeldet = false;
 
 const sende = (m: VonWorker) => postMessage(m);
 
@@ -32,15 +43,40 @@ function lasttest() {
     }
 }
 
+/** alles zurücksetzen, was zur Anzeige der vorigen Partie gehört */
+function frisch() {
+  messung = new Map();
+  verlauf = [];
+  auswertung = null;
+  gesendet = -1;
+}
+
+function netz(m: Extract<AnWorker, { t: 'netz' }>) {
+  frisch();
+  gen++;
+  kis = [];
+  zuschauen = false;
+  abweichungGemeldet = false;
+  da = m.da;
+  tempo = m.tempo;
+  rest = 0;
+  ich = m.rolle === 'gast' ? 1 : 0;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben) : null;
+  sim = (gast ?? gastgeber)!.sim;
+  sende({ t: 'karte', vorkommen: sim.vorkommen });
+}
+
 function neu(last: boolean, blau: Spieler, rot: Gegner) {
+  gast = gastgeber = null;
+  ich = 0;
+  frisch();
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
   sim = new Sim(1, last ? { frei: true } : { uebung: rot === 'uebung' });
   zuschauen = !last && blau !== 'mensch';
   kis = [];
   if (zuschauen) kis.push(new KI(0, blau as Profil));
   if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
-  messung = new Map();
-  gesendet = -1;
   if (last) lasttest();
   sende({ t: 'karte', vorkommen: sim.vorkommen });
 }
@@ -70,7 +106,7 @@ function warnungen(): number[] {
     if (ware && z && (z.art === 'vortex' || z.art === 'posten') && !sim.zaehlt(p, ware)) out.push(f);
   };
   for (const b of sim.bauten.values()) {
-    if (b.p !== 0) continue;
+    if (b.p !== ich) continue;
     if (b.ware) pruefe(b.p, b.felder[0], b.dir, b.ware);
     b.aus.forEach((w, i) => w && pruefe(b.p, b.felder[i], b.dir, w));
   }
@@ -92,15 +128,36 @@ function melde() {
   const lagen: [number, 0 | 1 | 2][] = [];
   for (const b of sim.bauten.values()) {
     if (b.ware) waren.push(b.id, b.ware, b.alter);
-    if (istMaschine(b.art) || (b.art === 'posten' && b.p === 0)) lagen.push([b.id, lage(b)]);
+    if (istMaschine(b.art) || (b.art === 'posten' && b.p === ich)) lagen.push([b.id, lage(b)]);
   }
-  const s = sim.seiten[0];
+  const s = sim.seiten[ich];
+  if (sim.sieger >= 0) auswertung ??= werteAus();
   sende({
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band],
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
-    herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(0), posten: sim.posten(0),
-    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund,
+    herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
+    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, ich, auswertung,
   });
+}
+
+const zonen = () => [1, 2].map((p) => sim.gebiet.herr.filter((h) => h === p).length);
+
+/** Gebietsverlauf mitschreiben */
+function proben(s: Sim) {
+  if (s.tick % PROBE === 0 || s.sieger >= 0) {
+    const [blau, rot] = [1, 2].map((p) => s.gebiet.herr.filter((h) => h === p).length);
+    verlauf.push([s.tick, blau, rot]);
+  }
+}
+
+function werteAus(): Auswertung {
+  return {
+    geliefert: sim.seiten.map((s) => [...s.geliefert]),
+    forschung: sim.seiten.map((s) => ({ ...s.forschung })),
+    posten: [sim.posten(0), sim.posten(1)],
+    zonen: zonen(),
+    verlauf,
+  };
 }
 
 function messe() {
@@ -117,25 +174,67 @@ function messe() {
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
   if (m.t === 'neu') neu(!!m.lasttest, m.blau, m.rot);
-  else if (m.t === 'tempo') tempo = m.v;
+  else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
-  else if (zuschauen) return;
+  else if (m.t === 'da') da = m.da;
+  else if (m.t === 'rahmen') {
+    if (!gast) return;
+    gast.nimm(m.rahmen);
+    pruefe();
+    if (tempo === m.rahmen.tempo) return;
+    tempo = m.rahmen.tempo; // Pause oder Tempo geändert: auch ohne neuen Takt anzeigen
+  } else if (m.t === 'fern') return gastgeber?.befehl(m.c, 1); // die Seite bestimmt der Gastgeber
+  else if (m.t === 'tempo') tempo = m.v;
+  else if (zuschauen || gast) return; // die Befehle des Gasts gehen übers Netz
+  else if (gastgeber) return gastgeber.befehl(m.c, 0);
   else if (tempo) return void sim.befehle.push(m.c);
   else sim.anwenden(m.c); // in der Pause wird sofort gebaut
   melde();
 };
 
+function pruefe() {
+  if (gast && gast.abweichung >= 0 && !abweichungGemeldet) {
+    abweichungGemeldet = true;
+    sende({ t: 'abweichung', gen });
+  }
+}
+
+function schritt() {
+  if (gast) gast.schritt();
+  else if (gastgeber) gastgeber.schritt();
+  else {
+    for (const k of kis) k.schritt(sim);
+    sim.schritt();
+  }
+  messe();
+  proben(sim);
+}
+
 let zuletzt = performance.now(), rest = 0;
 setInterval(() => {
   const jetzt = performance.now();
-  // nach einer Unterbrechung (Tab im Hintergrund) höchstens eine halbe Sekunde nachholen
-  rest = Math.min(rest + ((jetzt - zuletzt) * TICKS_PRO_SEKUNDE * tempo) / 1000, (TICKS_PRO_SEKUNDE / 2) * Math.max(1, tempo));
+  const takte = ((jetzt - zuletzt) * TICKS_PRO_SEKUNDE * tempo) / 1000;
   zuletzt = jetzt;
-  if (!sim || sim.sieger >= 0 || rest < 1) return;
-  for (; rest >= 1; rest--) {
-    for (const k of kis) k.schritt(sim);
-    sim.schritt();
-    messe();
+  if (!sim) return;
+  const hoechstens = (TICKS_PRO_SEKUNDE / 2) * Math.max(1, tempo);
+  if (gast) {
+    // so schnell wie der Gastgeber; wer zurückliegt (Beitritt, Netzruckler), holt auf
+    const fehlt = gast.upTo - sim.tick;
+    rest = Math.min(rest + takte, hoechstens);
+    if (!tempo) rest = fehlt; // angehalten: bis zum Stand des Gastgebers aufschließen
+    else if (fehlt > 8) rest = Math.max(rest, fehlt - 4);
+    let n = 0;
+    for (; rest >= 1 && gast.kann() && performance.now() - jetzt < 35; rest--, n++) schritt();
+    if (sim.tick >= gast.upTo) rest = Math.min(rest, 1);
+    pruefe();
+    if (n) melde();
+    return;
   }
-  melde();
+  // nach einer Unterbrechung (Tab im Hintergrund) höchstens eine halbe Sekunde nachholen
+  rest = gastgeber && !da ? 0 : Math.min(rest + takte, hoechstens);
+  const rechnet = sim.sieger < 0 && rest >= 1;
+  if (rechnet) for (; rest >= 1; rest--) schritt();
+  // der Gastgeber meldet auch im Stillstand, damit der Gast von Pause und Tempo erfährt
+  if (gastgeber) sende({ t: 'rahmen', gen, rahmen: gastgeber.rahmen(da ? tempo : 0) });
+  if (rechnet) melde();
 }, 1000 / TICKS_PRO_SEKUNDE);

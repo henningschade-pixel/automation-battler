@@ -1,5 +1,6 @@
 // Nachrichten zwischen Anzeige und Simulation (Web Worker)
 import type { Forschung, Profil } from './config';
+import type { Eintrag, Rahmen } from './net/gleichlauf';
 import type { Art } from './sim/raster';
 import type { Befehl } from './sim/sim';
 
@@ -7,7 +8,12 @@ export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; lasttest?: boolean; blau: Spieler; rot: Gegner };
+  | { t: 'neu'; lasttest?: boolean; blau: Spieler; rot: Gegner }
+  // Online-Partie
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean }
+  | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
+  | { t: 'fern'; c: unknown } // beim Gastgeber: Befehl des Gasts
+  | { t: 'da'; da: boolean }; // beim Gastgeber: ist der Mitspieler verbunden?
 
 export type Spieler = 'mensch' | Profil;
 export type Gegner = 'uebung' | Profil;
@@ -48,7 +54,18 @@ export interface InfoBild {
   aufbau: number; // Prozent
 }
 
+/** Zahlen nach der Partie, je Seite [Blau, Rot] */
+export interface Auswertung {
+  geliefert: number[][]; // an den Vortex, je Stufe
+  forschung: Record<Forschung, number>[];
+  posten: number[];
+  zonen: number[];
+  verlauf: [tick: number, blau: number, rot: number][]; // Gebiet in Zonen
+}
+
 export type VonWorker =
+  | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
+  | { t: 'abweichung'; gen: number }
   | { t: 'karte'; vorkommen: number[] }
   | { t: 'bauten'; liste: BauBild[] }
   | {
@@ -69,4 +86,6 @@ export type VonWorker =
       warnungen: number[]; // Felder, auf denen eine Form nicht angenommen wird
       sieger: number; // -1 = läuft
       grund: '' | 'vortex' | 'zeit';
+      ich: number; // eigene Seite
+      auswertung: Auswertung | null; // erst nach Spielende
     };

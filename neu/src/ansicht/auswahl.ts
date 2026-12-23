@@ -9,10 +9,10 @@ export interface Tunnel { x0: number; y0: number; x1: number; y1: number; dir: n
 export interface Vorlage { teile: Teil[]; tunnel: Tunnel[] }
 
 /** Eigene Gebäude, die das Rechteck zwischen a und b berühren. Ein Untergrund zählt mit beiden Schächten. */
-export function waehleAus(bauten: BauBild[], a: [number, number], b: [number, number]): BauBild[] {
+export function waehleAus(bauten: BauBild[], a: [number, number], b: [number, number], p = 0): BauBild[] {
   const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])], [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
   const drin = (f: number) => f % W >= x0 && f % W <= x1 && Math.floor(f / W) >= y0 && Math.floor(f / W) <= y1;
-  const treffer = new Set(bauten.filter((q) => q.p === 0 && q.art !== 'vortex' && q.felder.some(drin)).map((q) => q.id));
+  const treffer = new Set(bauten.filter((q) => q.p === p && q.art !== 'vortex' && q.felder.some(drin)).map((q) => q.id));
   return bauten.filter((q) => treffer.has(q.id) || (q.art === 'untergrund' && treffer.has(q.partner)));
 }
 

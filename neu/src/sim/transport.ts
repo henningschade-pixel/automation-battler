@@ -138,12 +138,19 @@ export function untergrundWeg(gesperrt: (f: number) => boolean, a: number, e: nu
 export function graben(s: Sim, c: Extract<Befehl, { t: 'dig' }>) {
   if (!inKarte(c.x0, c.y0) || !inKarte(c.x1, c.y1)) return;
   const a = feld(c.x0, c.y0), e = feld(c.x1, c.y1);
-  if (a === e || s.belegt[a] || s.belegt[e] || s.unter[a] || s.unter[e]) return;
+  // Ein- und Ausstieg dürfen ein eigenes Band ersetzen und übernehmen dann dessen Richtung
+  const [va, ve] = [a, e].map((f) => s.bauten.get(s.belegt[f]));
+  const fest = (b: typeof va) => !!b && (b.art !== 'band' || b.p !== c.p);
+  if (a === e || fest(va) || fest(ve) || s.unter[a] || s.unter[e]) return;
   if (!s.eigen(c.p, a) || !s.eigen(c.p, e)) return;
   const weg = untergrundWeg((f) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund', a, e);
   if (!weg) return;
-  const ein = s.setze('untergrund', c.p, c.x0, c.y0, richtung(c.einDir ?? c.dir));
-  const aus = s.setze('untergrund', c.p, c.x1, c.y1, richtung(c.dir));
+  if (va) s.entferne(va);
+  if (ve) s.entferne(ve);
+  const ein = s.setze('untergrund', c.p, c.x0, c.y0, va ? va.dir : richtung(c.einDir ?? c.dir));
+  const aus = s.setze('untergrund', c.p, c.x1, c.y1, ve ? ve.dir : richtung(c.dir));
+  if (va) { ein.ware = va.ware; ein.alter = va.alter; }
+  if (ve) { aus.ware = ve.ware; aus.alter = ve.alter; }
   ein.einstieg = true;
   ein.partner = aus.id;
   aus.partner = ein.id;

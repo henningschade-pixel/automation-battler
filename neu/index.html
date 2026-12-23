@@ -48,8 +48,17 @@ button:disabled{opacity:.45;cursor:default}
 button.gesperrt{opacity:.4}
 #forschknopf.bezahlbar{border-color:#ffd23f;box-shadow:0 0 0 1px #ffd23f}
 #ende{position:fixed;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:6;text-align:center}
-#ende>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 30px}#ende h2{margin:0 0 8px}
-#forschung[hidden],#ende[hidden]{display:none}
+#ende>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 30px;max-width:520px;width:94vw;max-height:92vh;overflow:auto}#ende h2{margin:0 0 8px}
+#forschung[hidden],#ende[hidden],#online[hidden],#raumchip[hidden],#toast[hidden]{display:none}
+#online{position:fixed;inset:0;background:#05080bcc;display:grid;place-items:center;z-index:7;text-align:center}
+#online>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 22px;max-width:520px;width:94vw;max-height:90vh;overflow:auto}
+#online h2{margin:0 0 8px}#online .code{font:700 34px ui-monospace,monospace;letter-spacing:6px;margin:6px 0}
+#online input{font:inherit;color:inherit;background:#0d1013;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#raumlink{width:100%}#raumcode{width:9em;text-transform:uppercase}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:8;background:#163049;border:1px solid var(--blau);border-radius:8px;padding:8px 12px}
+body.online #blau,body.online #rot,body.online .gegen{display:none}
+.kurve{width:100%;height:auto;font:10px system-ui,sans-serif;fill:var(--dim)}
+#ende table{margin:8px auto;border-collapse:collapse}#ende td,#ende th{padding:1px 10px;text-align:right}#ende td:first-child{text-align:left;color:var(--dim)}
 #neueversion{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9;background:#163049;border:1px solid var(--blau);border-radius:8px;padding:8px 12px}
 .ein{color:#59d98e}.aus{color:#ffb020}
 </style>
@@ -67,8 +76,10 @@ button.gesperrt{opacity:.4}
     <button id="unterknopf">Untergrund <kbd>U</kbd></button>
     <button id="ganz">Ganze Karte <kbd>F</kbd></button>
     <select id="blau" title="Wer spielt Blau"><option value="mensch">Du</option></select>
-    <span style="color:var(--dim)">gegen</span>
+    <span class="gegen" style="color:var(--dim)">gegen</span>
     <select id="rot" title="Gegner"><option value="uebung">Übungsgegner</option></select>
+    <button id="onlineknopf">Online</button>
+    <button id="raumchip" hidden></button>
     <button id="neustart">Neu</button>
     <button id="hilfeknopf">Hilfe</button>
   </div>
@@ -101,8 +112,10 @@ button.gesperrt{opacity:.4}
   </div>
 </div>
 <div id="ende" hidden>
-  <div><h2 id="endtitel"></h2><p id="endtext"></p><p><button id="nochmal" class="an">Neue Partie</button> <button id="ansehen">Karte ansehen</button></p></div>
+  <div><h2 id="endtitel"></h2><p id="endtext"></p><div id="auswertung"></div><p><button id="nochmal" class="an">Neue Partie</button> <button id="ansehen">Karte ansehen</button></p></div>
 </div>
+<div id="online" hidden><div><h2 id="onlinetitel"></h2><div id="onlinetext"></div><p id="onlineknoepfe"></p></div></div>
+<div id="toast" hidden></div>
 <div id="neueversion" hidden>Es gibt eine neuere Version. <button id="neuladen" class="an">Neu laden</button></div>
 <script type="module" src="/neu/src/main.ts"></script>
 </body>

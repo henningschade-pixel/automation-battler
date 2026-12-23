@@ -110,3 +110,42 @@ describe('Mehrfachauswahl', () => {
     expect(lage(s, n)).toHaveLength(3);
   });
 });
+
+describe('Kreuzung auf ein bestehendes Band setzen', () => {
+  it('der Verteiler ersetzt das eigene Band, übernimmt Richtung und Ware, und es läuft weiter', () => {
+    const s = leer();
+    quelle(s, 'CuCuCuCu', 3, 5);
+    weg(s, [[4, 5], [9, 5]]);
+    lauf(s, 200);
+    const ware = s.bei(6, 5)!.ware;
+    expect(ware).not.toBe(0);
+    s.anwenden({ t: 'place', p: 0, art: 'verteiler', x: 6, y: 5, dir: 1 });
+    expect(s.bei(6, 5)).toMatchObject({ art: 'verteiler', dir: 0, ware });
+    baue(s, 'band', 6, 4, 3); // Abzweig
+    lauf(s, 400);
+    expect(s.bei(6, 4)!.ware).not.toBe(0);
+    expect(s.bei(8, 5)!.ware).not.toBe(0);
+  });
+
+  it('Ein- und Ausstieg ersetzen eigene Bänder und führen unter dem querenden Band hindurch', () => {
+    const s = leer();
+    weg(s, [[6, 2], [6, 9]]); // querendes Band
+    quelle(s, 'CuCuCuCu', 3, 5);
+    weg(s, [[4, 5], [6, 5]]); // endet vor dem querenden Band
+    weg(s, [[7, 5], [10, 5]]);
+    s.anwenden({ t: 'dig', p: 0, x0: 5, y0: 5, x1: 7, y1: 5, dir: 1 });
+    expect(s.bei(5, 5)).toMatchObject({ art: 'untergrund', einstieg: true, dir: 0 });
+    expect(s.bei(7, 5)).toMatchObject({ art: 'untergrund', einstieg: false, dir: 0 });
+    lauf(s, 400);
+    expect(s.bei(9, 5)!.ware).not.toBe(0);
+  });
+
+  it('lässt fremde Bänder und andere Gebäude stehen', () => {
+    const s = leer();
+    s.setze('band', 1, 6, 5, 0);
+    baue(s, 'muell', 8, 5);
+    for (const x of [6, 8]) s.anwenden({ t: 'place', p: 0, art: 'verteiler', x, y: 5, dir: 0 });
+    s.anwenden({ t: 'dig', p: 0, x0: 3, y0: 5, x1: 6, y1: 5, dir: 0 });
+    expect([s.bei(6, 5)!.art, s.bei(8, 5)!.art, s.bei(3, 5)]).toEqual(['band', 'muell', undefined]);
+  });
+});

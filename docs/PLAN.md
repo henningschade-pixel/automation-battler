@@ -339,8 +339,9 @@ Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die 
 
 In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
 
+- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Heute nimmt sie exponentiell ab (`FRONTPOSTEN.reichweite`, `falloff`) und wirkt zu tief ins gegnerische Gebiet.
 - Testreihen mit mindestens 40 Partien, Ergebnisse als Datei ablegen.
-- Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei.
+- Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei. Ausnahme ist die Abfallfunktion oben.
 
 **Fertig, wenn:**
 
