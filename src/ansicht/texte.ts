@@ -23,7 +23,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
   faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
-  vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den grün markierten Eingängen; weitere lassen sich erforschen. Anklicken öffnet die Forschung.',
+  vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den grün markierten Eingängen; weitere lassen sich erforschen und dann per Klick an den Rand setzen. Anklicken öffnet die Forschung.',
   posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
 

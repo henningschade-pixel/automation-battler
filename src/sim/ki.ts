@@ -1,6 +1,6 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
 import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE } from '../config';
-import { postenEingang, vortexEingaenge } from './anschluss';
+import { postenEingang, RAND_STELLEN, ueblich, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
@@ -41,6 +41,7 @@ export class KI {
     const vorher = `${s.stand},${s.seiten[this.p].punkte}`;
     this.pflege(s);
     this.forsche(s);
+    this.setzeEingaenge(s);
     this.zuwenigPunkte(s);
     if (!this.baueAus(s)) this.stelleUm(s);
     if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
@@ -69,6 +70,13 @@ export class KI {
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
     this.forschung++;
+  }
+
+  /** erforschte Vortex-Eingänge an die übliche Stelle setzen, sonst an die nächste freie */
+  private setzeEingaenge(s: Sim) {
+    const belegt = s.seiten[this.p].plaetze, front = s.front(this.p);
+    const wahl = [...VORTEX_PLAETZE.map((_, n) => ueblich(front, n)), ...Array.from({ length: RAND_STELLEN }, (_, n) => n)];
+    for (const platz of wahl) if (s.offeneEingaenge(this.p) > 0 && !belegt.includes(platz)) s.anwenden({ t: 'eingang', p: this.p, platz });
   }
 
   // ---------- Ausbau: höchstens ein Vorhaben je Zug ----------
@@ -432,7 +440,7 @@ export class KI {
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
     const v = s.vortex(this.p);
-    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), 1 + s.seiten[this.p].forschung.eingang))
+    for (const e of s.eingaenge(v))
       if (!ziel.has(e.f)) {
         // eine Gasse bis ins Freie: sonst mauern die Leitungen den Zugang von weiter außen ein
         for (let k = 0, f = e.f; k < 6; k++) sperre.add((f = nachbar(f, gegen(e.d))));

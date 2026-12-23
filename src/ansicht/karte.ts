@@ -6,6 +6,7 @@ import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
 import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
+import { RAND_STELLEN, stelle } from '../sim/anschluss';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
 
@@ -175,10 +176,13 @@ export class Karte {
     return this.textur(art, () => bauBild(art));
   }
 
-  setzeBauten(liste: BauBild[]) {
+  private ringe: Graphics[] = [];
+
+  setzeBauten(liste: BauBild[], ich = 0) {
     this.bauten = new Map(liste.map((b) => [b.id, b]));
     this.belegt = new Map(liste.flatMap((b) => b.felder.map((f) => [f, b] as const)));
     this.zulaeufe.clear();
+    this.ringe = [];
     this.gebaeude.removeChildren().forEach((c) => c.destroy());
     // Bänder zuerst: die Ein- und Ausgänge der Gebäude ragen über ihr Feld und sollen darauf liegen
     const unten = (b: BauBild) => (b.art === 'band' || b.art === 'untergrund' ? 0 : 1);
@@ -194,6 +198,17 @@ export class Karte {
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       s.tint = this.spielerFarbe(b.p).toenung;
       this.gebaeude.addChild(s);
+      // eigener Vortex mit offenem Eingang: freie Randstellen als Ringe zum Anklicken
+      if (b.p === ich && b.offen) {
+        const g = new Graphics(), belegt = new Set((b.eingaenge ?? []).map((e) => `${e.f},${e.d}`));
+        for (let n = 0; n < RAND_STELLEN; n++) {
+          const e = stelle(b.x, b.y, n);
+          if (belegt.has(`${e.f},${e.d}`)) continue;
+          g.circle(((e.f % W) + 0.5 - 0.5 * DX[e.d]) * T, (Math.floor(e.f / W) + 0.5 - 0.5 * DY[e.d]) * T, T * 0.24)
+            .fill({ color: 0x4fe08a, alpha: 0.55 }).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
+        }
+        this.ringe.push(g);
+      }
       for (const e of b.eingaenge ?? []) {
         const m = new Sprite(this.textur('eingang', eingangBild));
         this.lege(m, 'band', [e.f], e.d);
@@ -208,6 +223,7 @@ export class Karte {
         this.gebaeude.addChild(this.warenSprite(this.vorkommen[f], ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
       }
     }
+    for (const g of this.ringe) this.gebaeude.addChild(g); // über allem, auch über Bändern davor
     this.zeichneDecks();
   }
 

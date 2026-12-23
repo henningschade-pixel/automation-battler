@@ -16,7 +16,7 @@ Jeder Push auf `main` geht sofort live.
 
 ## Feste technische Regeln
 - Gleichlauf: gleicher Startwert und gleiche Befehle ergeben denselben Zustand. In der Simulation kein `Math.random`, `Date`, `Math.sin`, `Math.exp`, `Math.hypot`.
-- Mensch, KI und Netzgegner ändern das Spiel nur über die Befehle `place`, `dig`, `remove`, `research`.
+- Mensch, KI und Netzgegner ändern das Spiel nur über die Befehle `place`, `dig`, `remove`, `research`, `eingang` (Vortex-Eingang setzen; dazu `sperre` an gemeinsamer Fabrik).
 - 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
 - Richtungen: 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Anker zweifelderbreiter Maschinen ist das linke Feld in Blickrichtung; gespiegelt liegt das zweite Feld links vom Anker, Ein- und Ausgänge behalten ihre Nummer.
 - Alle Gebäude nehmen Ware über eine gemeinsame Funktion an, die Feld, Seite und Ware prüft.
