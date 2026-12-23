@@ -371,12 +371,14 @@ function zeiger() {
 
 function setzeTempo(v: number) {
   tempo = v;
-  meldeTempo();
+  if (MP?.started) sende({ t: 'tempo', v });
+  else meldeTempo();
   zeigeTempo(v);
 }
 /** Allein steht das Spiel, solange Menü oder Online-Fenster offen sind; die Wahl des Tempos bleibt dabei erhalten */
 function meldeTempo() {
-  const verdeckt = !MP?.started && (menue.offen() || !$('online').hidden);
+  if (MP?.started) return; // online bestimmt nur die Tempowahl, offene Fenster halten nichts an
+  const verdeckt = menue.offen() || !$('online').hidden;
   sende({ t: 'tempo', v: verdeckt ? 0 : tempo });
 }
 function zeigeTempo(v: number) {
