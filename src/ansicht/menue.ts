@@ -66,7 +66,7 @@ const TASTEN: [string[], string][] = [
   [['Maus halten'], 'links baut Feld für Feld, rechts reißt ab'],
   [['X'], 'Abreißen-Werkzeug'],
   [['C'], 'beim Bandziehen: Anker setzen (Rücktaste nimmt ihn zurück)'],
-  [['Umschalt'], 'links ziehen wählt mehrere oder nimmt dazu (C kopiert, Entf löscht), rechts ziehen nimmt aus der Auswahl; ohne Auswahl reißt es das Rechteck ab'],
+  [['Umschalt'], 'links ziehen wählt mehrere oder nimmt dazu (C kopiert, Entf oder Rechtsklick darauf löscht), rechts ziehen nimmt aus der Auswahl; ohne Auswahl reißt es das Rechteck ab'],
   [['Strg', 'Z'], 'Bauen und Abreißen rückgängig'],
   [['V'], 'Auswahl-Werkzeug'],
   [['T'], 'Forschung'],

@@ -249,7 +249,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl')
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Esc hebt auf.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf oder Rechtsklick darauf löscht, Umschalt links/rechts nimmt dazu oder heraus, Esc hebt auf.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -356,7 +356,8 @@ function zeiger() {
     if (e.button === 2) {
       if (zug || einstieg) zug = einstieg = null;
       else if (e.shiftKey && auswahl.size) rahmen = [x, y], wahlart = 'weg';
-      else if (vorlage || auswahl.size) { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
+      else if (vorlage) { vorlage = rahmen = null; zeigeAuswahl(); }
+      else if (auswahl.has(bei(x, y)?.id ?? 0)) loescheAuswahl(); // auf die Auswahl: alles Gewählte
       else if (e.shiftKey) raeumen = [x, y];
       else abreissen = true, abriss(x, y);
     } else if (e.button === 0 && werkzeug === 'sperre') {
