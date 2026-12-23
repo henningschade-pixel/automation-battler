@@ -1,5 +1,5 @@
 // Richtungen und Gebäudefelder. 0 Ost, 1 Süd, 2 West, 3 Nord.
-import { GEBAEUDE, KARTE } from '../config';
+import { GEBAEUDE, GEBIET, KARTE } from '../config';
 
 export type Art = keyof typeof GEBAEUDE;
 
@@ -9,8 +9,20 @@ export const rechts = (d: number) => (d + 1) % 4;
 export const gegen = (d: number) => (d + 2) % 4;
 export const richtung = (d: number) => ((d % 4) + 4) % 4;
 
-export const W = KARTE.breite;
-export const H = KARTE.hoehe;
+/**
+ * Maße der laufenden Partie in Feldern und in Gebietszonen. Eigene Karten haben andere: die Simulation stellt sie
+ * beim Anlegen ein, die Anzeige, sobald ihr die Karte gemeldet wird. Je Thread läuft immer nur eine Karte.
+ */
+export let W: number = KARTE.breite;
+export let H: number = KARTE.hoehe;
+export let ZW = W / GEBIET.zone;
+export let ZH = H / GEBIET.zone;
+export function setzeMasse(breite: number = KARTE.breite, hoehe: number = KARTE.hoehe) {
+  W = breite;
+  H = hoehe;
+  ZW = W / GEBIET.zone;
+  ZH = H / GEBIET.zone;
+}
 export const feld = (x: number, y: number) => y * W + x;
 export const inKarte = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H;
 

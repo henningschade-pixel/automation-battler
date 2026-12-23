@@ -172,7 +172,7 @@ export class KI {
 
   private zumPosten(s: Sim, l: Linie, m: Modul): boolean {
     if (s.posten(this.p) >= 1 + s.seiten[this.p].forschung.posten) return false;
-    const heim = this.p ? 2 : 0; // Eingang am liebsten zur eigenen Basis
+    const heim = s.front(this.p); // Eingang am liebsten zur eigenen Basis
     for (const [x, y] of this.postenPlaetze(s).slice(0, 8)) {
       for (const dir of [heim, (heim + 1) % 4, (heim + 3) % 4, (heim + 2) % 4]) {
         const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir }], fehltSeit: 0 };
@@ -364,7 +364,7 @@ export class KI {
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen Platz lassen, auch vor den noch nicht erforschten
     const v = s.vortex(this.p);
-    for (const e of vortexEingaenge(v.x, v.y, this.p, VORTEX_PLAETZE.length)) sperre.add(nachbar(e.f, gegen(e.d)));
+    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), VORTEX_PLAETZE.length)) sperre.add(nachbar(e.f, gegen(e.d)));
     const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
     for (let n = 0; n < 4; n++) {
       const plan = gedreht(basis, n);
@@ -426,7 +426,7 @@ export class KI {
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
     const v = s.vortex(this.p);
-    for (const e of vortexEingaenge(v.x, v.y, this.p, 1 + s.seiten[this.p].forschung.eingang)) if (!ziel.has(e.f)) sperre.add(nachbar(e.f, gegen(e.d)));
+    for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), 1 + s.seiten[this.p].forschung.eingang)) if (!ziel.has(e.f)) sperre.add(nachbar(e.f, gegen(e.d)));
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
     const eng = (f: number) => (rand[f] ? 5 : 0);

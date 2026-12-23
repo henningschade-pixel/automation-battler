@@ -11,9 +11,9 @@ function rand(x: number, y: number, seite: number, i: number): Eingang {
   return { f: feld(x + a, y + b), d: gegen(seite) };
 }
 
-/** Die ersten `anzahl` Eingänge des Vortex; für Seite 1 um 180° gedreht */
-export const vortexEingaenge = (x: number, y: number, p: number, anzahl: number): Eingang[] =>
-  VORTEX_PLAETZE.slice(0, anzahl).map(([seite, i]) => rand(x, y, richtung(seite + 2 * p), i));
+/** Die ersten `anzahl` Eingänge des Vortex, gedreht zur Front: der erste zeigt in Richtung `front` */
+export const vortexEingaenge = (x: number, y: number, front: number, anzahl: number): Eingang[] =>
+  VORTEX_PLAETZE.slice(0, anzahl).map(([seite, i]) => rand(x, y, richtung(seite + front), i));
 
 /** Der eine Eingang des Frontpostens: in der Mitte der Rückseite, wie bei den Maschinen */
 export const postenEingang = (x: number, y: number, dir: number): Eingang => rand(x, y, gegen(dir), 1);

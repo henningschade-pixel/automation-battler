@@ -2,6 +2,7 @@ import type { Sieg } from './config';
 // Nachrichten zwischen Anzeige und Simulation (Web Worker)
 import type { Forschung, Profil } from './config';
 import type { Eintrag, Rahmen } from './net/gleichlauf';
+import type { Landkarte } from './sim/landkarte';
 import type { Art } from './sim/raster';
 import type { Satz } from './sim/satz';
 import type { Befehl } from './sim/sim';
@@ -10,9 +11,9 @@ export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg }
+  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte }
   // Online-Partie
-  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean; sieg?: Sieg }
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; da: boolean; sieg?: Sieg; karte?: Landkarte }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
   | { t: 'fern'; c: unknown } // beim Gastgeber: Befehl des Gasts
   | { t: 'da'; da: boolean }; // beim Gastgeber: ist der Mitspieler verbunden?
@@ -71,7 +72,7 @@ export interface Auswertung {
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; vorkommen: number[]; satz: Satz }
+  | { t: 'karte'; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; vortex: { x: number; y: number; front: number }[]; satz: Satz }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';

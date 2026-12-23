@@ -1,11 +1,12 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
 import { lochKarte, vorkommenKarte } from './karte';
+import { kartenInhalt, Landkarte } from './landkarte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
-import { Art, felder, gegen, H, richtung, W } from './raster';
+import { Art, DX, DY, felder, gegen, H, richtung, setzeMasse, W } from './raster';
 import { bauverbot } from './regeln';
 import { KLASSISCH, Satz, stufenWaren, zieheSatz } from './satz';
 import { stufeVon } from './stufen';
@@ -71,6 +72,7 @@ export interface Optionen {
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
+  karte?: Landkarte; // eigene Karte aus dem Map-Designer statt der Standardkarte
 }
 
 const filterWert = (w = 0) => (Number.isSafeInteger(w) && w > 0 ? w : 0);
@@ -79,15 +81,17 @@ export class Sim {
   tick = 0;
   vorkommen: number[];
   loch: Uint8Array;
+  /** linke obere Ecke des Vortex je Seite */
+  private readonly lagen: [number, number][];
   readonly sieg: Sieg;
   bauten = new Map<number, Bau>();
-  belegt = new Int32Array(W * H); // Gebäude-ID je Feld
-  unter = new Int32Array(W * H); // Untergrund: ID des Einstiegs, dessen Weg hier läuft
+  belegt: Int32Array; // Gebäude-ID je Feld
+  unter: Int32Array; // Untergrund: ID des Einstiegs, dessen Weg hier läuft
   naechste = 1;
   stand = 0; // zählt jede Änderung an Gebäuden, nur für die Anzeige
   befehle: Befehl[] = [];
   seiten: Seite[];
-  gebiet = new Gebiet();
+  gebiet: Gebiet;
   sieger = -1; // 0, 1 oder 2 = unentschieden
   grund: '' | 'vortex' | 'zeit' | 'gebiet' = '';
   readonly frei: boolean;
@@ -103,15 +107,29 @@ export class Sim {
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
-    this.satz = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
+    const karte = opt.karte;
+    setzeMasse(karte?.breite, karte?.hoehe);
+    this.belegt = new Int32Array(W * H);
+    this.unter = new Int32Array(W * H);
+    this.gebiet = new Gebiet();
+    // ohne Auslosen ist auf einer eigenen Karte ein gemalter Kreis auch ein Kreis, Rot auch Rot
+    const gezogen = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
+    this.satz = karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] } : gezogen;
     this.ziele = stufenWaren(this.satz);
     this.sieg = gueltig(opt.sieg);
-    this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : lochKarte();
-    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : vorkommenKarte(seed, this.satz);
-    const { x, y } = KARTE.vortex, n = GEBAEUDE.vortex.breit;
-    this.setze('vortex', 0, x, y, 0);
-    this.setze('vortex', 1, W - x - n, H - y - n, 2);
+    const n = GEBAEUDE.vortex.breit;
+    this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : [[KARTE.vortex.x, KARTE.vortex.y], [W - KARTE.vortex.x - n, H - KARTE.vortex.y - n]];
+    const inhalt = karte && kartenInhalt(karte, this.satz);
+    this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte();
+    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz);
+    this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
     for (let p = 0; p < 2; p++) this.gebiet.start(this.vortex(p), p);
+  }
+
+  /** Himmelsrichtung von der eigenen Basis zur gegnerischen */
+  front(p: number): number {
+    const dx = this.lagen[1 - p][0] - this.lagen[p][0], dy = this.lagen[1 - p][1] - this.lagen[p][1];
+    return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : dy > 0 ? 1 : 3;
   }
 
   vortex(p: number): Bau {
@@ -120,7 +138,7 @@ export class Sim {
 
   /** wo Vortex oder Frontposten gerade Ware annehmen */
   eingaenge(b: Bau): Eingang[] {
-    return b.art === 'vortex' ? vortexEingaenge(b.x, b.y, b.p, 1 + this.seiten[b.p].forschung.eingang)
+    return b.art === 'vortex' ? vortexEingaenge(b.x, b.y, this.front(b.p), 1 + this.seiten[b.p].forschung.eingang)
       : b.art === 'posten' ? [postenEingang(b.x, b.y, b.dir)] : [];
   }
 
@@ -282,9 +300,12 @@ export class Sim {
       if (this.tick !== e.minute * 60 * TICKS_PRO_SEKUNDE) continue;
       for (const b of this.bauten.values()) if (b.uebung) b.uebung = e.stufe;
       for (const l of e.neu) {
-        const n = GEBAEUDE.posten.breit, x = W - l.x - n, y = H - l.y - n;
-        const fs = felder('posten', x, y, 0)!;
-        if (fs.every((f) => !this.belegt[f] && !this.loch[f] && this.gebiet.besitzer(f) === 2)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
+        // die Lagen gelten für die Standardkarte: hier als "so weit nach vorn, so weit zur Seite" vom eigenen Vortex
+        const [vx, vy] = this.lagen[1], d = this.front(1), q = richtung(d + 1);
+        const vor = l.x - KARTE.vortex.x, seite = l.y - KARTE.vortex.y;
+        const x = vx + vor * DX[d] + seite * DX[q], y = vy + vor * DY[d] + seite * DY[q];
+        const fs = felder('posten', x, y, 0);
+        if (fs?.every((f) => !this.belegt[f] && !this.loch[f] && this.gebiet.besitzer(f) === 2)) this.setze('posten', 1, x, y, 0).uebung = e.stufe;
       }
     }
   }
