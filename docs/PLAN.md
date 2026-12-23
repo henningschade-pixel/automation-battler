@@ -404,7 +404,7 @@ Der Plan ist ohne weitere Antworten umsetzbar. Diese Punkte sind Auslegungen und
 |---|---|---|---|
 | „Splitter“ | beides: Zerschneider für Formen und Verteiler für Bänder | nur eines davon | Etappe 2 |
 | Farbe | kommt als Ware über das Band | Rohre wie in Shapez 2 | Etappe 2 |
-| Zielformen | je Partie neu ausgelost, auch die Bauschritte (Henning, 23.12.2026) | fünf feste Formen | erledigt |
+| Zielformen | je Partie neu ausgelost, auch die Bauschritte; Kreis und Quadrat bleiben Grundformen, Stern und Grün kommen erst später (Henning, 23.12.2026) | fünf feste Formen | erledigt |
 | Filter | ja (Henning, 23.12.2026: gegen Stau durch falsche Formen) | kein Filter | erledigt |
 | Brücke statt Untergrund | Brücke, Länge im Vortex ausbaubar (Henning, 23.12.2026) | Tunnel wie in 0.30 | erledigt |
 | Limits | nur Frontposten, 1 bis 10 | auch Transport begrenzen | Etappe 4 |
