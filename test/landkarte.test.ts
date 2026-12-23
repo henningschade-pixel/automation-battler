@@ -57,7 +57,7 @@ describe('Karte zeichnen', () => {
     expect(zeichen(g, 20, 10)).toBe('b');
     expect(zeichen(g, 180 - 1 - 20, 36 - 1 - 10)).toBe('b');
     // breiter ziehen verdoppelt nichts: nur die Hälfte von Blau zählt, die andere ist ihr Spiegelbild
-    const breit = neueMasse(standardVorlage(), 108, 60), zahl = (t: string) => [...t].filter((z) => z === 'S').length;
+    const breit = neueMasse(standardVorlage(), 144, 84), zahl = (t: string) => [...t].filter((z) => z === 'S').length;
     expect(zahl(breit.felder)).toBe(zahl(standardVorlage().felder));
     // steht Blau rechts, bleibt seine Hälfte am rechten Rand
     const rechts = beispiel('links');
