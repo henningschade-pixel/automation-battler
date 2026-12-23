@@ -1,13 +1,14 @@
 // Hauptmenü und Anleitung. Zeichnet nur; was ein Klick bewirkt, bestimmt der Aufrufer.
-import { KI_PROFILE, Profil, SIEG } from '../config';
+import { KI_PROFILE, Profil, Sieg, SIEG } from '../config';
 import type { Gegner, Spieler } from '../protokoll';
 
-export interface Wahl { blau: Spieler; rot: Gegner }
+export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg }
 
 export interface Lage {
   wahl: Wahl;
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
   raum: string | null; // Code der laufenden Online-Partie
+  sieg: Sieg; // Siegbedingung der laufenden Partie, sonst die gewählte
   rezepte: () => string; // Liste der Zielformen der laufenden Partie
 }
 
@@ -15,6 +16,7 @@ export interface Taten {
   lage(): Lage;
   umgeschaltet(): void; // Menü geöffnet oder geschlossen
   starte(wahl: Wahl): void;
+  waehleSieg(sieg: Sieg): void;
   online(): void;
   neuImRaum(): void;
 }
@@ -29,7 +31,29 @@ const GEGNER: Record<Gegner, [name: string, text: string]> = {
   oekonom: [KI_PROFILE.oekonom.name, 'Baut mehr und schnellere Fabriken.'],
 };
 
-const MINUTEN = SIEG.wert;
+/** je Art: Name, Erklärung und die Werte zur Auswahl (bei Zeit Minuten, bei Gebiet Prozent) */
+const SIEGE: Record<Sieg['art'], { name: string; text: string; werte: number[]; wort: (w: number) => string }> = {
+  zeit: { name: 'Zeit', text: 'Am Ende zählt, wer mehr Gebiet hält.', werte: [20, 30, SIEG.wert, 60], wort: (w) => `${w} Minuten` },
+  gebiet: { name: 'Gebiet', text: 'Wer zuerst den Anteil der Karte hält.', werte: [40, 50, 60, 70], wort: (w) => `${w} %` },
+  zerstoerung: { name: 'Zerstörung', text: 'Ohne Grenze, bis ein Vortex fällt.', werte: [], wort: () => '' },
+};
+const vorgabe = (art: Sieg['art']): Sieg => ({ art, wert: art === SIEG.art ? SIEG.wert : (SIEGE[art].werte[2] ?? 0) });
+
+export function siegSatz({ art, wert }: Sieg) {
+  const weg = 'Du gewinnst, wenn der gegnerische Vortex fällt';
+  if (art === 'zeit') return `${weg}, oder nach ${wert} Minuten mit mehr Gebiet.`;
+  if (art === 'gebiet') return `${weg} oder du als Erster ${wert} % der Karte hältst.`;
+  return `${weg}. Ein Zeitlimit gibt es nicht.`;
+}
+
+/** gemerkte Wahl aus dem Browser; Unbrauchbares wird zum Standard */
+export function leseSieg(text: string | null): Sieg {
+  try {
+    const s = JSON.parse(text ?? '') as Sieg;
+    if (s.art === 'zerstoerung' || SIEGE[s.art]?.werte.includes(s.wert)) return { art: s.art, wert: s.wert };
+  } catch { /* nichts oder Unlesbares gemerkt */ }
+  return { ...SIEG };
+}
 
 const TASTEN: [string[], string][] = [
   [['1–0', 'Q'], 'Gebäude wählen'],
@@ -47,7 +71,16 @@ const TASTEN: [string[], string][] = [
 
 const knopf = (tat: string, text: string, klasse = '') => `<button data-tat="${tat}" class="${klasse}">${text}</button>`;
 const auswahl = (name: string, gewaehlt: string, werte: [string, string, string][]) =>
-  `<div class="wahl" role="radiogroup">${werte.map(([w, n, t]) => `<label><input type="radio" name="${name}" value="${w}"${w === gewaehlt ? ' checked' : ''}><b>${n}</b><small>${t}</small></label>`).join('')}</div>`;
+  `<div class="wahl${werte.length === 3 ? ' drei' : ''}" role="radiogroup">${werte.map(([w, n, t]) => `<label><input type="radio" name="${name}" value="${w}"${w === gewaehlt ? ' checked' : ''}><b>${n}</b><small>${t}</small></label>`).join('')}</div>`;
+
+const siegWahl = ({ art, wert }: Sieg) => {
+  const arten = Object.entries(SIEGE).map(([w, s]): [string, string, string] => [w, s.name, s.text]);
+  const { werte, wort } = SIEGE[art];
+  const wertWahl = werte.length
+    ? `<div class="werte" role="radiogroup" aria-label="${SIEGE[art].name}">${werte.map((w) => `<label><input type="radio" name="wert" value="${w}"${w === wert ? ' checked' : ''}><span>${wort(w)}</span></label>`).join('')}</div>`
+    : '';
+  return `<h3>Sieg durch</h3>${auswahl('sieg', art, arten)}${wertWahl}`;
+};
 
 export function baueMenue(el: HTMLElement, t: Taten) {
   const blatt = el.querySelector<HTMLElement>('.blatt')!;
@@ -60,10 +93,11 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     const kopf = `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>`;
     const weiter = laeuft ? knopf('weiter', 'Weiterspielen', 'haupt gross') : '';
     if (raum)
-      return `${kopf}${weiter}<div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>`;
+      return `${kopf}${weiter}<div class="abschnitt">${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>`;
     const rot = wahl.rot;
     return `${kopf}${weiter}
       <div class="abschnitt"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
+      ${siegWahl(wahl.sieg)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
       <div class="abschnitt"><div class="reihe links">${knopf('online', 'Zu zweit online')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div>
       <p class="unter"><a href="../">Zum bisherigen Spiel</a></p></div>`;
@@ -75,14 +109,16 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     return `<div><h2>KI-Duell</h2><p class="unter">Zwei KIs spielen gegeneinander, du schaust zu.</p></div>
       <h3 style="color:var(--blau)">Blau</h3>${auswahl('blau', ki(wahl.blau), profile)}
       <h3 style="color:var(--rot)">Rot</h3>${auswahl('rot', ki(wahl.rot), profile)}
+      ${siegWahl(wahl.sieg)}
       <div class="reihe">${knopf('duellStart', 'Duell starten', 'haupt gross')}${knopf('haupt', 'Zurück', 'gross')}</div>`;
   }
 
-  function hilfe({ rezepte, laeuft }: Lage) {
+  function hilfe({ rezepte, laeuft, sieg }: Lage) {
     const inhalt: Record<Reiter, string> = {
       ziel: `<p>Fördere Formen, verarbeite sie und liefere die <b>Zielformen</b> oben links.</p>
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
-        <p>Du gewinnst, wenn der gegnerische Vortex fällt, oder nach ${MINUTEN} Minuten mit mehr Gebiet.</p>
+        <p>${siegSatz(sieg)}</p>
+        <p>Die dunklen Löcher in der Karte lassen sich nicht bebauen. Hinüber kommst du erst mit einer ausgebauten Brücke, außen herum geht es immer.</p>
         <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>`,
       formen: laeuft ? `<p class="unter">So entstehen die Zielformen dieser Partie:</p><ol class="rezepte">${rezepte()}</ol>` : '<p>Jede Partie lost neue Zielformen aus. Die Bauschritte findest du im Spiel hier oder mit einem Klick auf eine Zielform oben links.</p>',
       tasten: `<dl class="tasten">${TASTEN.map(([k, text]) => `<dt>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${text}</dd>`).join('')}</dl>`,
@@ -106,6 +142,21 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   const zu = () => schalte(false);
   const gewaehlt = (name: string) => blatt.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
 
+  // die Siegbedingung gilt sofort als gewählt, auch wenn es danach online weitergeht
+  blatt.addEventListener('change', (e) => {
+    const { name, value } = e.target as HTMLInputElement;
+    if (name !== 'sieg' && name !== 'wert') return;
+    const alt = t.lage().wahl.sieg;
+    t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
+    // Gegnerwahl behalten: nur den Block der Siegbedingung neu zeichnen
+    if (name === 'sieg') {
+      const gemerkt = [...blatt.querySelectorAll<HTMLInputElement>('input[name="rot"]:checked, input[name="blau"]:checked')].map((i) => [i.name, i.value]);
+      male();
+      for (const [n, w] of gemerkt) blatt.querySelector<HTMLInputElement>(`input[name="${n}"][value="${w}"]`)!.checked = true;
+      blatt.querySelector<HTMLInputElement>(`input[name="sieg"][value="${value}"]`)!.focus();
+    }
+  });
+
   blatt.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
@@ -113,8 +164,9 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     const tat = b.dataset.tat!;
     if (tat === 'haupt' || tat === 'duell' || tat === 'hilfe') return zeige(tat);
     // die Wahl lesen, bevor das Menü schließt
-    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gewaehlt('rot') as Gegner }
-      : tat === 'duellStart' ? { blau: gewaehlt('blau') as Profil, rot: gewaehlt('rot') as Profil } : null;
+    const { sieg } = t.lage().wahl;
+    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gewaehlt('rot') as Gegner, sieg }
+      : tat === 'duellStart' ? { blau: gewaehlt('blau') as Profil, rot: gewaehlt('rot') as Profil, sieg } : null;
     zu();
     if (w) t.starte(w);
     else if (tat === 'online') t.online();
