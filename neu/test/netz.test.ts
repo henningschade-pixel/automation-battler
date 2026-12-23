@@ -86,5 +86,6 @@ describe('Fehlermeldung beim Mitspielen', () => {
     expect(warumNicht({ srv: 'x', err: 'peer-unavailable' })).toContain('kein Raum offen');
     expect(warumNicht({ srv: 'x', ice: 'failed' })).toContain('direkte Verbindung');
     expect(warumNicht({ srv: 'x' })).toContain('antwortet nicht');
+    expect(warumNicht({ srv: 'x', antwort: true })).toContain('direkte Verbindung');
   });
 });
