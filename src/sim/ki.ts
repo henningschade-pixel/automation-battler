@@ -1,7 +1,7 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, VORTEX_PLAETZE, KI_EINGAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, MASCHINEN_PLUS } from '../config';
 import { postenEingang, RAND_STELLEN, ueblich, vortexEingaenge } from './anschluss';
-import { BAUPLAENE, Bauplan, gedreht, planAb, Zutat } from './bauplan';
+import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
@@ -11,7 +11,7 @@ type Setzen = Extract<Befehl, { t: 'place' | 'dig' }>;
 /** Was zusammen gebaut wurde und zusammen repariert oder abgerissen wird */
 interface Gruppe { befehle: Setzen[]; fehltSeit: number }
 /** Ein Modul in einer Linie, mit seinen Zuleitungen */
-interface Modul extends Gruppe { stufe: number; plan: Bauplan; x: number; y: number; zuleitungen: (Gruppe | null)[] }
+interface Modul extends Gruppe { stufe: number; breite: number; plan: Bauplan; x: number; y: number; zuleitungen: (Gruppe | null)[] }
 interface Abnehmer extends Gruppe { art: 'vortex' | 'posten'; posten?: Gruppe; muendet?: Abnehmer }
 interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
 
@@ -92,7 +92,7 @@ export class KI {
     if (this.linien.some((l, i) => this.versuche(s, `ab${i}`, () => this.verteile(s, l, i)))) return true;
     // 3. noch eine Linie
     // erst wenige Linien und die ausbauen: viele kurze Linien verstellen den Platz für die höheren Stufen
-    if (this.linien.length < Math.min(KI_PROFILE[this.profil].linien, 2 * s.stufe(this.p) + 4) && this.versuche(s, 'linie', () => this.neueLinie(s))) return true;
+    if (this.linien.length < Math.min(KI_PROFILE[this.profil].linien, s.stufe(this.p) + 1) && this.versuche(s, 'linie', () => this.neueLinie(s))) return true;
     return false;
   }
 
@@ -132,12 +132,16 @@ export class KI {
   }
 
   /**
-   * Jede Linie beliefert genau einen Abnehmer: ein Verteiler gäbe sonst dem Vortex, der alles sofort nimmt, den
-   * größten Teil, und die Frontposten hungerten. Erst die Vortex-Linien des Profils, dann je Posten eine Linie.
+   * So viele Abnehmer, wie die Linie voll beliefern kann: der Verteiler gibt jedem gleich viel, ein satter
+   * Frontposten lässt seinen Anteil den anderen. Erst die Vortex-Linien des Profils, dann die Posten.
    */
   private verteile(s: Sim, l: Linie, i: number): boolean {
-    if (l.abnehmer.length) return false;
-    const m = l.module[l.module.length - 1];
+    const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
+    const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
+    const traegt = (m.breite * jeMinute(GEBAEUDE.extraktor.takt) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
+    const platz = Math.max(1, Math.min(3, Math.floor(traegt / jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))));
+    if (l.abnehmer.length >= platz) return false;
+    if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
     const zuerstPosten = (s.posten(this.p) === 0 && amVortex > 0) || (amVortex >= KI_PROFILE[this.profil].vortexLinien && s.posten(this.p) < 1 + s.seiten[this.p].forschung.posten);
     if (zuerstPosten && this.zumPosten(s, l, m)) return true;
@@ -366,24 +370,36 @@ export class KI {
     return [0, 1, 2, 3].map((d) => ({ f: nachbar(v, d), d }));
   }
 
+  /** Ein Block aus möglichst vielen gleichen Maschinen nebeneinander; passt er nirgends, ein schmalerer */
   private baueModul(s: Sim, stufe: number, vor: Modul | null): Modul | null {
     if (stufe > 1 && !vor) return null;
     const basis = planFuer(s, stufe);
     if (planAb(basis) > s.stufe(this.p)) return null;
-    // Wohin es zieht: zur Vorstufe und zu den Vorkommen
+    // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
+    let hoechstens = vor?.breite ?? Infinity;
     for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
-      const q = this.quellen(s, ware(s, stufe, e.zutat))[0];
-      if (q === undefined) return null;
-      anker.push(q);
+      const q = this.quellen(s, ware(s, stufe, e.zutat));
+      if (!q.length) return null;
+      anker.push(q[0]);
+      hoechstens = Math.min(hoechstens, q.length);
     }
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen Platz lassen, auch vor den noch nicht erforschten
     const v = s.vortex(this.p);
     for (const e of vortexEingaenge(v.x, v.y, s.front(this.p), VORTEX_PLAETZE.length)) sperre.add(nachbar(e.f, gegen(e.d)));
+    for (const breite of KI_BREITEN) {
+      if (breite > hoechstens) continue;
+      const m = this.setzeBlock(s, stufe, vor, parallel(basis, breite), breite, anker, sperre);
+      if (m) return m;
+    }
+    return null;
+  }
+
+  private setzeBlock(s: Sim, stufe: number, vor: Modul | null, block: Bauplan, breite: number, anker: number[], sperre: Set<number>): Modul | null {
     const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
     for (let n = 0; n < 4; n++) {
-      const plan = gedreht(basis, n);
+      const plan = gedreht(block, n);
       for (let y = 1; y + plan.hoch < H; y += 2)
         for (let x = 1; x + plan.breit < W; x += 2) {
           let wert = 0;
@@ -392,53 +408,73 @@ export class KI {
         }
     }
     plaetze.sort((a, b) => a.wert - b.wert || a.n - b.n || this.rang(feld(a.x, a.y)) - this.rang(feld(b.x, b.y)));
+    const rand = this.vorkommenRand(s);
     let versuche = 0;
     for (const { x, y, n, plan } of plaetze) {
       // rundherum ein Feld Luft, hinter den Eingängen zwei
       let frei = true;
       for (let j = -1; j <= plan.hoch && frei; j++)
-        for (let i = -1; i <= plan.breit && frei; i++) frei = inKarte(x + i, y + j) && this.nutzbar(s, feld(x + i, y + j)) && !sperre.has(feld(x + i, y + j)) && !this.vorkommenRand(s)[feld(x + i, y + j)];
-      const hinten = plan.eingaenge.map((e) => [x + e.x - DX[n], y + e.y - DY[n]] as const);
-      frei &&= hinten.every(([a, b]) => inKarte(a - DX[n], b - DY[n]) && this.nutzbar(s, feld(a, b)) && this.nutzbar(s, feld(a - DX[n], b - DY[n])));
+        for (let i = -1; i <= plan.breit && frei; i++) frei = inKarte(x + i, y + j) && this.nutzbar(s, feld(x + i, y + j)) && !sperre.has(feld(x + i, y + j)) && !rand[feld(x + i, y + j)];
+      frei &&= plan.eingaenge.every((e) => [1, 2].every((k) => {
+        const a = x + e.x - k * DX[e.dir], b = y + e.y - k * DY[e.dir];
+        return inKarte(a, b) && this.nutzbar(s, feld(a, b));
+      }));
       if (!frei) continue;
-      const befehle: Setzen[] = plan.teile.map((q) => ({ t: 'place', p: this.p, art: q.art, x: x + q.x, y: y + q.y, dir: q.dir, spiegel: q.spiegel }));
+      const befehle: Setzen[] = [
+        ...plan.teile.map((q): Setzen => ({ t: 'place', p: this.p, art: q.art, x: x + q.x, y: y + q.y, dir: q.dir, spiegel: q.spiegel })),
+        ...plan.bruecken.map((q): Setzen => ({ t: 'dig', p: this.p, x0: x + q.x0, y0: y + q.y0, x1: x + q.x1, y1: y + q.y1, dir: q.dir })),
+      ];
       if (!this.baue(s, befehle)) continue;
-      const m: Modul = { stufe, plan, x, y, befehle, fehltSeit: 0, zuleitungen: [] };
-      if (this.verbinde(s, m, vor, n)) return m;
+      const m: Modul = { stufe, breite, plan, x, y, befehle, fehltSeit: 0, zuleitungen: [] };
+      if (this.verbinde(s, m, vor)) return m;
       this.reisseModul(s, m);
-      if (++versuche >= 6) break;
+      if (++versuche >= 4) break;
     }
     return null;
   }
 
-  private verbinde(s: Sim, m: Modul, vor: Modul | null, n: number): boolean {
+  private verbinde(s: Sim, m: Modul, vor: Modul | null): boolean {
     const stummel = m.plan.eingaenge.map((e) => feld(m.x + e.x, m.y + e.y));
     // Platz vor den noch offenen Eingängen freihalten
-    const offen = new Set(stummel.map((f) => nachbar(f, gegen(n))));
+    const offen = new Set(m.plan.eingaenge.map((e, i) => nachbar(stummel[i], gegen(e.dir))));
     for (let i = 0; i < stummel.length; i++) {
       const e = m.plan.eingaenge[i];
-      offen.delete(nachbar(stummel[i], gegen(n)));
-      const starts: Start[] = [];
-      if (e.zutat === 'vorstufe') starts.push(...this.ausgaenge(vor!));
-      else
+      offen.delete(nachbar(stummel[i], gegen(e.dir)));
+      const ziel = new Set([stummel[i]]);
+      if (e.zutat === 'vorstufe') {
+        const weg = this.weg(s, this.ausgaenge(vor!), ziel, offen, gegen(e.dir));
+        if (!weg || !this.baue(s, weg.befehle)) return false;
+        m.zuleitungen.push({ befehle: weg.befehle, fehltSeit: 0 });
+        continue;
+      }
+      // ein Extraktor je Maschine: der erste Weg führt zum Stummel, die weiteren münden seitlich ein
+      const baender = new Map<number, number>(); // Feld eines Zubands -> seine Richtung
+      for (let k = 0; k < m.breite; k++) {
+        const starts: Start[] = [];
         for (const q of this.quellen(s, ware(s, m.stufe, e.zutat)))
           for (let d = 0; d < 4; d++) starts.push({ f: nachbar(q, d), d, quelle: q });
-      const weg = this.weg(s, starts, new Set([stummel[i]]), offen, gegen(n));
-      if (!weg) return false;
-      const befehle: Setzen[] = weg.quelle === undefined ? weg.befehle
-        : [{ t: 'place', p: this.p, art: 'extraktor', x: weg.quelle % W, y: Math.floor(weg.quelle / W), dir: weg.startDir }, ...weg.befehle];
-      if (!this.baue(s, befehle)) return false;
-      m.zuleitungen.push({ befehle, fehltSeit: 0 });
+        const weg = k ? this.weg(s, starts, new Set(baender.keys()), offen, -1, undefined, baender)
+          : this.weg(s, starts, ziel, offen, gegen(e.dir));
+        const befehle: Setzen[] = !weg || weg.quelle === undefined ? []
+          : [{ t: 'place', p: this.p, art: 'extraktor', x: weg.quelle % W, y: Math.floor(weg.quelle / W), dir: weg.startDir }, ...weg.befehle];
+        if (!befehle.length || !this.baue(s, befehle)) {
+          if (2 * k < m.breite) return false; // halb leer lohnt nicht: dann lieber schmaler
+          break;
+        }
+        m.zuleitungen.push({ befehle, fehltSeit: 0 });
+        for (const c of befehle) if (c.t === 'place' && c.art === 'band') baender.set(feld(c.x, c.y), c.dir);
+      }
     }
     return true;
   }
 
   /**
    * Billigster Weg für ein Band von einem der Starts in ein Zielfeld, mit Untergrund über Hindernisse.
-   * verboten: Richtung, mit der nicht ins Ziel geliefert werden darf.
+   * verboten: Richtung, mit der nicht ins Ziel geliefert werden darf. quer: Zielfelder, die Bänder sind (nicht von vorn).
    */
-  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1, nur = new Map<number, number>()): Weg | null {
-    const passt = (f: number, d: number) => (nur.get(f) ?? d) === d; // Eingänge nehmen nur aus einer Richtung
+  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1, nur = new Map<number, number>(), quer?: Map<number, number>): Weg | null {
+    // Eingänge nehmen nur aus einer Richtung, Bänder nicht von vorn
+    const passt = (f: number, d: number) => (nur.get(f) ?? d) === d && !(quer?.has(f) && d === gegen(quer.get(f)!));
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
     const v = s.vortex(this.p);
@@ -485,9 +521,9 @@ export class KI {
           if (ziel.has(f) && e !== verboten && passt(f, e)) return this.zurueck(s, z, e, 0, von, sprung, start, f);
           if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + e, k + 1 + eng(f), z);
         }
-        // unter einem Hindernis durch: Einstieg hier, Ausstieg weiter vorn
+        // unter einem Hindernis durch: Einstieg hier (nicht über einem fremden Weg), Ausstieg weiter vorn
         let x = c;
-        for (let weit = 1; weit <= 10 && weit <= UNTERGRUND_LAENGE[s.seiten[this.p].forschung.tunnel] + 1; weit++) {
+        for (let weit = 1; !s.unter[c] && weit <= 10 && weit <= UNTERGRUND_LAENGE[s.seiten[this.p].forschung.tunnel] + 1; weit++) {
           x = nachbar(x, d);
           if (x < 0 || tunnelZu(x)) break;
           if (weit < 2 || !offenes(x) || sperre.has(x)) continue;

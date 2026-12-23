@@ -101,10 +101,10 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
-| Stufe 2 | Stapler, Form 2 | 150 |
-| Stufe 3 | Färber, Form 3 | 400 |
-| Stufe 4 | Form 4 | 1.100 |
-| Stufe 5 | Form 5 | 2.800 |
+| Stufe 2 | Stapler, Form 2 | 100 |
+| Stufe 3 | Färber, Form 3 | 300 |
+| Stufe 4 | Form 4 | 800 |
+| Stufe 5 | Form 5 | 1.600 |
 | Postenlimit, 9 Schritte | je ein weiterer Frontposten | 80, 160, 250, 350, 450, 600, 900, 1.300, 1.800 |
 | Bandtempo, 3 Schritte | 60 → 75 → 100 → 120 Stück/min | 200, 800, 2.500 |
 | Maschinentempo, 3 Schritte | je +25 % für Extraktor und Maschinen | 200, 800, 2.500 |

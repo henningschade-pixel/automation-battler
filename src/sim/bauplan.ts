@@ -1,5 +1,5 @@
-// Die Baupläne der KI: ein fester Grundriss je Bauart. Eingänge sind Bandstummel am Westrand, der Ausgang ist
-// ein Verteiler am Ostrand, von dem die KI zu beliebig vielen Abnehmern weiterbaut.
+// Die Baupläne der KI: ein fester Grundriss je Bauart, und parallel() stellt mehrere davon zu einem Block
+// zusammen. Eingänge sind Bandstummel, der Ausgang ist ein Verteiler, von dem die KI zu den Abnehmern weiterbaut.
 import { AB_STUFE } from '../config';
 import type { Art } from './raster';
 import type { Bauart } from './satz';
@@ -7,17 +7,19 @@ import type { Bauart } from './satz';
 export interface Teil { art: Art; x: number; y: number; dir: number; spiegel?: boolean }
 /** vorstufe: die Ware der vorigen Stufe; form und farbe: was der Schritt der Partie verlangt */
 export type Zutat = 'vorstufe' | 'form' | 'farbe';
+export interface Bruecke { x0: number; y0: number; x1: number; y1: number; dir: number }
 export interface Bauplan {
   breit: number;
   hoch: number;
   teile: Teil[];
-  eingaenge: { x: number; y: number; zutat: Zutat }[]; // Feld des Stummels, Ware läuft nach Osten hinein
+  bruecken: Bruecke[];
+  eingaenge: { x: number; y: number; dir: number; zutat: Zutat }[]; // Feld des Stummels und Laufrichtung der Ware
   ausgang: { x: number; y: number }; // der Verteiler
 }
 
 const t = (art: Art, x: number, y: number, dir = 0, spiegel = false): Teil => ({ art, x, y, dir, ...(spiegel ? { spiegel } : {}) });
 const band = (x: number, y: number, dir = 0) => t('band', x, y, dir);
-const ein = (y: number, zutat: Zutat) => ({ x: 0, y, zutat });
+const ein = (y: number, zutat: Zutat) => ({ x: 0, y, dir: 0, zutat });
 
 /**
  * Ein Stück (Hälfte) auf die Vorstufe: Die Vorstufe läuft oben in den linken Eingang des Staplers (unten im Stapel),
@@ -36,24 +38,27 @@ function haelfte(seite: 'ost' | 'west' | 'sued', farbig: boolean): Bauplan {
     teile.push(t('faerber', 1, zeile, 0, w), band(0, w ? 1 : 2));
     eingaenge.push(ein(w ? 1 : 2, 'farbe'));
   }
-  return { breit: ende + 2, hoch: 3, teile, eingaenge, ausgang: { x: ende + 1, y: 0 } };
+  return { breit: ende + 2, hoch: 3, teile, bruecken: [], eingaenge, ausgang: { x: ende + 1, y: 0 } };
 }
 
 export const BAUPLAENE: Record<Bauart, Bauplan> = {
   halb: {
     breit: 3, hoch: 2,
+    bruecken: [],
     teile: [band(0, 0), t('zerschneider', 1, 0), t('muell', 2, 1), t('verteiler', 2, 0)],
     eingaenge: [ein(0, 'form')],
     ausgang: { x: 2, y: 0 },
   },
   viertel: {
     breit: 5, hoch: 2,
+    bruecken: [],
     teile: [band(0, 0), t('zerschneider', 1, 0), t('muell', 2, 1), t('rotor', 2, 0), t('zerschneider', 3, 0), t('muell', 4, 1), t('verteiler', 4, 0)],
     eingaenge: [ein(0, 'form')],
     ausgang: { x: 4, y: 0 },
   },
   faerben: {
     breit: 3, hoch: 2,
+    bruecken: [],
     teile: [band(0, 0), band(0, 1), t('faerber', 1, 0), t('verteiler', 2, 0)],
     eingaenge: [ein(0, 'vorstufe'), ein(1, 'farbe')],
     ausgang: { x: 2, y: 0 },
@@ -66,12 +71,14 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
   suedFarbig: haelfte('sued', true),
   ganz: {
     breit: 3, hoch: 2,
+    bruecken: [],
     teile: [band(0, 0), band(0, 1), t('stapler', 1, 0), t('verteiler', 2, 0)],
     eingaenge: [ein(0, 'vorstufe'), ein(1, 'form')],
     ausgang: { x: 2, y: 0 },
   },
   ganzFarbig: {
     breit: 4, hoch: 3,
+    bruecken: [],
     teile: [band(0, 0), band(1, 0), band(0, 1), band(0, 2), t('faerber', 1, 1), t('stapler', 2, 0), t('verteiler', 3, 0)],
     eingaenge: [ein(0, 'vorstufe'), ein(1, 'form'), ein(2, 'farbe')],
     ausgang: { x: 3, y: 0 },
@@ -81,6 +88,49 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
 /** Stufe, ab der alle Teile des Plans erforscht sind */
 export const planAb = (p: Bauplan) => Math.max(1, ...p.teile.map((q) => AB_STUFE[q.art] ?? 1));
 
+/**
+ * k gleiche Grundrisse untereinander. Jede Zutat kommt auf einem eigenen senkrechten Band von oben, ein Verteiler
+ * je Maschine zweigt ab (über fremde Zubänder per Brücke); die Ausgänge münden rechts in ein gemeinsames Band.
+ */
+export function parallel(p: Bauplan, k: number): Bauplan {
+  const h = p.hoch, spalte = (i: number) => 3 * i; // Zubänder mit zwei Feldern Abstand: Platz für die Brücken
+  const links = spalte(p.eingaenge.length - 1) + 2; // hier beginnen die Maschinen
+  const rechts = links + p.ausgang.x + 1; // Sammelband
+  const teile: Teil[] = [], bruecken: Bruecke[] = [];
+  for (let c = 0; c < k; c++)
+    for (const q of p.teile) {
+      const ausgabe = q.x === p.ausgang.x && q.y === p.ausgang.y;
+      teile.push(ausgabe ? band(links + q.x, 1 + c * h + q.y) : { ...q, x: links + q.x, y: 1 + c * h + q.y });
+    }
+  const unten = p.eingaenge.map((e) => 1 + (k - 1) * h + e.y); // letzte Zeile je Zuband
+  p.eingaenge.forEach((e, i) => {
+    teile.push(band(spalte(i), 0, 1));
+    for (let y = 1; y <= unten[i]; y++) {
+      const abzweig = y >= 1 + e.y && (y - 1 - e.y) % h === 0;
+      if (!abzweig) { teile.push(band(spalte(i), y, 1)); continue; }
+      teile.push(y < unten[i] ? t('verteiler', spalte(i), y) : band(spalte(i), y));
+      for (let x = spalte(i) + 1; x < links; x++) {
+        const j = p.eingaenge.findIndex((_, j) => j > i && spalte(j) === x + 1 && y <= unten[j]);
+        if (j < 0) teile.push(band(x, y));
+        else {
+          bruecken.push({ x0: x, y0: y, x1: x + 2, y1: y, dir: 0 });
+          x += 2;
+        }
+      }
+    }
+  });
+  const ende = 2 + (k - 1) * h;
+  for (let y = 1; y < ende; y++) teile.push(band(rechts, y, 1));
+  teile.push(t('verteiler', rechts, ende));
+  return {
+    breit: rechts + 1,
+    hoch: Math.max(ende, ...unten) + 1,
+    teile, bruecken,
+    eingaenge: p.eingaenge.map((e, i) => ({ x: spalte(i), y: 0, dir: 1, zutat: e.zutat })),
+    ausgang: { x: rechts, y: ende },
+  };
+}
+
 /** n Vierteldrehungen im Uhrzeigersinn, danach wieder an (0, 0) geschoben */
 export function gedreht(p: Bauplan, n: number): Bauplan {
   for (let i = 0; i < n; i++) {
@@ -88,7 +138,11 @@ export function gedreht(p: Bauplan, n: number): Bauplan {
     p = {
       breit: p.hoch, hoch: p.breit,
       teile: p.teile.map((q) => ({ ...punkt(q), dir: (q.dir + 1) % 4 })),
-      eingaenge: p.eingaenge.map(punkt),
+      bruecken: p.bruecken.map((q) => {
+        const a = punkt({ x: q.x0, y: q.y0 }), e = punkt({ x: q.x1, y: q.y1 });
+        return { x0: a.x, y0: a.y, x1: e.x, y1: e.y, dir: (q.dir + 1) % 4 };
+      }),
+      eingaenge: p.eingaenge.map((e) => ({ ...punkt(e), dir: (e.dir + 1) % 4 })),
       ausgang: punkt(p.ausgang),
     };
   }

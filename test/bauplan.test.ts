@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BAUPLAENE, gedreht, planAb } from '../src/sim/bauplan';
+import { BAUPLAENE, gedreht, parallel, planAb } from '../src/sim/bauplan';
 import { code, parse } from '../src/sim/formen';
-import { DX, DY } from '../src/sim/raster';
+import { DX, DY, gegen } from '../src/sim/raster';
 import { farbStelle, FOLGEN, KLASSISCH, Schritt, stufenWaren, Typ } from '../src/sim/satz';
 import { baue, lauf, leer, quelle } from './hilfen';
 
@@ -29,7 +29,48 @@ for (const schritte of FOLGEN) {
   schritte.forEach((q, i) => faelle.set(`${i + 1} ${q.bau} ${q.form ?? ''} auf ${i ? code(waren[i - 1]) : '-'}`, [q, i ? waren[i - 1] : 0, i + 1, waren[i]]));
 }
 
+/** k Maschinen nebeneinander mit k Quellen je Zuband: Stück je Minute und Ware am Ausgang */
+function block(schritt: Schritt, vor: number, stufe: number, k: number, n: number) {
+  const s = leer(), p = gedreht(parallel(BAUPLAENE[schritt.bau], k), n), ax = 30, ay = 20;
+  for (const q of p.teile) s.anwenden({ t: 'place', p: 0, art: q.art, x: ax + q.x, y: ay + q.y, dir: q.dir, spiegel: q.spiegel });
+  for (const q of p.bruecken) s.anwenden({ t: 'dig', p: 0, x0: ax + q.x0, y0: ay + q.y0, x1: ax + q.x1, y1: ay + q.y1, dir: q.dir });
+  for (const e of p.eingaenge) {
+    const ware = e.zutat === 'vorstufe' ? vor : e.zutat === 'form' ? parse(`${FORMEN[schritt.form!]}u`.repeat(4)) : FARBEN[farbStelle(stufe)];
+    const seite = (e.dir + 1) % 4; // die Quellen stehen quer an einem Zulauf hinter dem Stummel
+    for (let i = 1; i <= k; i++) {
+      const x = ax + e.x - i * DX[e.dir], y = ay + e.y - i * DY[e.dir];
+      baue(s, 'band', x, y, e.dir);
+      quelle(s, ware, x + DX[seite], y + DY[seite], gegen(seite));
+    }
+  }
+  const d = (1 + n) % 4, x = ax + p.ausgang.x + DX[d], y = ay + p.ausgang.y + DY[d];
+  const ende = baue(s, 'band', x, y, d);
+  let stueck = 0, ware = 0;
+  // die ersten zwei Minuten laufen ein: erst danach zählen
+  for (let i = 0; i < 12000; i++) {
+    s.schritt();
+    if (!ende.ware) continue;
+    if (i >= 9600) stueck++, (ware = ende.ware);
+    ende.ware = 0;
+  }
+  return { jeMinute: stueck / 2, ware };
+}
+
 describe('Baupläne', () => {
+  it.each([1, 2, 4])('%i Maschinen nebeneinander liefern so viel Mal so viel', { timeout: 120000 }, (k) => {
+    const waren = stufenWaren(KLASSISCH);
+    KLASSISCH.schritte.forEach((q, i) => {
+      const r = block(q, waren[i - 1] ?? 0, i + 1, k, 0);
+      expect(code(r.ware), `Stufe ${i + 1}`).toBe(code(waren[i]));
+      expect(Math.abs(r.jeMinute - 15 * k), `Stufe ${i + 1}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it.each([1, 2, 3])('stehen auch %i-mal gedreht nebeneinander', { timeout: 120000 }, (n) => {
+    const waren = stufenWaren(KLASSISCH);
+    KLASSISCH.schritte.forEach((q, i) => expect(Math.abs(block(q, waren[i - 1] ?? 0, i + 1, 4, n).jeMinute - 60)).toBeLessThanOrEqual(2));
+  });
+
   it('liefern für jeden vorkommenden Schritt die berechnete Form', { timeout: 120000 }, () => {
     for (const [name, [q, vor, stufe, ziel]] of faelle) expect(code(liefert(q, vor, stufe, 0)), name).toBe(code(ziel));
   });
