@@ -39,17 +39,8 @@ export class Gebiet {
   }
 }
 
-/** exp(-d / reichweite) in 16-Bit-Festkomma je Zehntelfeld. Der Faktor wird einmal gerundet, dann nur multipliziert. */
-const TABELLEN = new Map<number, number[]>();
-export function falloff(reichweite: number): number[] {
-  let t = TABELLEN.get(reichweite);
-  if (t) return t;
-  const q = Math.round(Math.exp(-1 / (10 * reichweite)) * 16777216) / 16777216;
-  t = [];
-  for (let f = 1; Math.round(f * 65536) > 0; f *= q) t.push(Math.round(f * 65536));
-  TABELLEN.set(reichweite, t);
-  return t;
-}
+/** invers-quadratischer Abfall: staerke * halbwert² / (halbwert² + d²), d2 = Abstand² in Feldern. Nur ganze Zahlen */
+export const abfall = (staerke: number, halbwert: number, d2: number) => Math.trunc((staerke * halbwert * halbwert) / (halbwert * halbwert + d2));
 
 function isqrt(n: number) {
   let x = Math.floor(Math.sqrt(n));
@@ -60,12 +51,12 @@ function isqrt(n: number) {
 /** Überproportionaler Druck: P * sqrt(P / 100), damit sich Konzentration lohnt */
 const wucht = (p: number) => (p > 0 ? Math.trunc((p * isqrt(p * 100)) / 100) : 0);
 
-/** Druck eines Gebäudes in seiner Mitte (mal 10) und seine Reichweite */
+/** Druck eines Gebäudes in seiner Mitte (mal 10) und sein Halbwertsabstand */
 export function druckVon(s: Sim, b: Bau): [number, number] {
-  if (b.art === 'vortex' && !s.lebt[b.p]) return [0, VORTEX_DRUCK.reichweite];
-  if (b.art === 'vortex') return [VORTEX_DRUCK.staerke * 10, VORTEX_DRUCK.reichweite];
-  if (b.art !== 'posten' || !b.schub) return [0, FRONTPOSTEN.reichweite];
-  return [Math.trunc((FRONTPOSTEN.staerke * 10 * b.schub * b.aufbau) / (1000 * FRONTPOSTEN.aufbau)), FRONTPOSTEN.reichweite];
+  if (b.art === 'vortex' && !s.lebt[b.p]) return [0, VORTEX_DRUCK.halbwert];
+  if (b.art === 'vortex') return [VORTEX_DRUCK.staerke * 10, VORTEX_DRUCK.halbwert];
+  if (b.art !== 'posten' || !b.schub) return [0, FRONTPOSTEN.halbwert];
+  return [Math.trunc((FRONTPOSTEN.staerke * 10 * b.schub * b.aufbau) / (1000 * FRONTPOSTEN.aufbau)), FRONTPOSTEN.halbwert];
 }
 
 /** Frontposten verbrauchen Formen; die beste zuerst */
@@ -99,13 +90,12 @@ export function gebietSchritt(s: Sim) {
   const druck = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
   for (const b of s.bauten.values()) {
     if (b.art !== 'vortex' && b.art !== 'posten') continue;
-    const [staerke, reichweite] = druckVon(s, b);
+    const [staerke, halbwert] = druckVon(s, b);
     if (!staerke) continue;
-    const tabelle = falloff(reichweite), [x, y] = bauMitte(b), eigener = druck[s.teams[b.p]];
+    const [x, y] = bauMitte(b), eigener = druck[s.teams[b.p]];
     for (let z = 0; z < zonen; z++) {
       const [a, c] = mitten[z];
-      const d = isqrt(100 * ((a - x) ** 2 + (c - y) ** 2)); // in Zehntelfeldern
-      if (d < tabelle.length) eigener[z] += Math.trunc((staerke * tabelle[d]) / 65536);
+      eigener[z] += abfall(staerke, halbwert, (a - x) ** 2 + (c - y) ** 2);
     }
   }
   let gewechselt = false;

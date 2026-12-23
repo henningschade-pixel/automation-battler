@@ -1,6 +1,6 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { FRONTPOSTEN, GEBIET } from '../config';
+import { FRONTPOSTEN, POSTEN_RINGE, GEBIET } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
@@ -389,7 +389,12 @@ export class Karte {
     this.oben.removeChildren().forEach((c) => c.destroy());
     const g = new Graphics();
     this.oben.addChild(g);
-    if (reichweite) g.circle((reichweite[0] + 0.5) * T, (reichweite[1] + 0.5) * T, FRONTPOSTEN.reichweite * T).stroke({ width: 3, color: 0x3aa0ff, alpha: 0.5 });
+    // Wirkung des Frontpostens: Ringe, wo sein Druck auf 1/n gefallen ist, nach außen blasser
+    if (reichweite)
+      POSTEN_RINGE.forEach((n, i) => {
+        const x = (reichweite[0] + 0.5) * T, y = (reichweite[1] + 0.5) * T, radius = FRONTPOSTEN.halbwert * Math.sqrt(n - 1) * T;
+        g.circle(x, y, radius).fill({ color: 0x3aa0ff, alpha: 0.05 }).stroke({ width: 4 - i, color: 0x3aa0ff, alpha: [0.85, 0.5, 0.25][i] });
+      });
     for (const f of weg) g.circle(((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, 5).fill({ color: 0x3aa0ff, alpha: 0.9 });
     for (const q of geister) {
       const breit = q.art === 'zerschneider' || q.art === 'stapler' || q.art === 'faerber' ? 2 : 1;

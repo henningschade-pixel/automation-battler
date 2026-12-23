@@ -78,8 +78,6 @@ describe('Gleichlauf', () => {
     const dateien = import.meta.glob('../src/sim/*.ts', { query: '?raw', import: 'default', eager: true });
     expect(Object.keys(dateien).length).toBeGreaterThan(5);
     for (const [name, text] of Object.entries(dateien))
-      // einzige Ausnahme: die auf 24 Bit gerundete Abfalltabelle in gebiet.ts
-      expect((text as string).replace('Math.round(Math.exp(-1 / (10 * reichweite)) * 16777216) / 16777216', ''), name)
-        .not.toMatch(/Math\.(random|sin|cos|exp|hypot)|\bDate\b/);
+      expect(text as string, name).not.toMatch(/Math\.(random|sin|cos|exp|hypot)|\bDate\b/);
   });
 });
