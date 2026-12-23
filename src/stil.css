@@ -57,8 +57,9 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 /* Bei Zeitlimit: je Team ein Balken ab demselben Nullpunkt, zum Vergleichen */
 #stapel { grid-column: 1 / -1; display: grid; grid-template-columns: fit-content(40%) 1fr auto; gap: 4px 10px; align-items: center; }
 #stapel .seite { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#stapel .bahn { height: 10px; border-radius: 5px; overflow: hidden; background: var(--nacht); }
-#stapel .bahn i { display: block; height: 100%; }
+#stapel .bahn { position: relative; height: 10px; border-radius: 5px; background: var(--nacht); }
+#stapel .bahn i { display: block; height: 100%; border-radius: 5px; }
+#stapel .bahn b { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: var(--papier); }
 #stapel .wert { font: 500 13px var(--titel); text-align: right; font-variant-numeric: tabular-nums; }
 #front.stapelt > .seite, #front.stapelt > .leiste { display: none; }
 .leiste { position: relative; }
@@ -68,10 +69,10 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #marke1 { background: var(--rot); }
 #name0 { color: var(--blau); }
 #name1 { color: var(--rot); }
-#anteil { height: 14px; border-radius: 7px; overflow: hidden; background: var(--nacht); display: flex; justify-content: space-between; }
+#anteil { height: 14px; border-radius: 7px; overflow: hidden; background: var(--nacht); display: flex; }
 #anteil i { display: block; height: 100%; transition: width 0.3s linear; }
 /* zu zweit von beiden Seiten aufeinander zu, mit mehr Teams nebeneinander */
-#anteil.viele { justify-content: flex-start; }
+#anteil:not(.viele) i:nth-child(2) { margin-left: auto; }
 .lobby { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .lobby li { display: grid; grid-template-columns: 14px minmax(0, 1fr) 7.5em; align-items: center; gap: 10px; text-align: left; }
 .lobby li > span { display: flex; align-items: center; gap: 8px; min-width: 0; }

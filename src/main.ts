@@ -691,17 +691,21 @@ function zeigeNamen() {
   $('anteil').classList.toggle('viele', liste.length > 2);
 }
 let stapelText = '';
-/** Gebietsleiste: ein Abschnitt je Team, bei Zeitlimit stattdessen ein Balken je Team untereinander */
-function zeigeAnteil(herr: number[], art: Sieg['art']) {
+/**
+ * Gebietsleiste: zwei Teams wachsen von ihrem Rand aufeinander zu. Zum Vergleichen (Zeitlimit) und beim
+ * Gebietsziel mit mehr Teams stattdessen ein Balken je Team untereinander.
+ */
+function zeigeAnteil(herr: number[], { art, wert }: Sieg) {
   const liste = teamListe();
   const zonen = liste.map((t) => herr.filter((h) => h === t + 1).length);
-  const stapelt = art === 'zeit';
+  const stapelt = art === 'zeit' || (art === 'gebiet' && liste.length > 2);
+  const ziel = art === 'gebiet' ? `<b style="left:${wert}%"></b>` : '';
   $('front').classList.toggle('stapelt', stapelt);
   $('stapel').hidden = !stapelt;
   if (stapelt) {
     const html = liste.map((t, i) => {
       const prozent = (100 * zonen[i]) / herr.length, farbe = karte.farben.team[t].farbe;
-      return `<span class="seite" style="color:${farbe}"></span><div class="bahn"><i style="width:${prozent}%;background:${farbe}"></i></div><span class="wert">${prozent.toFixed(1).replace('.', ',')} %</span>`;
+      return `<span class="seite" style="color:${farbe}"></span><div class="bahn"><i style="width:${prozent}%;background:${farbe}"></i>${ziel}</div><span class="wert">${prozent.toFixed(1).replace('.', ',')} %</span>`;
     }).join('');
     // die Namen kommen von den Mitspielern: nur als Text einsetzen
     const namenListe = liste.map(teamName), neu = html + namenListe;
@@ -854,7 +858,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     siegPartie = m.sieg;
     const s = Math.floor(m.tick / 20);
     zeigeUhr(s, m.sieg);
-    zeigeAnteil(m.herr, m.sieg.art);
+    zeigeAnteil(m.herr, m.sieg);
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
       const zu = zuschaut(), gewonnen = m.sieger === teams[ich];
