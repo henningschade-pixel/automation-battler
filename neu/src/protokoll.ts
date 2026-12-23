@@ -27,6 +27,7 @@ export interface BauBild {
   y: number;
   dir: number;
   spiegel: boolean;
+  filter: number;
   felder: number[];
   einstieg: boolean;
   partner: number;
@@ -40,6 +41,7 @@ export interface InfoBild {
   id: number;
   art: Art;
   spiegel: boolean;
+  filter?: number; // Filter: durchgelassene Ware, 0 = Zielformen
   ware: number;
   wartet: boolean;
   ein: number[];
@@ -73,7 +75,7 @@ export type VonWorker =
       t: 'stand';
       tick: number;
       tempo: number;
-      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld
+      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld; negativ: verlässt den Filter zur Seite
       takt: number; // Ticks je Bandfeld
       unterwegs: number[]; // Ware im Untergrund, je drei: Einstieg-ID, Ware, Anteil des Wegs (0 bis 1)
       lagen: [id: number, lage: Lage][];

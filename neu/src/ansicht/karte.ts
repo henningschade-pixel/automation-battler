@@ -11,7 +11,7 @@ import { warenTextur } from './waren';
 export const T = 32; // Weltmaß je Feld
 const MASS = T / KACHEL;
 
-export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1 }
+export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1; filter?: number }
 
 export class Karte {
   app = new Application();
@@ -150,6 +150,10 @@ export class Karte {
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.p === 1) s.tint = 0xff9a88;
       this.gebaeude.addChild(s);
+      if (b.art === 'filter' && b.filter) {
+        const f = b.felder[0];
+        this.gebaeude.addChild(this.warenSprite(b.filter, ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
+      }
       if (b.art === 'extraktor') {
         const f = b.felder[0];
         this.gebaeude.addChild(this.warenSprite(this.vorkommen[f], ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
@@ -233,6 +237,7 @@ export class Karte {
     if (!b || b.art === 'muell' || b.art === 'vortex') return false;
     if (b.art === 'verteiler') return true;
     if (b.art === 'untergrund') return !b.einstieg && b.dir === d;
+    if (b.art === 'filter' && d === (b.dir + (b.spiegel ? 3 : 1)) % 4) return true;
     return b.dir === d;
   }
 
@@ -264,10 +269,11 @@ export class Karte {
       const f = b.felder[0];
       let x = ((f % W) + 0.5) * T, y = (Math.floor(f / W) + 0.5) * T;
       if (x < links || x > rechts || y < oben || y > unten) continue;
-      const p = Math.min(1, (w[i + 2] + seit) / this.takt);
+      const seitlich = w[i + 2] < 0;
+      const p = Math.min(1, ((seitlich ? -1 - w[i + 2] : w[i + 2]) + seit) / this.takt);
       if (b.art !== 'verteiler') {
         // erste Hälfte vom Zulauf zur Mitte, zweite von der Mitte zum Ausgang
-        const d = p < 0.5 ? (this.zulaeufe.get(b.id) ?? b.dir) : b.dir;
+        const d = p < 0.5 ? (this.zulaeufe.get(b.id) ?? b.dir) : seitlich ? (b.dir + (b.spiegel ? 3 : 1)) % 4 : b.dir;
         x += DX[d] * (p - 0.5) * T;
         y += DY[d] * (p - 0.5) * T;
       }
@@ -355,7 +361,7 @@ export class Karte {
       if (!felder.length) continue;
       const kurve = q.kurve ?? 0;
       const s = new Sprite(q.art === 'band' ? this.textur(`band${kurve}`, () => bandBild(kurve)) : this.bild(q.art, q.einstieg ?? true));
-      this.lege(s, q.art, felder, q.dir, q.spiegel && breit === 2);
+      this.lege(s, q.art, felder, q.dir, q.spiegel && (breit === 2 || q.art === 'filter'));
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;
       this.oben.addChild(s);

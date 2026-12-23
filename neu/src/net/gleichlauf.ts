@@ -19,7 +19,7 @@ const ganz = (...w: unknown[]) => w.every((n) => Number.isInteger(n));
 export function pruefeBefehl(c: unknown): c is Befehl {
   const b = c as Record<string, unknown> | null;
   if (!b) return false;
-  if (b.t === 'place') return typeof b.art === 'string' && Object.hasOwn(GEBAEUDE, b.art) && !['vortex', 'untergrund'].includes(b.art) && ganz(b.x, b.y, b.dir);
+  if (b.t === 'place') return typeof b.art === 'string' && Object.hasOwn(GEBAEUDE, b.art) && !['vortex', 'untergrund'].includes(b.art) && ganz(b.x, b.y, b.dir) && (b.filter === undefined || Number.isSafeInteger(b.filter));
   if (b.t === 'dig') return ganz(b.x0, b.y0, b.x1, b.y1, b.dir) && (b.einDir === undefined || ganz(b.einDir));
   if (b.t === 'remove') return ganz(b.x, b.y);
   return b.t === 'research' && typeof b.was === 'string' && Object.hasOwn(FORSCHUNG, b.was);

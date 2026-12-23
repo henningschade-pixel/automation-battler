@@ -28,6 +28,11 @@ describe('Zielformen je Partie', () => {
     }
   });
 
+  it('keine Stufe lässt sich unbearbeitet aus einem Vorkommen liefern', () => {
+    const roh = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
+    for (const schritte of FOLGEN) for (const w of stufenWaren({ ...KLASSISCH, schritte })) expect(roh, code(w)).not.toContain(w);
+  });
+
   it('die Farbe der Stufe kommt von ihrer Stelle auf der Karte', () => {
     for (const s of VIELE)
       stufenFormen(s).forEach((f, i) => {

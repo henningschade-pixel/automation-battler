@@ -5,7 +5,7 @@ import type { Art } from '../sim/raster';
 export const KACHEL = 64; // Bildpunkte je Feld in den Vorlagen
 const EIN = '#59d98e', AUS = '#ffb020';
 const TOENE: Partial<Record<Art, string>> = {
-  extraktor: '#7a6a4f', verteiler: '#4d6b8a', muell: '#6e4a4a', zerschneider: '#7a5a8a', rotor: '#46787a', stapler: '#8a6b45', faerber: '#8a4d68',
+  extraktor: '#7a6a4f', verteiler: '#4d6b8a', filter: '#3f6b63', muell: '#6e4a4a', zerschneider: '#7a5a8a', rotor: '#46787a', stapler: '#8a6b45', faerber: '#8a4d68',
 };
 
 function leinwand(b: number, h: number, male: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -88,6 +88,7 @@ export function bauBild(art: Art, einstieg = true): HTMLCanvasElement {
     c.beginPath();
     if (art === 'extraktor') { c.arc(mx, my, 14, 0, 7); c.stroke(); c.beginPath(); c.arc(mx, my, 4, 0, 7); c.fill(); }
     else if (art === 'verteiler') { for (const [x, y] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { c.moveTo(mx, my); c.lineTo(mx + x * 18, my + y * 18); } c.stroke(); }
+    else if (art === 'filter') { c.moveTo(mx - 15, my - 13); c.lineTo(mx + 15, my - 13); c.lineTo(mx + 4, my + 1); c.lineTo(mx + 4, my + 13); c.lineTo(mx - 4, my + 13); c.lineTo(mx - 4, my + 1); c.closePath(); c.stroke(); }
     else if (art === 'muell') { c.moveTo(mx - 13, my - 13); c.lineTo(mx + 13, my + 13); c.moveTo(mx + 13, my - 13); c.lineTo(mx - 13, my + 13); c.stroke(); }
     else if (art === 'zerschneider') { c.setLineDash([10, 9]); c.moveTo(mx, 16); c.lineTo(mx, hoch - 16); c.stroke(); }
     else if (art === 'rotor') { c.arc(mx, my, 15, -0.4, 4.6); c.stroke(); pfeil(c, mx + 2, my - 15, '#fff', 7); }
@@ -95,6 +96,13 @@ export function bauBild(art: Art, einstieg = true): HTMLCanvasElement {
     else { c.moveTo(mx, my - 20); c.bezierCurveTo(mx + 9, my - 6, mx + 15, my + 2, mx + 15, my + 7); c.arc(mx, my + 7, 15, 0, Math.PI); c.bezierCurveTo(mx - 15, my + 2, mx - 9, my - 6, mx, my - 20); c.fill(); }
     // Ein- und Ausgänge
     const zelle = (i: number) => K / 2 + i * K;
+    if (art === 'filter') {
+      pfeil(c, 9, K / 2, EIN);
+      pfeil(c, K - 11, K / 2, AUS);
+      // Ausschuss: nach rechts in Blickrichtung
+      c.save(); c.translate(K / 2, K - 11); c.rotate(Math.PI / 2); pfeil(c, 0, 0, '#ff6b6b'); c.restore();
+      return;
+    }
     if (art === 'verteiler' || art === 'muell') return;
     const eingaenge = { extraktor: 0, rotor: 1, zerschneider: 1, stapler: 2, faerber: 2 }[art];
     const ausgaenge = art === 'zerschneider' ? 2 : 1;

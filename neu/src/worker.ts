@@ -87,7 +87,7 @@ function info(): InfoBild | null {
   const m = messung.get(b.id);
   const takt = GEBAEUDE[b.art].takt * 100;
   return {
-    id: b.id, art: b.art, spiegel: b.spiegel, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
+    id: b.id, art: b.art, spiegel: b.spiegel, filter: b.filter, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
     ein: b.ein, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
     anteil: takt ? Math.min(1, b.fortschritt / takt) : 0,
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
@@ -107,7 +107,7 @@ function warnungen(): number[] {
   };
   for (const b of sim.bauten.values()) {
     if (b.p !== ich) continue;
-    if (b.ware) pruefe(b.p, b.felder[0], b.dir, b.ware);
+    if (b.ware) pruefe(b.p, b.felder[0], sim.ausgang(b, b.ware), b.ware);
     b.aus.forEach((w, i) => w && pruefe(b.p, b.felder[i], b.dir, w));
   }
   return out;
@@ -119,7 +119,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, felder: b.felder,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });
@@ -127,7 +127,7 @@ function melde() {
   const waren: number[] = [];
   const lagen: [number, 0 | 1 | 2][] = [];
   for (const b of sim.bauten.values()) {
-    if (b.ware) waren.push(b.id, b.ware, b.alter);
+    if (b.ware) waren.push(b.id, b.ware, b.art === 'filter' && sim.ausgang(b, b.ware) !== b.dir ? -1 - b.alter : b.alter);
     if (istMaschine(b.art) || (b.art === 'posten' && b.p === ich)) lagen.push([b.id, lage(b)]);
   }
   // nur für die Brücken-Ansicht: wo die Ware zwischen den Schächten ist; wartende stauen sich am Ende
