@@ -9,7 +9,7 @@ import { stufeVon } from '../sim/stufen';
 
 export const NAMEN: Record<Art, string> = {
   extraktor: 'Extraktor', band: 'Förderband', verteiler: 'Verteiler', untergrund: 'Untergrund', muell: 'Müllschlucker',
-  zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', vortex: 'Vortex', posten: 'Frontposten',
+  zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', vortex: 'Vortex', posten: 'Frontposten', filter: 'Filter',
 };
 
 export const ERKLAERUNG: Record<Art, string> = {
@@ -18,6 +18,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   verteiler: 'Gibt Waren reihum auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.',
   untergrund: 'Führt unter Bändern und Gebäuden hindurch: erst den Einstieg, dann den Ausstieg anklicken. Der Einstieg nimmt nur von hinten an. Beide lassen sich direkt auf ein Band setzen.',
   muell: 'Vernichtet alles, von jeder Seite.',
+  filter: 'Lässt die gewählte Ware geradeaus durch und schiebt alles andere nach rechts (M: nach links), etwa in einen Müllschlucker. Lässt sich direkt auf ein Band setzen; ein Klick auf einen Filter stellt ihn um.',
   zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
@@ -73,7 +74,7 @@ export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung
   const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
   if (i.art === 'vortex') return ok('Liefere Zielformen an eine beliebige Seite.');
   if (i.art === 'posten') return i.kraft ? ok('drückt') : w('Kein Nachschub: liefere Zielformen per Band an eine beliebige Seite.');
-  if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund') {
+  if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund' || i.art === 'filter') {
     if (!i.ware) return ok('leer');
     if (!i.wartet) return ok('befördert');
     return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware, ziele) || i.ware < 4 ? '' : ' (Vortex und Frontposten nehmen diese Form nicht an)'}.`);

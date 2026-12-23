@@ -3,7 +3,7 @@ import type { BauBild } from '../protokoll';
 import { GEBAEUDE } from '../config';
 import { Art, istQuadrat, W } from '../sim/raster';
 
-export interface Teil { art: Art; x: number; y: number; dir: number; spiegel: boolean }
+export interface Teil { art: Art; x: number; y: number; dir: number; spiegel: boolean; filter?: number }
 export interface Tunnel { x0: number; y0: number; x1: number; y1: number; dir: number; einDir: number }
 /** Lagen relativ zur Mitte der Auswahl */
 export interface Vorlage { teile: Teil[]; tunnel: Tunnel[] }
@@ -20,7 +20,7 @@ export function kopiere(auswahl: BauBild[]): Vorlage {
   const felder = auswahl.flatMap((b) => b.felder);
   const mitte = (w: number[]) => Math.floor((Math.min(...w) + Math.max(...w)) / 2);
   const mx = felder.length ? mitte(felder.map((f) => f % W)) : 0, my = felder.length ? mitte(felder.map((f) => Math.floor(f / W))) : 0;
-  const teile = auswahl.filter((b) => b.art !== 'untergrund').map((b) => ({ art: b.art, x: b.x - mx, y: b.y - my, dir: b.dir, spiegel: b.spiegel }));
+  const teile = auswahl.filter((b) => b.art !== 'untergrund').map((b) => ({ art: b.art, x: b.x - mx, y: b.y - my, dir: b.dir, spiegel: b.spiegel, ...(b.art === 'filter' ? { filter: b.filter } : {}) }));
   const tunnel = auswahl.filter((b) => b.art === 'untergrund' && b.einstieg).flatMap((ein) => {
     const aus = auswahl.find((b) => b.id === ein.partner);
     return aus ? [{ x0: ein.x - mx, y0: ein.y - my, x1: aus.x - mx, y1: aus.y - my, dir: aus.dir, einDir: ein.dir }] : [];
@@ -42,6 +42,6 @@ const kippe = (d: number) => (d % 2 ? d : 2 - d); // Ost und West tauschen
 
 /** Links und rechts tauschen */
 export const spiegle = (v: Vorlage): Vorlage => ({
-  teile: v.teile.map((t) => ({ ...t, x: minus(t.x + rand(t.art)), dir: kippe(t.dir), spiegel: GEBAEUDE[t.art].breit === 2 && !t.spiegel })),
+  teile: v.teile.map((t) => ({ ...t, x: minus(t.x + rand(t.art)), dir: kippe(t.dir), spiegel: (GEBAEUDE[t.art].breit === 2 || t.art === 'filter') && !t.spiegel })),
   tunnel: v.tunnel.map((t) => ({ x0: minus(t.x0), y0: t.y0, x1: minus(t.x1), y1: t.y1, dir: kippe(t.dir), einDir: kippe(t.einDir) })),
 });

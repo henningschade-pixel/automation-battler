@@ -32,6 +32,7 @@ export const GEBAEUDE = {
   faerber: { breit: 2, takt: 40 },
   vortex: { breit: 3, takt: 0 },
   posten: { breit: 3, takt: 0 },
+  filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
 } as const;
 
 /** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte */

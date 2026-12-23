@@ -20,6 +20,7 @@ header,footer{user-select:none;background:var(--panel);padding:6px 10px;display:
 header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
 header .rest{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 #ziele,#werkzeuge{display:flex;flex-wrap:wrap;gap:4px}
+#filterwahl{display:flex;flex-wrap:wrap;gap:4px;align-items:center;width:100%;color:var(--dim)}#filterwahl[hidden]{display:none}#filterwahl button{display:flex;align-items:center;gap:3px;min-height:34px}
 #ziele button{display:flex;gap:6px;align-items:center;padding:2px 8px}
 #ziele span{display:grid;text-align:left;font-size:11px;line-height:1.2}#ziele b{font-size:14px}
 .stand{display:grid;font-size:11px;color:var(--dim);line-height:1.2}.stand b{font-size:18px;color:var(--ink)}
@@ -95,6 +96,7 @@ body.online #blau,body.online #rot,body.online .gegen{display:none}
 </div>
 <footer>
   <div id="werkzeuge"></div>
+  <div id="filterwahl" hidden></div>
   <button id="drehen"><span id="richtung">Richtung →</span> <kbd>R</kbd></button>
   <button id="spiegeln">Spiegeln <kbd>M</kbd></button>
   <button id="kopieren" hidden>Kopieren <kbd>C</kbd></button>
@@ -107,7 +109,7 @@ body.online #blau,body.online #rot,body.online .gegen{display:none}
     <p>Fördere Formen, verarbeite sie und liefere Zielformen. Im <b>Vortex</b> (Wirbel links) bringen sie Forschungspunkte, im <b>Frontposten</b> (Taste <kbd>0</kbd>) Druck, der dein blaues Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
     <p>Du gewinnst, wenn der rote Vortex fällt, oder nach 40 Minuten mit mehr Gebiet. Oben wählst du den Gegner: die <b>KI</b> baut selbst Fabriken und forscht, der <b>Übungsgegner</b> stellt nur Posten nach Zeitplan. Stellst du statt „Du“ eine KI ein, schaust du beiden zu.</p>
     <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>
-    <p><kbd>1</kbd>–<kbd>0</kbd> Gebäude wählen, <kbd>T</kbd> Forschung, <kbd>R</kbd> drehen, <kbd>M</kbd> spiegeln, <kbd>X</kbd> oder rechte Maustaste abreißen, <kbd>Esc</kbd> abwählen, <kbd>Leertaste</kbd> Pause, <kbd>WASD</kbd> Karte schieben. Bänder mit der Maus ziehen; <kbd>C</kbd> setzt dabei einen Anker, <kbd>Rücktaste</kbd> oder rechte Taste nimmt ihn zurück. Mit <kbd>V</kbd> oder <kbd>Umschalt</kbd>+Ziehen mehrere Gebäude wählen, dann <kbd>C</kbd> kopieren oder <kbd>Entf</kbd> löschen.</p>
+    <p><kbd>1</kbd>–<kbd>0</kbd> und <kbd>Q</kbd> (Filter) Gebäude wählen, <kbd>T</kbd> Forschung, <kbd>R</kbd> drehen, <kbd>M</kbd> spiegeln, <kbd>X</kbd> oder rechte Maustaste abreißen, <kbd>Esc</kbd> abwählen, <kbd>Leertaste</kbd> Pause, <kbd>WASD</kbd> Karte schieben. Bänder mit der Maus ziehen; <kbd>C</kbd> setzt dabei einen Anker, <kbd>Rücktaste</kbd> oder rechte Taste nimmt ihn zurück. Mit <kbd>V</kbd> oder <kbd>Umschalt</kbd>+Ziehen mehrere Gebäude wählen, dann <kbd>C</kbd> kopieren oder <kbd>Entf</kbd> löschen.</p>
     <ol id="rezepte"></ol>
     <p><button id="hilfezu" class="an">Los geht's</button> <a href="../" style="color:var(--blau);margin-left:12px">Zum bisherigen Spiel</a></p>
   </div>

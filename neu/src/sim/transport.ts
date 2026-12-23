@@ -1,9 +1,9 @@
-// Bänder, Verteiler, Untergrund.
+// Bänder, Verteiler, Untergrund, Filter.
 import { BAND_TICKS, UNTERGRUND_MAX } from '../config';
 import { feld, inKarte, nachbar, richtung } from './raster';
 import type { Bau, Befehl, Sim } from './sim';
 
-const istTransport = (b: Bau) => b.art === 'band' || b.art === 'verteiler' || b.art === 'untergrund';
+const istTransport = (b: Bau) => b.art === 'band' || b.art === 'verteiler' || b.art === 'untergrund' || b.art === 'filter';
 const takt = (s: Sim, p: number) => BAND_TICKS[s.seiten[p].forschung.band];
 
 /**
@@ -54,11 +54,11 @@ export function transportSchritt(s: Sim) {
         schliesse(false);
         continue;
       }
-      const d = verteiler ? (b.rr + glied.k) % 4 : b.dir;
+      const d = verteiler ? (b.rr + glied.k) % 4 : s.ausgang(b, b.ware);
       const f = nachbar(b.felder[0], d);
       const t = f < 0 ? undefined : s.bauten.get(s.belegt[f]);
       // ein Verteiler beliefert nur wegführende Bänder und Einstiege
-      if (!t || t.p !== b.p || (verteiler && t.art !== 'band' && t.art !== 'untergrund')) {
+      if (!t || t.p !== b.p || (verteiler && t.art !== 'band' && t.art !== 'untergrund' && t.art !== 'filter')) {
         glied.k++;
         continue;
       }

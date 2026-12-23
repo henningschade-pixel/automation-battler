@@ -1,6 +1,7 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
 import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
+import { canon } from './formen';
 import { vorkommenKarte } from './karte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, felder, gegen, H, richtung, W } from './raster';
@@ -10,7 +11,7 @@ import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
 
 export type Befehl =
-  | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number; spiegel?: boolean }
+  | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number; spiegel?: boolean; filter?: number }
   /** Untergrund von (x0, y0) nach (x1, y1). dir: Laufrichtung am Ausstieg, einDir: am Einstieg (sonst wie dir) */
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
   | { t: 'remove'; p: number; x: number; y: number }
@@ -46,7 +47,8 @@ export interface Bau {
   kraft: number; // Druckfaktor der laufenden Form, 0 = keine
   aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
   uebung: number; // Übungsgegner: feste Stufe ohne Nachschub, 0 = normaler Posten
-  spiegel: boolean; // zweites Feld links statt rechts
+  spiegel: boolean; // zweites Feld links statt rechts; beim Filter: Ausschuss nach links
+  filter: number; // Filter: diese Ware geht geradeaus, 0 = jede Zielform, die gerade zählt
 }
 
 export interface Seite {
@@ -61,6 +63,8 @@ export interface Optionen {
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
 }
+
+const filterWert = (w = 0) => (Number.isSafeInteger(w) && w > 0 ? w : 0);
 
 export class Sim {
   tick = 0;
@@ -123,9 +127,9 @@ export class Sim {
   }
 
   /** Legt ein Gebäude ohne Regelprüfung an; die Felder müssen frei sein */
-  setze(art: Art, p: number, x: number, y: number, dir: number, spiegel = false): Bau {
+  setze(art: Art, p: number, x: number, y: number, dir: number, spiegel = false, filter = 0): Bau {
     const b: Bau = {
-      id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && GEBAEUDE[art].breit === 2, felder: felder(art, x, y, dir, spiegel)!,
+      id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter'), filter, felder: felder(art, x, y, dir, spiegel)!,
       ware: 0, alter: 0, rr: 0, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
       partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
@@ -174,14 +178,20 @@ export class Sim {
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
       if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
-      else if (c.art === 'verteiler' && alt?.art === 'band' && alt.p === c.p && this.eigen(c.p, alt.felder[0])) {
-        // Verteiler auf ein eigenes Band: er übernimmt Richtung und Ware
+      else if (c.art === 'filter' && alt?.art === 'filter' && alt.p === c.p) { // Filter umstellen
+        alt.dir = dir;
+        alt.spiegel = !!c.spiegel;
+        alt.filter = filterWert(c.filter);
+        this.stand++;
+      }
+      else if ((c.art === 'verteiler' || c.art === 'filter') && alt?.art === 'band' && alt.p === c.p && this.eigen(c.p, alt.felder[0])) {
+        // Verteiler oder Filter auf ein eigenes Band: er übernimmt Richtung und Ware
         this.entferne(alt);
-        const neu = this.setze('verteiler', c.p, c.x, c.y, alt.dir);
+        const neu = this.setze(c.art, c.p, c.x, c.y, alt.dir, c.spiegel, filterWert(c.filter));
         neu.ware = alt.ware;
         neu.alter = alt.alter;
       }
-      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel);
+      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel, c.art === 'filter' ? filterWert(c.filter) : 0);
     } else if (c.t === 'dig') graben(this, c);
     else if (c.t === 'research') this.erforsche(c.p, c.was);
     else {
@@ -201,6 +211,7 @@ export class Sim {
       case 'band':
       case 'verteiler':
       case 'untergrund':
+      case 'filter':
         if (b.ware || !this.passtTransport(b, d)) return false;
         b.ware = ware;
         b.alter = 0;
@@ -229,7 +240,15 @@ export class Sim {
   passtTransport(b: Bau, d: number): boolean {
     if (b.art === 'verteiler') return true;
     if (b.art === 'untergrund') return b.einstieg && d === b.dir; // nur von hinten
+    if (b.art === 'filter') return d === b.dir;
     return b.art === 'band' && d !== gegen(b.dir); // hinten und seitlich
+  }
+
+  /** Richtung, in die ein Transportfeld diese Ware weitergibt (außer Verteiler) */
+  ausgang(b: Bau, ware: number): number {
+    if (b.art !== 'filter') return b.dir;
+    const durch = b.filter ? canon(ware) === canon(b.filter) : this.zaehlt(b.p, ware) > 0;
+    return durch ? b.dir : richtung(b.dir + (b.spiegel ? 3 : 1));
   }
 
   /** Übungsgegner nach Zeitplan */
@@ -274,7 +293,7 @@ export class Sim {
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rr,
-        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.kraft, b.aufbau, b.uebung].forEach(add);
+        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.kraft, b.aufbau, b.uebung, b.filter].forEach(add);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
     for (const s of this.seiten) {

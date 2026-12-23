@@ -9,7 +9,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 | Bereich | Kommt ins Spiel | Bleibt draußen |
 |---|---|---|
 | Raster | Quadrate, vier Richtungen | Sechsecke |
-| Transport | Förderband, Verteiler, Untergrund, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke, Filter |
+| Transport | Förderband, Verteiler, Filter, Untergrund, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
 | Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
 | Farben | Rot, Grün, Blau als Anstrich einer Form | Mischfarben, Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
 | Front | Ein Gebäude: der Frontposten | Türme, Belagerer, Front-Regler, farbabhängiger Druck |
@@ -57,6 +57,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Extraktor | 1×1 auf Vorkommen | keiner | vorne | 2 s |
 | Förderband | 1×1 | hinten und seitlich | vorne | 60 Stück/min |
 | Verteiler | 1×1 | jede Seite | reihum auf wegführende Bänder | wie Band |
+| Filter | hinten | vorne (gewählte Ware oder jede Zielform), rechts der Rest; gespiegelt links | wie Band |
 | Untergrund | Einstieg und Ausstieg | hinten | vorne | wie Band |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
 | Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 2 s |
@@ -381,6 +382,7 @@ Der Plan ist ohne weitere Antworten umsetzbar. Diese Punkte sind Auslegungen und
 | „Splitter“ | beides: Zerschneider für Formen und Verteiler für Bänder | nur eines davon | Etappe 2 |
 | Farbe | kommt als Ware über das Band | Rohre wie in Shapez 2 | Etappe 2 |
 | Zielformen | je Partie neu ausgelost, auch die Bauschritte (Henning, 23.12.2026) | fünf feste Formen | erledigt |
+| Filter | ja (Henning, 23.12.2026: gegen Stau durch falsche Formen) | kein Filter | erledigt |
 | Untergrund | bleibt wie in 0.30 | einfacher gerader Tunnel | Etappe 2 |
 | Limits | nur Frontposten, 1 bis 10 | auch Transport begrenzen | Etappe 4 |
 | Zeitlimit | nach 40 Minuten zählt der Gebietsanteil | ohne Zeitlimit | Etappe 4 |

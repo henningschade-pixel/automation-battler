@@ -9,7 +9,7 @@ import { warenBild } from './ansicht/formbild';
 import { MP, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpResume, mpSaved } from './net/mp';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
-import { KLASSISCH, Satz, stufenFormen } from './sim/satz';
+import { KLASSISCH, Satz, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, W } from './sim/raster';
 import { bauverbot } from './sim/regeln';
@@ -30,7 +30,7 @@ let ich = 0; // eigene Seite: 0 Blau, 1 Rot (nur als Gast einer Online-Partie)
 
 type Werkzeug = Art | 'abriss' | 'auswahl' | null;
 const WERKZEUGE: [Werkzeug, string, string][] = [
-  ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['untergrund', '4', 'Untergrund'], ['muell', '5', 'Müll'],
+  ['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Untergrund'], ['muell', '5', 'Müll'],
   ['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['posten', '0', 'Frontposten'], ['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'],
 ];
 
@@ -40,6 +40,7 @@ let maus: [number, number] | null = null; // Feld unter der Maus
 // laufender Bandzug: Start und weitere Anker; xZuerst gilt für das Stück ab dem letzten Anker
 let zug: { anker: Anker[]; xZuerst: boolean | null } | null = null;
 let spiegel = false; // neue Maschinen mit dem zweiten Feld links
+let filterWahl = 0; // was neue Filter durchlassen, 0 = Zielformen
 let rahmen: [number, number] | null = null; // Ecke, an der das Auswahlrechteck begonnen hat
 let auswahl = new Set<number>();
 let vorlage: Vorlage | null = null; // Kopie an der Maus
@@ -76,13 +77,14 @@ function zoome(faktor: number, x: number, y: number) {
 const bei = (x: number, y: number): BauBild | undefined => (inKarte(x, y) ? karte.belegt.get(feld(x, y)) : undefined);
 
 const eigen = (f: number) => lasttest() || karte.herr[zoneVon(f)] === ich + 1;
-/** eigenes Band: Verteiler und Untergrund dürfen an seine Stelle */
+/** eigenes Band: Verteiler, Filter und Untergrund dürfen an seine Stelle */
 const ersetzbar = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'band' && b.p === ich; };
+const eigenerFilter = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'filter' && b.p === ich; };
 const fest = (f: number) => karte.belegt.has(f) && !ersetzbar(f);
 const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
   bauverbot(art, felder(art, x, y, d, sp), {
     // ein Verteiler darf ein eigenes Band ersetzen
-    belegt: (f) => (art === 'verteiler' ? !ersetzbar(f) : true) && karte.belegt.has(f),
+    belegt: (f) => (art === 'verteiler' || art === 'filter' ? !ersetzbar(f) : true) && !(art === 'filter' && eigenerFilter(f)) && karte.belegt.has(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
@@ -93,7 +95,7 @@ const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
 function setze(art: Art, x: number, y: number) {
-  sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel } });
+  sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel, ...(art === 'filter' ? { filter: filterWahl } : {}) } });
 }
 function abriss(x: number, y: number) {
   const b = bei(x, y);
@@ -151,7 +153,10 @@ function ablegen(v: Vorlage, mx: number, my: number) {
   });
   // Ecken der kopierten Bänder: was aus der Kopie selbst in sie hineinliefert
   const ausgang = new Set<string>();
-  for (const t of teile) for (const f of felder(t.art, t.x, t.y, t.dir, t.spiegel) ?? []) if (t.art !== 'muell') ausgang.add(`${f},${t.dir}`);
+  for (const t of teile) for (const f of felder(t.art, t.x, t.y, t.dir, t.spiegel) ?? []) {
+    if (t.art !== 'muell') ausgang.add(`${f},${t.dir}`);
+    if (t.art === 'filter') ausgang.add(`${f},${(t.dir + (t.spiegel ? 3 : 1)) % 4}`);
+  }
   for (const t of tunnel) if (inKarte(t.x1, t.y1)) ausgang.add(`${feld(t.x1, t.y1)},${t.dir}`);
   const geister: Geist[] = teile.map((t) => {
     const kurve = t.art === 'band' ? kurveVon(t.dir, zulauf(t.dir, (d) => inKarte(t.x - DX[d], t.y - DY[d]) && ausgang.has(`${feld(t.x - DX[d], t.y - DY[d])},${d}`))) : 0;
@@ -165,8 +170,8 @@ function ablegen(v: Vorlage, mx: number, my: number) {
 }
 function fuegeEin(x: number, y: number) {
   const { teile, tunnel, geister } = ablegen(vorlage!, x, y);
-  teile.forEach(({ art, x, y, dir, spiegel }, i) => {
-    if (geister[i].ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel } });
+  teile.forEach(({ art, x, y, dir, spiegel, filter }, i) => {
+    if (geister[i].ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel, filter } });
   });
   for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) sende({ t: 'befehl', c: { t: 'dig', p: ich, x0, y0, x1, y1, dir, einDir } });
 }
@@ -232,7 +237,7 @@ function vorschau() {
     );
   }
   const [ax, ay] = anker(werkzeug, x, y);
-  const d = werkzeug === 'verteiler' && b?.art === 'band' ? b.dir : dir;
+  const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : dir;
   karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
 }
 
@@ -241,6 +246,7 @@ function waehle(w: Werkzeug) {
   zug = einstieg = rahmen = vorlage = null;
   auswahl = new Set();
   $('kopieren').hidden = $('loeschen').hidden = true;
+  $('filterwahl').hidden = werkzeug !== 'filter';
   for (const k of $('werkzeuge').children) k.classList.toggle('an', (k as HTMLElement).dataset.w === werkzeug);
   grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab.' : werkzeug ? ERKLAERUNG[werkzeug] : 'Ziehen verschiebt die Karte, Mausrad zoomt. Gebäude anklicken zeigt Details.';
   vorschau();
@@ -382,6 +388,7 @@ function zeigeInfo(i: InfoBild | null) {
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
   let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
   if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
+  if (info.art === 'filter') teile += zeile('Lässt durch', info.filter ? ware(info.filter) : 'alle Zielformen');
   if (istMaschine(info.art)) {
     for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${!!k !== info!.spiegel ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
     info.arbeit.forEach((w) => (teile += zeile('In Arbeit', ware(w))));
@@ -436,7 +443,22 @@ function baueZiele(neu: Satz) {
       $('hinweis').textContent = grundhinweis = `Stufe ${i + 1} (${STUFEN[i].punkte} Punkte je Stück): ${schritte[i]}`;
     });
   $('rezepte').innerHTML = schritte.map((r, i) => `<li>${warenBild(parse(formen[i]), 26)} <span>${r}</span></li>`).join('');
+  filterWahl = 0;
+  baueFilterwahl();
   zielText = forschText = ''; // Zähler und gesperrte Stufen neu eintragen
+}
+
+/** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
+function baueFilterwahl() {
+  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), 1, 2, 3];
+  const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
+  $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')
+    + waren.map((w, i) => knopf(w, i < 5 ? `Nur Stufe ${i + 1}` : `Nur ${vorkommenName(w)}`, warenBild(w, 24) + (i < 5 ? i + 1 : ''))).join('');
+  for (const k of $('filterwahl').querySelectorAll<HTMLElement>('button'))
+    k.addEventListener('click', () => {
+      filterWahl = +k.dataset.ware!;
+      for (const o of $('filterwahl').querySelectorAll('button')) o.classList.toggle('an', o === k);
+    });
 }
 
 function baueLeisten() {

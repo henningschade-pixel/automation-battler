@@ -72,11 +72,13 @@ export function stufenWaren({ formen, farben, schritte }: Satz): number[] {
 }
 export const stufenFormen = (satz: Satz) => stufenWaren(satz).map(code);
 
+// Keine Stufe darf so aussehen wie ein Vorkommen, sonst könnte man sie unbearbeitet liefern
+const ROH = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
 // Welche Schrittfolgen aufgehen, hängt nicht davon ab, welche Form oder Farbe wo liegt
 export const FOLGEN: Schritt[][] = AUSWAHL.reduce<Schritt[][]>(
   (folgen, wahl, i) => folgen.flatMap((f) => wahl.map((w) => [...f, w]).filter((g) => {
     const w5 = stufenWaren({ formen: ['C', 'R', 'S'], farben: [1, 3, 2], schritte: g });
-    return w5[i] !== 0 && w5.indexOf(w5[i]) === i;
+    return w5[i] !== 0 && !ROH.includes(w5[i]) && w5.indexOf(w5[i]) === i;
   })),
   [[]],
 );
