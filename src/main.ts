@@ -565,6 +565,7 @@ function zeigeRezept(i: number) {
   const el = $('rezeptkarte'), zu = i < 0 || (!el.hidden && el.dataset.stufe === String(i));
   el.hidden = zu;
   el.dataset.stufe = String(i);
+  if (!zu) $('forschung').hidden = true; // sonst läge die Karte verdeckt darunter
   $('ziele').querySelectorAll('button').forEach((k, n) => k.classList.toggle('offen', !zu && n === i));
   if (zu) return;
   const gesperrt = i >= stand.stufe ? ' (noch nicht erforscht)' : '';
