@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PRO_SEKUNDE } from '../src/config';
 import { Gast, Gastgeber, pruefeBefehl } from '../src/net/gleichlauf';
+import { warumNicht } from '../src/net/mp';
 import type { Befehl } from '../src/sim/sim';
 
 const MINUTE = 60 * TICKS_PRO_SEKUNDE;
@@ -76,5 +77,13 @@ describe('Gleichlauf', () => {
     expect(pruefeBefehl({ t: 'place', p: 0, art: 'band', x: 1, y: 2, dir: 0 })).toBe(true);
     for (const c of [null, {}, { t: 'place', art: 'palast', x: 1, y: 2, dir: 0 }, { t: 'place', art: 'vortex', x: 1, y: 2, dir: 0 }, { t: 'place', art: 'band', x: 1.5, y: 2, dir: 0 }, { t: 'research', was: 'alles' }, { t: 'dig', x0: 1, y0: 1, x1: 'a', y1: 2, dir: 0 }, { t: 'neu' }])
       expect(pruefeBefehl(c), JSON.stringify(c)).toBe(false);
+  });
+});
+
+describe('Fehlermeldung beim Mitspielen', () => {
+  it('unterscheidet fehlenden Server, fehlenden Raum und fehlende Direktverbindung', () => {
+    expect(warumNicht({})).toContain('Vermittlungsserver');
+    expect(warumNicht({ srv: 'x', err: 'peer-unavailable' })).toContain('kein Raum offen');
+    expect(warumNicht({ srv: 'x', ice: 'failed' })).toContain('direkte Verbindung');
   });
 });
