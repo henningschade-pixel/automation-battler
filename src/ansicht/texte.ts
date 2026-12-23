@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -24,7 +24,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
   faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
-  posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
+  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
 
 export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf). Umschalt links nimmt dazu, Umschalt rechts nimmt heraus.';
@@ -71,6 +71,22 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => (n ? `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` : 'noch keine Brücken') },
   { was: 'frontTempo', name: 'Frontposten-Tempo', wirkung: (n) => `jetzt ${Math.round((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[n])} Formen je Minute` },
 ];
+
+const zahl = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+/** Was ein Gebäude mit der eigenen Forschung je Minute schafft: Zeilen aus Name und Wert */
+export function raten(art: Art, f: Record<Forschung, number>): [string, string][] {
+  const band = jeMinute(BAND_TICKS[f.band]);
+  if (art === 'band' || art === 'verteiler' || art === 'filter' || art === 'untergrund') {
+    const zeilen: [string, string][] = [['Befördert je Minute', zahl(band)]];
+    if (art === 'untergrund') zeilen.push(['Überspringt höchstens', felderWort(UNTERGRUND_LAENGE[f.tunnel])]);
+    return zeilen;
+  }
+  if (art === 'posten') return [['Verbraucht je Minute', zahl(jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))]];
+  if (!istMaschine(art)) return [];
+  const plus = art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine;
+  const rate = (jeMinute(GEBAEUDE[art].takt) * (100 + plus)) / 100;
+  return [[art === 'extraktor' ? 'Fördert je Minute' : 'Verarbeitet je Minute', zahl(rate)], ['Für ein volles Band', `${Math.ceil(band / rate)} Stück`]];
+}
 
 /** Was tut das Gebäude gerade, und warum steht es? */
 export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung: boolean } {
