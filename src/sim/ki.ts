@@ -32,7 +32,8 @@ export class KI {
   zuletzt = 0;
   laengstePause = 0;
 
-  constructor(readonly p: number, readonly profil: Profil = 'normal') {}
+  /** ohne: diese Forschungen lässt die KI aus (für die Balancing-Testreihen) */
+  constructor(readonly p: number, readonly profil: Profil = 'normal', private readonly ohne: readonly Forschung[] = []) {}
 
   schritt(s: Sim) {
     if (s.tick % ALLE !== (this.p * 7) % ALLE || s.sieger >= 0 || !s.lebt[this.p]) return;
@@ -51,10 +52,10 @@ export class KI {
 
   // ---------- Forschung ----------
   private forsche(s: Sim) {
-    const liste = KI_PROFILE[this.profil].reihenfolge, f = s.seiten[this.p].forschung;
+    const liste = (KI_PROFILE[this.profil].reihenfolge as readonly Forschung[]).filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'maschine', 'frontTempo', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined);
+      const offen = (['stufe', 'posten', 'band', 'maschine', 'frontTempo', 'tunnel', 'eingang'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
@@ -62,7 +63,7 @@ export class KI {
     // sind alle Eingänge des Vortex belegt und Linien ohne Weg dorthin, geht ein weiterer Eingang vor
     const direkt = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.art === 'vortex' && !a.muendet)).length;
     const ohne = this.linien.filter((l) => !l.abnehmer.some((a) => a.art === 'vortex')).length;
-    const eng = ohne > 0 && direkt > f.eingang && f.eingang < KI_EINGAENGE && s.seiten[this.p].punkte >= FORSCHUNG.eingang[f.eingang];
+    const eng = !this.ohne.includes('eingang') && ohne > 0 && direkt > f.eingang && f.eingang < KI_EINGAENGE && s.seiten[this.p].punkte >= FORSCHUNG.eingang[f.eingang];
     if (eng) return void s.anwenden({ t: 'research', p: this.p, was: 'eingang' });
     const kosten = FORSCHUNG[was][f[was]];
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;

@@ -114,10 +114,10 @@ describe('Forschung', () => {
 
   it('kostet Punkte, geht nicht ohne und endet beim letzten Schritt', () => {
     const s = neu();
-    s.seiten[0].punkte = 39;
+    s.seiten[0].punkte = FORSCHUNG.posten[0] - 1;
     forsche(s, 'posten');
     expect(s.seiten[0].forschung.posten).toBe(0);
-    s.seiten[0].punkte = 40;
+    s.seiten[0].punkte = FORSCHUNG.posten[0];
     forsche(s, 'posten');
     expect([s.seiten[0].forschung.posten, s.seiten[0].punkte]).toEqual([1, 0]);
     s.seiten[0].punkte = 100000;
