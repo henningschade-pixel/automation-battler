@@ -34,8 +34,8 @@ describe.each([0, 1, 2, 3])('Bandtempo, Stufe %i', (stufe) => {
     const s = leer();
     s.seiten[0].forschung.band = stufe;
     weg(s, [[20, 2], [24, 2]]);
-    s.anwenden({ t: 'dig', p: 0, x0: 24, y0: 2, x1: 32, y1: 2, dir: 0 });
-    weg(s, [[33, 2], [36, 2]]);
+    s.anwenden({ t: 'dig', p: 0, x0: 24, y0: 2, x1: 29, y1: 2, dir: 0 });
+    weg(s, [[30, 2], [36, 2]]);
     baue(s, 'verteiler', 36, 2);
     weg(s, [[37, 2], [40, 2]]);
     baue(s, 'muell', 40, 2);
@@ -109,12 +109,12 @@ describe('Verteiler, Einmündung, Ring, Untergrund', () => {
 
   it('Untergrundwege kreuzen sich nicht, Abreißen räumt beide Schächte', () => {
     const s = leer();
-    s.anwenden({ t: 'dig', p: 0, x0: 20, y0: 10, x1: 30, y1: 10, dir: 0 });
-    s.anwenden({ t: 'dig', p: 0, x0: 25, y0: 6, x1: 25, y1: 14, dir: 1 });
-    const zweiter = s.bei(25, 6)!;
-    expect(zweiter.weg.length).toBeGreaterThan(7); // Umweg statt Kreuzung
-    s.anwenden({ t: 'remove', p: 0, x: 30, y: 10 });
-    expect(s.bei(20, 10)).toBeUndefined();
+    s.anwenden({ t: 'dig', p: 0, x0: 24, y0: 10, x1: 26, y1: 10, dir: 0 });
+    s.anwenden({ t: 'dig', p: 0, x0: 26, y0: 9, x1: 26, y1: 11, dir: 1 });
+    const zweiter = s.bei(26, 9)!;
+    expect(zweiter.weg.length).toBe(3); // Umweg um den anderen Schacht statt Kreuzung
+    s.anwenden({ t: 'remove', p: 0, x: 26, y: 10 });
+    expect(s.bei(24, 10)).toBeUndefined();
     expect(s.unter.filter((u) => u && u !== zweiter.id)).toHaveLength(0);
   });
 });

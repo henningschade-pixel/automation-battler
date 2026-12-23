@@ -58,7 +58,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Förderband | 1×1 | hinten und seitlich | vorne | 60 Stück/min |
 | Verteiler | 1×1 | jede Seite | reihum auf wegführende Bänder | wie Band |
 | Filter | hinten | vorne (gewählte Ware oder jede Zielform), rechts der Rest; gespiegelt links | wie Band |
-| Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; höchstens 10 Felder, ausbaubar auf 16, 24, 32 |
+| Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; überspringt 1 Feld, ausbaubar auf 2, 3, 4 |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
 | Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 2 s |
 | Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 1 s |

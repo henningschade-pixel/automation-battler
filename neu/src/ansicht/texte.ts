@@ -29,6 +29,7 @@ export const ERKLAERUNG: Record<Art, string> = {
 
 export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf).';
 
+export const felderWort = (n: number) => (n === 1 ? '1 Feld' : `${n} Felder`);
 export const FARBNAMEN = ['', 'Rot', 'Grün', 'Blau'];
 export const FARBTOENE = ['', '#f0444f', '#6ee75a', '#3d7bff'];
 const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quadrat', SuSuSuSu: 'Stern' };
@@ -66,7 +67,7 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${n + 1}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (auch Extraktoren)` },
-  { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => `jetzt bis ${UNTERGRUND_LAENGE[n]} Felder` },
+  { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` },
   { was: 'druck', name: 'Druckstärke', wirkung: (n) => `jetzt +${n * DRUCK_PLUS} %` },
 ];
 
