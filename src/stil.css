@@ -54,6 +54,13 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 /* Die Front: wie beim Tauziehen drücken beide Gebiete gegeneinander */
 #front { grid-area: 1 / 2; justify-self: center; width: min(460px, 100%); display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 14px 6px; }
 .seite { font: 600 14px var(--titel); }
+/* Bei Zeitlimit: je Team ein Balken ab demselben Nullpunkt, zum Vergleichen */
+#stapel { grid-column: 1 / -1; display: grid; grid-template-columns: fit-content(40%) 1fr auto; gap: 4px 10px; align-items: center; }
+#stapel .seite { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#stapel .bahn { height: 10px; border-radius: 5px; overflow: hidden; background: var(--nacht); }
+#stapel .bahn i { display: block; height: 100%; }
+#stapel .wert { font: 500 13px var(--titel); text-align: right; font-variant-numeric: tabular-nums; }
+#front.stapelt > .seite, #front.stapelt > .leiste { display: none; }
 .leiste { position: relative; }
 /* Gebietsziel: bis zu diesem Strich muss die Fläche der Seite reichen */
 .marke { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; box-shadow: 0 0 0 1px var(--nacht); }
