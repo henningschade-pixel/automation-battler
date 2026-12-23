@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drehe, kopiere, spiegle, strecke, waehleAus } from '../src/ansicht/auswahl';
+import { drehe, kopiere, spiegle, kombiniere, strecke, waehleAus } from '../src/ansicht/auswahl';
 import { muendungen, planeBaender, wegUeber, kurveVon } from '../src/ansicht/bauen';
 import { lageText } from '../src/ansicht/texte';
 import type { BauBild } from '../src/protokoll';
@@ -163,5 +163,14 @@ describe('Einmündung', () => {
     expect(muendungen(0, 0, (d) => d === 0 || d === 3)).toEqual([3]); // von hinten und von unten
     expect(muendungen(0, 3, (d) => d === 3)).toEqual([]); // nur seitlich: das ist die Kurve
     expect(muendungen(0, 0, (d) => d === 1 || d === 3)).toEqual([1, 3]);
+  });
+});
+
+describe('Auswahl mit Umschalt', () => {
+  it('nimmt dazu, nimmt heraus oder ersetzt', () => {
+    const bisher = new Set([1, 2]);
+    expect([...kombiniere(bisher, [2, 3], 'dazu')]).toEqual([1, 2, 3]);
+    expect([...kombiniere(bisher, [2, 3], 'weg')]).toEqual([1]);
+    expect([...kombiniere(bisher, [3], 'neu')]).toEqual([3]);
   });
 });

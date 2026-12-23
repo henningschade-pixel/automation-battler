@@ -3,8 +3,9 @@ import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
+import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
-import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus } from './ansicht/auswahl';
+import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
@@ -66,6 +67,8 @@ let vorlage: Vorlage | null = null; // Kopie an der Maus
 let einstieg: [number, number] | null = null; // gesetzter, noch nicht gegrabener Untergrund-Einstieg
 let abreissen = false;
 let bauen = false; // linke Taste gehalten: auf jedem neuen Feld wird gebaut
+let wahlart: Wahlart = 'neu'; // was das laufende Rechteck mit der Auswahl macht
+const verlauf = new Verlauf();
 let raeumen: [number, number] | null = null; // Ecke des Rechtecks, das mit Umschalt abgerissen wird
 let schieben: { x: number; y: number } | null = null;
 let infoId = 0;
@@ -130,11 +133,21 @@ const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
 function setze(art: Art, x: number, y: number) {
-  sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel, ...(art === 'filter' ? { filter: filterWahl } : {}) } });
+  befehl({ t: 'place', p: ich, art, x, y, dir, spiegel, ...(art === 'filter' ? { filter: filterWahl } : {}) });
+}
+/** jeder Bau- und Abrissbefehl geht hier durch, damit Strg+Z ihn kennt */
+function befehl(c: Bauen) {
+  verlauf.merke(c, bei, karte.bauten);
+  sende({ t: 'befehl', c });
+}
+function nimmZurueck() {
+  for (const c of verlauf.zurueck(bei)) sende({ t: 'befehl', c });
+  auswahl = new Set();
+  zeigeAuswahl();
 }
 function abriss(x: number, y: number) {
   const b = bei(x, y);
-  if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) sende({ t: 'befehl', c: { t: 'remove', p: ich, x, y } });
+  if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) befehl({ t: 'remove', p: ich, x, y });
 }
 /** alles Eigene, was ein Abriss-Rechteck bis hierhin berührt */
 const imRechteck = (bis: [number, number]) =>
@@ -214,9 +227,9 @@ function ablegen(v: Vorlage, mx: number, my: number) {
 function fuegeEin(x: number, y: number) {
   const { teile, tunnel, geister } = ablegen(vorlage!, x, y);
   teile.forEach(({ art, x, y, dir, spiegel, filter }, i) => {
-    if (geister[i].ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art, x, y, dir, spiegel, filter } });
+    if (geister[i].ok) befehl({ t: 'place', p: ich, art, x, y, dir, spiegel, filter });
   });
-  for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) sende({ t: 'befehl', c: { t: 'dig', p: ich, x0, y0, x1, y1, dir, einDir } });
+  for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) befehl({ t: 'dig', p: ich, x0, y0, x1, y1, dir, einDir });
 }
 const gewaehlt = () => [...auswahl].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
 function kopiereAuswahl() {
@@ -226,7 +239,8 @@ function kopiereAuswahl() {
   zeigeAuswahl();
 }
 function loescheAuswahl() {
-  for (const b of gewaehlt()) sende({ t: 'befehl', c: { t: 'remove', p: ich, x: b.x, y: b.y } });
+  verlauf.beginne();
+  for (const b of gewaehlt()) befehl({ t: 'remove', p: ich, x: b.x, y: b.y });
   auswahl = new Set();
   zeigeAuswahl();
 }
@@ -235,7 +249,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl')
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf löscht, Esc hebt auf.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Esc hebt auf.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -287,7 +301,8 @@ function vorschau() {
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
   if (werkzeug === 'auswahl') {
     if (vorlage) return karte.vorschau(ablegen(vorlage, x, y).geister);
-    const markiert = (rahmen ? waehleAus([...karte.bauten.values()], rahmen, maus, ich) : gewaehlt()).flatMap((b) => b.felder);
+    const ids = rahmen ? kombiniere(auswahl, waehleAus([...karte.bauten.values()], rahmen, maus, ich).map((b) => b.id), wahlart) : auswahl;
+    const markiert = [...ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
     return karte.vorschau([], [], null, null, markiert, rahmen && [...rahmen, x, y]);
   }
   if (werkzeug === 'band' && zug) return karte.vorschau(bandGeister(), zug.anker.slice(1).map((a) => feld(a.x, a.y)));
@@ -326,7 +341,7 @@ function feldVon(e: PointerEvent): [number, number] {
 /** Brücke vom gesetzten Einstieg bis hierhin graben, wenn das geht */
 function grabe(x: number, y: number) {
   if (!einstieg || (einstieg[0] === x && einstieg[1] === y) || !grabung(x, y)) return;
-  sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir } });
+  befehl({ t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir });
   einstieg = null;
 }
 
@@ -335,10 +350,12 @@ function zeiger() {
   c.addEventListener('contextmenu', (e) => e.preventDefault());
   c.addEventListener('pointerdown', (e) => {
     c.setPointerCapture(e.pointerId);
+    verlauf.beginne();
     maus = feldVon(e);
     const [x, y] = maus;
     if (e.button === 2) {
       if (zug || einstieg) zug = einstieg = null;
+      else if (e.shiftKey && auswahl.size) rahmen = [x, y], wahlart = 'weg';
       else if (vorlage || auswahl.size) { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
       else if (e.shiftKey) raeumen = [x, y];
       else abreissen = true, abriss(x, y);
@@ -349,7 +366,7 @@ function zeiger() {
     } else if (e.button === 0 && (werkzeug === 'auswahl' || e.shiftKey)) {
       if (werkzeug !== 'auswahl') waehle('auswahl');
       if (vorlage) fuegeEin(x, y);
-      else rahmen = [x, y];
+      else rahmen = [x, y], wahlart = e.shiftKey ? 'dazu' : 'neu';
     } else if (e.button === 1 || !werkzeug) {
       schieben = { x: e.clientX, y: e.clientY };
       infoId = bei(x, y)?.id ?? 0;
@@ -392,7 +409,7 @@ function zeiger() {
   const ende = (e: PointerEvent) => {
     if (zug) {
       maus = feldVon(e);
-      for (const s of bandPlan()) if (s.ok) sende({ t: 'befehl', c: { t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir } });
+      for (const s of bandPlan()) if (s.ok) befehl({ t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir });
       zug = null;
     }
     if (rahmen && werkzeug === 'sperre') {
@@ -403,12 +420,12 @@ function zeiger() {
       rahmen = null;
     }
     if (rahmen) {
-      auswahl = new Set(waehleAus([...karte.bauten.values()], rahmen, feldVon(e), ich).map((b) => b.id));
+      auswahl = kombiniere(auswahl, waehleAus([...karte.bauten.values()], rahmen, feldVon(e), ich).map((b) => b.id), wahlart);
       rahmen = null;
       zeigeAuswahl();
     }
     if (raeumen) {
-      for (const b of imRechteck(feldVon(e))) sende({ t: 'befehl', c: { t: 'remove', p: ich, x: b.x, y: b.y } });
+      for (const b of imRechteck(feldVon(e))) befehl({ t: 'remove', p: ich, x: b.x, y: b.y });
       raeumen = null;
     }
     // Brücke in einem Zug: am Einstieg drücken, am Ausstieg loslassen
@@ -450,6 +467,7 @@ function taste(e: KeyboardEvent) {
   if (!$('online').hidden || !$('ende').hidden) return;
   // wer zuschaut, baut nicht
   if (zuschaut() && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k === 'z') { e.preventDefault(); if (!zug) nimmZurueck(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
@@ -640,6 +658,7 @@ const lasttest = () => location.hash.includes('lasttest');
 function setzeZurueck() {
   infoId = 0;
   zeigeInfo(null);
+  verlauf.leere();
   zug = einstieg = rahmen = vorlage = null;
   auswahl = new Set();
   zeigeAktionen();

@@ -22,6 +22,15 @@ export function strecke(a: [number, number], b: [number, number]): [number, numb
   return Array.from({ length: n }, (_, i) => [a[0] + Math.round(((b[0] - a[0]) * (i + 1)) / n), a[1] + Math.round(((b[1] - a[1]) * (i + 1)) / n)]);
 }
 
+/** Auswahl nach einem Rechteck: neu (ersetzen), dazu (Umschalt links) oder weg (Umschalt rechts) */
+export type Wahlart = 'neu' | 'dazu' | 'weg';
+export function kombiniere(bisher: ReadonlySet<number>, gefunden: number[], art: Wahlart): Set<number> {
+  if (art === 'neu') return new Set(gefunden);
+  const out = new Set(bisher);
+  for (const id of gefunden) art === 'dazu' ? out.add(id) : out.delete(id);
+  return out;
+}
+
 export function kopiere(auswahl: BauBild[]): Vorlage {
   const felder = auswahl.flatMap((b) => b.felder);
   const mitte = (w: number[]) => Math.floor((Math.min(...w) + Math.max(...w)) / 2);
