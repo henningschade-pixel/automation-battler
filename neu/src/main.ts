@@ -234,7 +234,7 @@ function zeigeAktionen() {
 
 /** Ohne Werkzeug: der nächste Schritt, solange noch nichts liefert, danach die Bedienung */
 function ruhehinweis() {
-  if (document.body.classList.contains('zuschauen')) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
+  if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
   if (!habe.has('zerschneider')) return 'Führe das Band (Taste 2) in einen Zerschneider (Taste 6). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.';
@@ -371,8 +371,13 @@ function zeiger() {
 
 function setzeTempo(v: number) {
   tempo = v;
-  sende({ t: 'tempo', v });
+  meldeTempo();
   zeigeTempo(v);
+}
+/** Allein steht das Spiel, solange Menü oder Online-Fenster offen sind; die Wahl des Tempos bleibt dabei erhalten */
+function meldeTempo() {
+  const verdeckt = !MP?.started && (menue.offen() || !$('online').hidden);
+  sende({ t: 'tempo', v: verdeckt ? 0 : tempo });
 }
 function zeigeTempo(v: number) {
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.classList.toggle('an', +k.dataset.tempo! === v);
@@ -384,7 +389,7 @@ function taste(e: KeyboardEvent) {
   if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
   if (!$('online').hidden || !$('ende').hidden) return;
   // wer zuschaut, baut nicht
-  if (document.body.classList.contains('zuschauen') && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
+  if (zuschaut() && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
@@ -482,7 +487,10 @@ function zeigeRezept(i: number) {
   const gesperrt = i >= stand.stufe ? ' (noch nicht erforscht)' : '';
   el.innerHTML = `${warenBild(parse(stufenFormen(satz)[i]), 56)}<div><b>Stufe ${i + 1}${gesperrt}</b>${rezepte(satz)[i]}<small>Im Vortex: ${STUFEN[i].punkte === 1 ? '1 Punkt' : `${STUFEN[i].punkte} Punkte`} je Stück</small></div>`;
 }
-const rezeptListe = () => stufenFormen(satz).map((f, i) => `<li>${warenBild(parse(f), 30)}<span>${rezepte(satz)[i]}</span></li>`).join('');
+const rezeptListe = () => {
+  const schritte = rezepte(satz);
+  return stufenFormen(satz).map((f, i) => `<li>${warenBild(parse(f), 30)}<span>${schritte[i]}</span></li>`).join('');
+};
 
 function zeigeZiele(punkte: number, geliefert: number[]) {
   const t = `${punkte}|${geliefert}`;
@@ -495,7 +503,7 @@ function zeigeZiele(punkte: number, geliefert: number[]) {
 /** Zielleiste und Rezepte der laufenden Partie: jede Partie hat eigene Formen */
 function baueZiele(neu: Satz) {
   satz = neu;
-  const formen = stufenFormen(satz), schritte = rezepte(satz);
+  const formen = stufenFormen(satz);
   $('ziele').innerHTML = formen.map((f, i) => `<button data-stufe="${i}" title="Stufe ${i + 1}: so entsteht sie">${warenBild(parse(f), 34)}<span id="anzahl${i}">0</span></button>`).join('');
   for (const k of $('ziele').querySelectorAll<HTMLElement>('button'))
     k.addEventListener('click', () => zeigeRezept(+k.dataset.stufe!));
@@ -575,15 +583,10 @@ const wahl: Wahl = {
   rot: (localStorage.getItem('neu-rot') as Gegner) || 'normal',
 };
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
-let tempoVorher = 1;
-/** Allein steht das Spiel, solange das Menü offen ist; online läuft es weiter */
-function oeffneMenue() {
-  if (!MP?.started && tempo) { tempoVorher = tempo; setzeTempo(0); }
-  menue.zeige('haupt');
-}
+const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ wahl, laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, rezepte: rezeptListe() }),
-  weiter: () => { if (!MP?.started && !tempo) setzeTempo(tempoVorher); },
+  lage: () => ({ wahl, laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, rezepte: rezeptListe }),
+  umgeschaltet: () => meldeTempo(),
   starte: (neu) => {
     Object.assign(wahl, neu);
     localStorage.setItem('neu-blau', wahl.blau);
@@ -595,23 +598,24 @@ const menue = baueMenue($('menue'), {
   online: onlineFenster,
   neuImRaum: () => { if (confirm('Neu beginnen? Das gilt auch für deinen Mitspieler.')) starte(); },
 });
-/** Namen an der Frontanzeige */
+const zuschaut = () => document.body.classList.contains('zuschauen');
+/** wie Blau und Rot heißen, an der Frontanzeige und in der Auswertung */
+const namen = () => (zuschaut() ? ['Blau', 'Rot'] : ich ? ['Gegner', 'Du'] : ['Du', 'Gegner']);
 function zeigeNamen() {
-  const zu = document.body.classList.contains('zuschauen');
-  $('name0').textContent = zu ? 'Blau' : ich ? 'Gegner' : 'Du';
-  $('name1').textContent = zu ? 'Rot' : ich ? 'Du' : 'Gegner';
+  namen().forEach((n, p) => ($(`name${p}`).textContent = n));
 }
 
 // ---------- Online ----------
 function status(titel: string | null, html = '', knoepfe: { text: string; tu: () => void; wichtig?: boolean }[] = []) {
   $('online').hidden = titel === null;
+  meldeTempo();
   if (titel === null) return;
   $('onlinetitel').textContent = titel;
   $('onlinetext').innerHTML = html;
   $('onlineknoepfe').replaceChildren(...knoepfe.map((k) => {
     const b = document.createElement('button');
     b.textContent = k.text;
-    if (k.wichtig) b.className = 'an';
+    if (k.wichtig) b.className = 'haupt';
     b.addEventListener('click', k.tu);
     return b;
   }));
@@ -663,12 +667,11 @@ function netzStart() {
 // ---------- Auswertung ----------
 function zeigeAuswertung(a: Auswertung) {
   const zeile = (name: string, werte: (string | number)[]) => `<tr><td>${name}</td>${werte.map((w) => `<td>${w}</td>`).join('')}</tr>`;
-  const namen = document.body.classList.contains('zuschauen') ? ['Blau', 'Rot'] : ich ? ['Gegner', 'Du'] : ['Du', 'Gegner'];
   const ende = a.verlauf.length ? a.verlauf[a.verlauf.length - 1][0] : 0;
   const max = Math.max(1, ...a.verlauf.flatMap(([, b, r]) => [b, r]));
   const linie = (p: 1 | 2) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[p]) / max).toFixed(1)}`).join(' ');
   const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80"><polyline fill="none" stroke="#3aa0ff" stroke-width="2" points="${linie(1)}"/><polyline fill="none" stroke="#ff5b45" stroke-width="2" points="${linie(2)}"/></svg>`;
-  $('auswertung').innerHTML = `<table><tr><th></th>${namen.map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
+  $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((n, p) => `<th style="color:${p ? '#ff5b45' : '#3aa0ff'}">${n}</th>`).join('')}</tr>`
     + stufenFormen(satz).map((f, i) => zeile(`${warenBild(parse(f), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
     + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].punkte, 0)))
     + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
@@ -706,7 +709,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     $('anteil').title = `Gebiet: du ${zonen[ich]} Zonen, Gegner ${zonen[1 - ich]}`;
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
-      const zu = document.body.classList.contains('zuschauen'), gewonnen = m.sieger === ich;
+      const zu = zuschaut(), gewonnen = m.sieger === ich;
       $('endtitel').textContent = m.sieger === 2 ? 'Unentschieden' : zu ? `${m.sieger ? 'Rot' : 'Blau'} gewinnt` : gewonnen ? 'Gewonnen' : 'Verloren';
       $('endtext').textContent = m.grund === 'vortex'
         ? (zu ? `Der ${m.sieger ? 'blaue' : 'rote'} Vortex ist gefallen.` : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')

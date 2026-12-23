@@ -8,6 +8,7 @@
   --papier: #f1f2ff;
   --leise: #a8aed3;
   --signal: #ffc845;
+  --auf-signal: #241a00;
   --blau: #3aa0ff;
   --rot: #ff5b45;
   --titel: 'Fredoka Variable', system-ui, sans-serif;
@@ -28,8 +29,8 @@ button { font: inherit; font-weight: 600; color: inherit; background: var(--knop
 button:hover:not(:disabled) { border-color: var(--leise); }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 button:disabled { opacity: 0.45; cursor: default; }
-button.an, button.haupt { background: var(--signal); color: #241a00; }
-button.an kbd, button.haupt kbd { background: #0002; color: inherit; }
+button.an, button.haupt, #forschknopf.bezahlbar .tun, #forschung-liste button:not(:disabled) { background: var(--signal); color: var(--auf-signal); }
+button.an kbd { background: #0002; color: inherit; }
 kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--leise); border-radius: 5px; padding: 0 5px; }
 #steuer svg { width: 16px; height: 16px; fill: currentColor; vertical-align: -3px; }
 #werkzeuge svg { fill: currentColor; }
@@ -46,7 +47,6 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #forschknopf { grid-area: 2 / 1; justify-self: start; display: flex; gap: 12px; align-items: center; padding: 6px 6px 6px 14px; }
 #forschknopf b { font: 600 18px var(--titel); }
 #forschknopf .tun { background: var(--knopf); border-radius: 8px; padding: 3px 10px; }
-#forschknopf.bezahlbar .tun { background: var(--signal); color: #241a00; }
 #rezeptkarte { grid-area: 3 / 1; justify-self: start; display: flex; gap: 12px; align-items: center; max-width: 340px; padding: 12px 14px; }
 #rezeptkarte b { font: 600 16px var(--titel); display: block; }
 #rezeptkarte small { color: var(--leise); display: block; font-size: 13px; }
@@ -90,9 +90,9 @@ body.zuschauen #fuss > :not(#hinweis) { display: none; }
 body.zuschauen #forschknopf { display: none; }
 
 /* ---------- Seitentafeln ---------- */
-#info, #forschung { position: fixed; bottom: 130px; width: 310px; max-height: calc(100% - 320px); min-height: 180px; overflow: auto; padding: 12px 14px; display: grid; gap: 7px; align-content: start; }
-#info { left: 10px; pointer-events: none; }
-#forschung { right: 10px; width: 340px; top: 80px; bottom: 130px; max-height: none; }
+#info, #forschung { position: fixed; bottom: 130px; overflow: auto; padding: 12px 14px; display: grid; gap: 7px; align-content: start; }
+#info { left: 10px; width: 310px; max-height: calc(100% - 320px); min-height: 180px; pointer-events: none; }
+#forschung { right: 10px; width: 340px; top: 80px; }
 #info h3, #forschung h3 { font-size: 18px; }
 #forschung h3 { display: flex; justify-content: space-between; align-items: center; }
 #info p, #forschung p { color: var(--leise); }
@@ -108,7 +108,6 @@ body.zuschauen #forschknopf { display: none; }
 #forschung-liste span { display: grid; }
 #forschung-liste small { color: var(--leise); }
 #forschung-liste button { white-space: nowrap; }
-#forschung-liste button:not(:disabled) { background: var(--signal); color: #241a00; }
 .schritte { display: flex; gap: 3px; margin: 3px 0 1px; }
 .schritte i { width: 12px; height: 5px; border-radius: 3px; background: var(--linie); }
 .schritte i.voll { background: var(--signal); }
@@ -135,7 +134,7 @@ body.zuschauen #forschknopf { display: none; }
 .reiter { display: flex; gap: 4px; }
 .rezepte { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .rezepte li { display: flex; gap: 12px; align-items: center; }
-.rezepte canvas, .rezepte img, #rezeptkarte img { flex: none; }
+.rezepte svg, #rezeptkarte svg { flex: none; }
 .tasten { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: baseline; margin: 0; }
 .tasten dt { display: flex; gap: 4px; justify-content: flex-end; }
 .tasten dd { margin: 0; }
@@ -158,6 +157,7 @@ body.zuschauen #forschknopf { display: none; }
   #kopf { grid-template-columns: 1fr auto; }
   #front { grid-area: 2 / 2; width: 320px; justify-self: end; }
   #steuer { grid-area: 1 / 2; }
+  #forschung { top: 140px; }
 }
 @media (max-width: 700px) {
   #kopf { grid-template-columns: minmax(0, 1fr); }

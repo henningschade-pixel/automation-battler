@@ -8,12 +8,12 @@ export interface Lage {
   wahl: Wahl;
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
   raum: string | null; // Code der laufenden Online-Partie
-  rezepte: string; // Liste der Zielformen der laufenden Partie
+  rezepte: () => string; // Liste der Zielformen der laufenden Partie
 }
 
 export interface Taten {
   lage(): Lage;
-  weiter(): void;
+  umgeschaltet(): void; // Menü geöffnet oder geschlossen
   starte(wahl: Wahl): void;
   online(): void;
   neuImRaum(): void;
@@ -63,7 +63,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       return `${kopf}${weiter}<div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>`;
     const rot = wahl.rot;
     return `${kopf}${weiter}
-      <div class="${laeuft ? 'abschnitt' : 'abschnitt erster'}"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
+      <div class="abschnitt"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
       <div class="abschnitt"><div class="reihe links">${knopf('online', 'Zu zweit online')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div>
       <p class="unter"><a href="../">Zum bisherigen Spiel</a></p></div>`;
@@ -84,7 +84,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
         <p>Du gewinnst, wenn der gegnerische Vortex fällt, oder nach ${MINUTEN} Minuten mit mehr Gebiet.</p>
         <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>`,
-      formen: laeuft ? `<p class="unter">So entstehen die Zielformen dieser Partie:</p><ol class="rezepte">${rezepte}</ol>` : '<p>Jede Partie lost neue Zielformen aus. Die Bauschritte findest du im Spiel hier oder mit einem Klick auf eine Zielform oben links.</p>',
+      formen: laeuft ? `<p class="unter">So entstehen die Zielformen dieser Partie:</p><ol class="rezepte">${rezepte()}</ol>` : '<p>Jede Partie lost neue Zielformen aus. Die Bauschritte findest du im Spiel hier oder mit einem Klick auf eine Zielform oben links.</p>',
       tasten: `<dl class="tasten">${TASTEN.map(([k, text]) => `<dt>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${text}</dd>`).join('')}</dl>`,
     };
     const r = (id: Reiter, name: string) => `<button data-reiter="${id}" class="${id === reiter ? 'an' : ''}" aria-pressed="${id === reiter}">${name}</button>`;
@@ -96,8 +96,14 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     const lage = t.lage();
     blatt.innerHTML = { haupt, duell, hilfe }[seite](lage);
   }
-  const zeige = (s: Seite) => { seite = s; el.hidden = false; male(); blatt.querySelector<HTMLElement>('button')?.focus(); };
-  const zu = () => { el.hidden = true; };
+  /** die Leisten dahinter sind solange nicht bedienbar */
+  const schalte = (offen: boolean) => {
+    el.hidden = !offen;
+    for (const id of ['kopf', 'fuss']) document.getElementById(id)!.inert = offen;
+    t.umgeschaltet();
+  };
+  const zeige = (s: Seite) => { seite = s; schalte(true); male(); blatt.querySelector<HTMLElement>('button')?.focus(); };
+  const zu = () => schalte(false);
   const gewaehlt = (name: string) => blatt.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
 
   blatt.addEventListener('click', (e) => {
@@ -106,12 +112,13 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     if (b.dataset.reiter) { reiter = b.dataset.reiter as Reiter; return male(); }
     const tat = b.dataset.tat!;
     if (tat === 'haupt' || tat === 'duell' || tat === 'hilfe') return zeige(tat);
-    if (tat === 'online') { zu(); return t.online(); }
-    if (tat === 'start') { const rot = gewaehlt('rot') as Gegner; zu(); return t.starte({ blau: 'mensch', rot }); }
-    if (tat === 'duellStart') { const w = { blau: gewaehlt('blau') as Profil, rot: gewaehlt('rot') as Profil }; zu(); return t.starte(w); }
+    // die Wahl lesen, bevor das Menü schließt
+    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gewaehlt('rot') as Gegner }
+      : tat === 'duellStart' ? { blau: gewaehlt('blau') as Profil, rot: gewaehlt('rot') as Profil } : null;
     zu();
-    if (tat === 'neuImRaum') t.neuImRaum();
-    else t.weiter();
+    if (w) t.starte(w);
+    else if (tat === 'online') t.online();
+    else if (tat === 'neuImRaum') t.neuImRaum();
   });
 
   return {
@@ -119,7 +126,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     /** Esc: eine Seite zurück, vom Hauptmenü ins Spiel */
     zurueck() {
       if (seite !== 'haupt') return zeige('haupt');
-      if (t.lage().laeuft) { zu(); t.weiter(); }
+      if (t.lage().laeuft) zu();
     },
     offen: () => !el.hidden,
     zu,
