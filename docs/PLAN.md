@@ -126,7 +126,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 **Höhere Stufe, weniger Ausgänge (Henning, 23.12.2026):** Es gibt keine feste Obergrenze. Die Rohstoffe sind so bemessen, dass sich auf Stufe 5 nur ein Ausgang rechnet: Jedes Stück braucht eine Farbe aus der Kartenmitte, und dort passen nur vier Extraktoren hin.
 
-**Löcher (Henning, 23.12.2026):** unbebaubare Flächen, zwei Felder breit, nur mit ausgebauter Brücke zu überqueren; außen herum geht es immer. Lage in `KARTE.loecher`.
+**Löcher (Henning, 23.12.2026):** unbebaubare Flächen, mindestens zwei Felder breit, nur mit ausgebauter Brücke zu überqueren. Um die Riegel geht es außen herum. Zwei Inseln je Spieler sind ganz von Gräben umschlossen und tragen ein zweites Vorkommen der beiden ersten Farben: die nahe Farbe hinter 2 Feldern (ein Ausbau), die zweite hinter 3 Feldern (zwei Ausbauten). Lage in `KARTE.loecher` und `KARTE4.loecher`.
 
 **Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`neu/editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in beiden Startgebieten.
 

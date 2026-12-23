@@ -44,6 +44,15 @@ export const GEBAEUDE = {
 /** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte, je Ausbauschritt (FORSCHUNG.tunnel) */
 export const UNTERGRUND_LAENGE = [1, 2, 3, 4] as const;
 
+/** Ringgraben aus Löchern um ein Quadrat von innen × innen Feldern mit der Mitte (x, y): nur eine Brücke über graben Felder kommt hinein */
+function graben(x: number, y: number, innen: number, breit: number) {
+  const a = (innen - 1) / 2 + breit, aussen = 2 * a + 1;
+  return [
+    { x: x - a, y: y - a, b: aussen, h: breit }, { x: x - a, y: y + a - breit + 1, b: aussen, h: breit },
+    { x: x - a, y: y - a + breit, b: breit, h: innen }, { x: x + a - breit + 1, y: y - a + breit, b: breit, h: innen },
+  ];
+}
+
 /**
  * Karte. Alles gilt für Seite 0; Seite 1 ist um 180° gedreht.
  * Der Vortex liegt genau auf einer Gebietszone (Vielfache von 3).
@@ -63,12 +72,17 @@ export const KARTE = {
     { ware: 'blau', x: 84, y: 20, r: 2 }, // nahe der Mittellinie
     { ware: 'SuSuSuSu', x: 89, y: 52, r: 1 }, // Kartenmitte
     { ware: 'gruen', x: 89, y: 68, r: 1 },
+    // Inseln (Henning): ein zweites, lohnendes Vorkommen, das erst ausgebaute Brücken erschließen
+    { ware: 'rot', x: 46, y: 102, r: 2.5 },
+    { ware: 'blau', x: 80, y: 102, r: 2.5 },
   ],
-  // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder breit:
-  // erst eine ausgebaute Brücke kommt hinüber, außen herum geht es immer.
+  // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder und mehr:
+  // erst eine ausgebaute Brücke kommt hinüber. Um die beiden Riegel geht es außen herum, um die Gräben der Inseln nicht.
   loecher: [
     { x: 54, y: 42, b: 2, h: 36 }, // vor der Basis, kürzt den Weg in die Mitte
     { x: 72, y: 6, b: 2, h: 27 }, // vor dem blauen Vorkommen
+    ...graben(46, 102, 9, 2), // Insel mit der nahen Farbe: ein Brücken-Ausbau
+    ...graben(80, 102, 9, 3), // Insel mit der zweiten Farbe: zwei Ausbauten
   ],
 } as const;
 
@@ -90,10 +104,14 @@ export const KARTE4 = {
     { ware: 'blau', x: 84, y: 45, r: 2 }, // an der Grenze zum Nachbarn
     { ware: 'SuSuSuSu', x: 76, y: 76, r: 1 }, // zur Kartenmitte hin
     { ware: 'gruen', x: 81, y: 66, r: 1 },
+    { ware: 'rot', x: 22, y: 74, r: 2.5 }, // Inseln wie in der Karte für zwei
+    { ware: 'blau', x: 56, y: 84, r: 2.5 },
   ],
   loecher: [
     { x: 58, y: 58, b: 2, h: 20 }, // vor der Basis, Richtung Mitte
     { x: 60, y: 58, b: 18, h: 2 },
+    ...graben(22, 74, 9, 2),
+    ...graben(56, 84, 9, 3),
   ],
 } as const;
 

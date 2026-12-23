@@ -610,6 +610,20 @@ export class KI {
   }
 
   // ---------- Front ----------
+  private offen?: Uint8Array;
+  /** Felder, die vom eigenen Vortex aus ohne Brücke zu erreichen sind: die Front zieht nicht zu den Inseln */
+  private zuLande(s: Sim): Uint8Array {
+    if (this.offen) return this.offen;
+    const da = (this.offen = new Uint8Array(W * H)), reihe = [s.vortex(this.p).felder[0]];
+    da[reihe[0]] = 1;
+    for (const f of reihe)
+      for (let d = 0; d < 4; d++) {
+        const g = nachbar(f, d);
+        if (g >= 0 && !da[g] && !s.loch[g]) da[g] = 1, reihe.push(g);
+      }
+    return da;
+  }
+
   /** Wohin die Front soll: zum nächsten fehlenden Vorkommen, sonst zum gegnerischen Vortex */
   private ziel(s: Sim): [number, number] {
     for (const ware of (['rot', 'blau', 'stern', 'gruen'] as const).map((z) => vorkommenWare(s.satz, z))) {
@@ -617,7 +631,7 @@ export class KI {
       let beste = -1, wert = Infinity;
       const v = s.vortex(this.p).felder[4];
       for (let f = 0; f < W * H; f++) {
-        if (s.vorkommen[f] !== ware) continue;
+        if (s.vorkommen[f] !== ware || !this.zuLande(s)[f]) continue;
         const d = (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
         if (d < wert || (d === wert && this.rang(f) < this.rang(beste))) beste = f, wert = d;
       }
