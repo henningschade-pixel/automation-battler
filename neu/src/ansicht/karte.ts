@@ -4,8 +4,9 @@ import { FRONTPOSTEN, GEBIET, KARTE } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, zulauf } from './bauen';
-import { bandBild, bauBild, KACHEL } from './grafik';
+import { bandBild, bauBild, eingangBild, KACHEL } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
+import { lochKarte } from '../sim/karte';
 import { warenTextur } from './waren';
 
 export const T = 32; // Weltmaß je Feld
@@ -74,6 +75,18 @@ export class Karte {
     for (let y = 0; y <= H; y++) g.moveTo(0, y * T).lineTo(W * T, y * T);
     g.stroke({ width: 1, color: 0x262e4d });
     this.grund.addChild(g);
+    // Löcher: dunkle Grube mit hellem Rand an den Kanten
+    const loch = lochKarte(), grube = new Graphics();
+    loch.forEach((l, f) => {
+      if (!l) return;
+      const x = (f % W) * T, y = Math.floor(f / W) * T;
+      grube.rect(x, y, T, T).fill(0x030405);
+      if (!loch[f - W]) grube.rect(x, y, T, T * 0.22).fill(0x4a5663);
+      if (!loch[f + W]) grube.rect(x, y + T - 2, T, 2).fill(0x4a5663);
+      if (f % W === 0 || !loch[f - 1]) grube.rect(x, y, 3, T).fill(0x4a5663);
+      if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(0x4a5663);
+    });
+    this.grund.addChild(grube);
     vorkommen.forEach((w, f) => {
       if (!w) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
@@ -119,7 +132,7 @@ export class Karte {
     const xs = felder.map((f) => f % W), ys = felder.map((f) => Math.floor(f / W));
     s.anchor.set(0.5);
     s.position.set(((Math.min(...xs) + Math.max(...xs) + 1) * T) / 2, ((Math.min(...ys) + Math.max(...ys) + 1) * T) / 2);
-    s.rotation = art === 'vortex' || art === 'posten' ? 0 : (dir * Math.PI) / 2;
+    s.rotation = art === 'vortex' ? 0 : (dir * Math.PI) / 2;
     s.scale.set(MASS, spiegel ? -MASS : MASS); // die Vorlage zeigt nach Osten, gespiegelt also oben und unten getauscht
   }
 
@@ -148,6 +161,11 @@ export class Karte {
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.p === 1) s.tint = 0xff9a88;
       this.gebaeude.addChild(s);
+      for (const e of b.eingaenge ?? []) {
+        const m = new Sprite(this.textur('eingang', eingangBild));
+        this.lege(m, 'band', [e.f], e.d);
+        this.gebaeude.addChild(m);
+      }
       if (b.art === 'filter' && b.filter) {
         const f = b.felder[0];
         this.gebaeude.addChild(this.warenSprite(b.filter, ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));

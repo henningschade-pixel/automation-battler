@@ -1,5 +1,5 @@
 // Hauptmenü und Anleitung. Zeichnet nur; was ein Klick bewirkt, bestimmt der Aufrufer.
-import { GEBIET, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE } from '../config';
+import { KI_PROFILE, Profil, SIEG } from '../config';
 import type { Gegner, Spieler } from '../protokoll';
 
 export interface Wahl { blau: Spieler; rot: Gegner }
@@ -29,7 +29,7 @@ const GEGNER: Record<Gegner, [name: string, text: string]> = {
   oekonom: [KI_PROFILE.oekonom.name, 'Baut mehr und schnellere Fabriken.'],
 };
 
-const MINUTEN = GEBIET.zeitlimit / TICKS_PRO_SEKUNDE / 60;
+const MINUTEN = SIEG.wert;
 
 const TASTEN: [string[], string][] = [
   [['1–0', 'Q'], 'Gebäude wählen'],

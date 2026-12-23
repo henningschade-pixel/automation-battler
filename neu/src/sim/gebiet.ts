@@ -1,5 +1,5 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
-import { DRUCK_PLUS, FRONTPOSTEN, GEBIET, STUFEN, VORTEX_DRUCK } from '../config';
+import { DRUCK_PLUS, FRONTPOSTEN, GEBIET, STUFEN, TICKS_PRO_SEKUNDE, VORTEX_DRUCK } from '../config';
 import { H, W } from './raster';
 import type { Bau, Sim } from './sim';
 
@@ -125,9 +125,14 @@ function entscheide(s: Sim) {
   if (gefallen[0] || gefallen[1]) {
     s.sieger = gefallen[0] && gefallen[1] ? 2 : gefallen[0] ? 1 : 0;
     s.grund = 'vortex';
-  } else if (s.tick >= GEBIET.zeitlimit) {
-    const [a, b] = s.gebiet.anteile();
+    return;
+  }
+  const { art, wert } = s.sieg;
+  const [a, b] = s.gebiet.anteile();
+  const am = art === 'zeit' && s.tick >= wert * 60 * TICKS_PRO_SEKUNDE;
+  const erreicht = art === 'gebiet' && Math.max(a, b) * 100 >= wert * ZW * ZH;
+  if (am || erreicht) {
     s.sieger = a > b ? 0 : b > a ? 1 : 2;
-    s.grund = 'zeit';
+    s.grund = am ? 'zeit' : 'gebiet';
   }
 }

@@ -1,3 +1,4 @@
+import type { Sieg } from './config';
 // Rechnet die Partie: 20 Ticks je Sekunde, die Anzeige bekommt nur Abbilder.
 import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
 import { Gast, Gastgeber } from './net/gleichlauf';
@@ -61,18 +62,18 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   tempo = m.tempo;
   rest = 0;
   ich = m.rolle === 'gast' ? 1 : 0;
-  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo) : null;
-  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben) : null;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg) : null;
   sim = (gast ?? gastgeber)!.sim;
   sende({ t: 'karte', vorkommen: sim.vorkommen, satz: sim.satz });
 }
 
-function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner) {
+function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg) {
   gast = gastgeber = null;
   ich = 0;
   frisch();
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
-  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true });
+  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg });
   zuschauen = !last && blau !== 'mensch';
   kis = [];
   if (zuschauen) kis.push(new KI(0, blau as Profil));
@@ -103,7 +104,8 @@ function warnungen(): number[] {
   const out: number[] = [];
   const pruefe = (p: number, f: number, d: number, ware: number) => {
     const z = sim.bauten.get(sim.belegt[nachbar(f, d)] ?? 0);
-    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && !sim.zaehlt(p, ware)) out.push(f);
+    // Form zählt nicht, oder an dieser Stelle ist kein Eingang
+    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && (!sim.zaehlt(p, ware) || !sim.eingaenge(z).some((e) => e.f === nachbar(f, d) && e.d === d))) out.push(f);
   };
   for (const b of sim.bauten.values()) {
     if (b.p !== ich) continue;
@@ -119,7 +121,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' ? sim.eingaenge(b) : undefined,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });
@@ -143,7 +145,7 @@ function melde() {
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
     herr: sim.gebiet.herr, wert: sim.gebiet.wert, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
-    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, ich, auswertung,
+    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,
   });
 }
 
@@ -180,7 +182,7 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot);
+  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg);
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') da = m.da;

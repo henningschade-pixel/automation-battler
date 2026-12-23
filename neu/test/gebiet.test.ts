@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FORSCHUNG, GEBIET, STUFEN } from '../src/config';
+import { FORSCHUNG, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
 import { druckVon, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
-import { lauf } from './hilfen';
+import { lauf, liefere } from './hilfen';
 
 const neu = (opt = {}) => new Sim(1, { ohneVorkommen: true, ...opt });
 const MINUTE = 1200;
@@ -70,7 +70,7 @@ describe('Front', () => {
 
   it('nach 40 Minuten entscheidet der Gebietsanteil', () => {
     const s = neu();
-    s.tick = GEBIET.zeitlimit - 5;
+    s.tick = SIEG.wert * 60 * TICKS_PRO_SEKUNDE - 5;
     s.gebiet.herr[s.gebiet.herr.indexOf(0)] = 1;
     lauf(s, 5);
     expect([s.sieger, s.grund]).toEqual([0, 'zeit']);
@@ -92,10 +92,10 @@ describe('Frontposten', () => {
   it('nimmt nur erforschte Zielformen, verbraucht eine je 3 Sekunden und baut 45 Sekunden auf', () => {
     const s = neu();
     const b = posten(s, 0, 15, 27);
-    expect(s.annehmen(0, b.felder[0], 0, parse(STUFEN[1].form))).toBe(false);
-    expect(s.annehmen(0, b.felder[0], 0, parse('CuCuCuCu'))).toBe(false);
-    for (let i = 0; i < 4; i++) expect(s.annehmen(0, b.felder[0], 0, parse(STUFEN[0].form))).toBe(true);
-    expect(s.annehmen(0, b.felder[0], 0, parse(STUFEN[0].form))).toBe(false); // voll
+    expect(liefere(s, b, parse(STUFEN[1].form))).toBe(false);
+    expect(liefere(s, b, parse('CuCuCuCu'))).toBe(false);
+    for (let i = 0; i < 4; i++) expect(liefere(s, b, parse(STUFEN[0].form))).toBe(true);
+    expect(liefere(s, b, parse(STUFEN[0].form))).toBe(false); // voll
     lauf(s, 121);
     expect(b.vorrat).toHaveLength(1);
     expect(druckVon(s, b)[0]).toBeLessThan(15);
@@ -128,10 +128,10 @@ describe('Forschung', () => {
   it.each([1, 2, 3, 4])('%i Stufenschritte: Vortex und Posten nehmen die nächste Form an', (n) => {
     const s = reich();
     const form = parse(STUFEN[n].form), v = s.vortex(0);
-    expect(s.annehmen(0, v.felder[0], 0, form)).toBe(false);
+    expect(liefere(s, v, form)).toBe(false);
     forsche(s, 'stufe', n);
-    expect(s.annehmen(0, v.felder[0], 0, form)).toBe(true);
-    expect(s.annehmen(0, posten(s, 0, 15, 27).felder[0], 0, form)).toBe(true);
+    expect(liefere(s, v, form)).toBe(true);
+    expect(liefere(s, posten(s, 0, 15, 27), form)).toBe(true);
   });
 
   it('Stufe 2 gibt den Stapler frei, Stufe 3 den Färber', () => {

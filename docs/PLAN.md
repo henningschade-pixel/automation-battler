@@ -116,10 +116,14 @@ Die Karte hat 96×60 Felder und ist drehsymmetrisch, damit beide Seiten gleich s
 
 | Vorkommen | Lage | Reicht für |
 |---|---|---|
-| Kreis, Quadrat | direkt an der Basis | Stufe 1 und 2 |
-| Rot | eigene Hälfte, außerhalb des Startgebiets | Stufe 3 |
+| Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | Stufe 1 und 2 |
+| Rot | eigene Hälfte, weiter vorn an der Front | Stufe 3 |
 | Blau | nahe der Mittellinie, umkämpft | Stufe 4 |
 | Stern, Grün | Kartenmitte, umkämpft | Stufe 5 |
+
+**Löcher (Henning, 23.12.2026):** unbebaubare Flächen, zwei Felder breit, nur mit ausgebauter Brücke zu überqueren; außen herum geht es immer. Lage in `KARTE.loecher`.
+
+**Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
 ## Technik
 

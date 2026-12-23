@@ -3,6 +3,7 @@ import { AB_STUFE } from '../config';
 import type { Art } from './raster';
 
 export interface Lageplan {
+  loch?: (f: number) => boolean;
   belegt: (f: number) => boolean;
   eigen: (f: number) => boolean;
   vorkommen: (f: number) => number;
@@ -16,6 +17,7 @@ export function bauverbot(art: Art, felder: number[] | null, l: Lageplan): strin
   if (art === 'vortex' || art === 'untergrund') return 'Kann nicht gesetzt werden.';
   if ((AB_STUFE[art] ?? 1) > l.stufe) return `Erst ab Stufe ${AB_STUFE[art]}: im Vortex erforschen.`;
   if (!felder) return 'Außerhalb der Karte.';
+  if (l.loch && felder.some(l.loch)) return 'Ein Loch: nur eine ausgebaute Brücke kommt darüber.';
   if (felder.some(l.belegt)) return 'Hier steht schon etwas.';
   if (!felder.every(l.eigen)) return 'Nur auf eigenem (blauem) Gebiet.';
   if (art === 'posten' && l.posten >= l.postenMax) return `Höchstens ${l.postenMax} Frontposten: mehr im Vortex erforschen.`;

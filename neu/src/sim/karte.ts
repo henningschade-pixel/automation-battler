@@ -22,3 +22,12 @@ export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH): number[] {
   }
   return out;
 }
+
+/** 1 = Loch, um 180° drehsymmetrisch */
+export function lochKarte(): Uint8Array {
+  const out = new Uint8Array(W * H);
+  for (const l of KARTE.loecher)
+    for (let y = l.y; y < l.y + l.h; y++)
+      for (let x = l.x; x < l.x + l.b; x++) out[feld(x, y)] = out[feld(W - 1 - x, H - 1 - y)] = 1;
+  return out;
+}

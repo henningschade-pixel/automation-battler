@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, DRUCK_PLUS, Forschung, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, DRUCK_PLUS, Forschung, FORSCHUNG, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -23,8 +23,8 @@ export const ERKLAERUNG: Record<Art, string> = {
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
   faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
-  vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte. Anklicken öffnet die Forschung.',
-  posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker.',
+  vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den grün markierten Eingängen; weitere lassen sich erforschen. Anklicken öffnet die Forschung.',
+  posten: 'Verbraucht alle 3 Sekunden eine Zielform und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
 
 export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf).';
@@ -67,6 +67,7 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${n + 1}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (auch Extraktoren)` },
+  { was: 'eingang', name: 'Vortex-Eingänge', wirkung: (n) => `jetzt ${n + 1} von ${FORSCHUNG.eingang.length + 1}` },
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` },
   { was: 'druck', name: 'Druckstärke', wirkung: (n) => `jetzt +${n * DRUCK_PLUS} %` },
 ];
@@ -74,8 +75,8 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
 /** Was tut das Gebäude gerade, und warum steht es? */
 export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung: boolean } {
   const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
-  if (i.art === 'vortex') return ok('Liefere Zielformen an eine beliebige Seite.');
-  if (i.art === 'posten') return i.kraft ? ok('drückt') : w('Kein Nachschub: liefere Zielformen per Band an eine beliebige Seite.');
+  if (i.art === 'vortex') return ok('Liefere Zielformen per Band in einen grünen Eingang.');
+  if (i.art === 'posten') return i.kraft ? ok('drückt') : w('Kein Nachschub: liefere Zielformen per Band in den grünen Eingang.');
   if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund' || i.art === 'filter') {
     if (!i.ware) return ok('leer');
     if (!i.wartet) return ok('befördert');

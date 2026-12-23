@@ -1,10 +1,13 @@
 import { expect } from 'vitest';
 import { parse } from '../src/sim/formen';
 import { Art, DX, DY, feld } from '../src/sim/raster';
-import { Sim } from '../src/sim/sim';
+import { Bau, Sim } from '../src/sim/sim';
 
 export const leer = () => new Sim(1, { ohneVorkommen: true, frei: true });
 export const lauf = (s: Sim, ticks: number) => { for (let i = 0; i < ticks; i++) s.schritt(); };
+
+/** Ware in den ersten Eingang von Vortex oder Frontposten geben */
+export const liefere = (s: Sim, b: Bau, ware: number, p = 0) => { const e = s.eingaenge(b)[0]; return s.annehmen(p, e.f, e.d, ware); };
 
 /** Gebäude per Befehl setzen und prüfen, dass es steht */
 export function baue(s: Sim, art: Art, x: number, y: number, dir = 0) {

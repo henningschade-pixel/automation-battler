@@ -47,12 +47,18 @@ export const KARTE = {
   hoehe: 60,
   vortex: { x: 9, y: 27 },
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 10, y: 21, r: 2.3 }, // an der Basis
-    { ware: 'RuRuRuRu', x: 10, y: 36, r: 2.3 },
-    { ware: 'rot', x: 24, y: 14, r: 2.5 }, // eigene Hälfte, außerhalb des Startgebiets
+    { ware: 'CuCuCuCu', x: 4, y: 22, r: 2.3 }, // Grundformen im Hinterland, hinter dem Vortex
+    { ware: 'RuRuRuRu', x: 4, y: 34, r: 2.3 },
+    { ware: 'rot', x: 31, y: 14, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
     { ware: 'blau', x: 43, y: 10, r: 2.5 }, // nahe der Mittellinie
     { ware: 'SuSuSuSu', x: 44, y: 26, r: 2.3 }, // Kartenmitte
     { ware: 'gruen', x: 44, y: 34, r: 2.3 },
+  ],
+  // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder breit:
+  // erst eine ausgebaute Brücke kommt hinüber, außen herum geht es immer.
+  loecher: [
+    { x: 28, y: 20, b: 2, h: 20 }, // vor der Basis, kürzt den Weg in die Mitte
+    { x: 36, y: 3, b: 2, h: 15 }, // vor dem blauen Vorkommen
   ],
 } as const;
 
@@ -64,14 +70,17 @@ export const GEBIET = {
   startRadius: 11, // um den Vortex, in Feldern
   alle: 5, // Ticks zwischen zwei Verrechnungen
   verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
-  zeitlimit: 40 * 60 * TICKS_PRO_SEKUNDE, // danach entscheidet der Gebietsanteil
 } as const;
+
+/** zerstoerung: nur der gefallene Vortex; zeit: nach wert Minuten entscheidet das Gebiet; gebiet: wer wert % der Karte hält */
+export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet'; wert: number }
+export const SIEG: Sieg = { art: 'zeit', wert: 40 };
 
 /** staerke: Druck in der Mitte; reichweite: Felder, nach denen er auf 37 % gefallen ist */
 export const FRONTPOSTEN = { staerke: 8, reichweite: 11, takt: 60, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
 export const VORTEX_DRUCK = { staerke: 10, reichweite: 6 } as const;
 
-export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'druck' | 'tunnel';
+export type Forschung = 'stufe' | 'posten' | 'band' | 'maschine' | 'druck' | 'tunnel' | 'eingang';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [150, 500, 1500, 4000],
@@ -80,7 +89,13 @@ export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   maschine: [200, 800, 2500],
   druck: [300, 900, 2000, 4000],
   tunnel: [100, 400, 1200],
+  eingang: [40, 80, 140, 220, 320, 450, 600, 800],
 };
+/**
+ * Eingänge des Vortex in der Reihenfolge, in der FORSCHUNG.eingang sie freischaltet: [Seite, Randfeld 0..2 im
+ * Uhrzeigersinn], für Seite 0 (Seite 0 = Osten, also zur Front).
+ */
+export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1], [0, 0], [0, 2], [3, 2], [1, 0], [2, 0]] as const;
 export const DRUCK_PLUS = 20; // % mehr Druck je Schritt
 /** ab dieser Stufe darf das Gebäude gebaut werden */
 export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3 };
@@ -99,10 +114,12 @@ export const UEBUNG = [
   { minute: 31, stufe: 5, neu: [{ x: 33, y: 15 }, { x: 33, y: 39 }] },
 ] as const;
 
+/** so viele zusätzliche Vortex-Eingänge erforscht die KI außer der Reihe, wenn ihre Linien keinen Platz finden */
+export const KI_EINGAENGE = 5;
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern in den Vortex; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 6, vortexLinien: 6, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'maschine', 'posten', 'druck'] },
-  aggressiv: { name: 'Aggressiv', linien: 6, vortexLinien: 6, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'stufe', 'druck', 'posten', 'druck'] },
-  oekonom: { name: 'Ökonom', linien: 7, vortexLinien: 7, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
+  normal: { name: 'Normal', linien: 6, vortexLinien: 6, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'posten', 'maschine', 'eingang', 'posten', 'druck'] },
+  aggressiv: { name: 'Aggressiv', linien: 6, vortexLinien: 6, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'eingang', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'druck', 'posten', 'druck'] },
+  oekonom: { name: 'Ökonom', linien: 7, vortexLinien: 7, angriffAb: 5, reihenfolge: ['posten', 'eingang', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'eingang', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;

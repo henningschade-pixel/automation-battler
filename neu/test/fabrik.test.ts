@@ -40,7 +40,7 @@ describe('Karte', () => {
   });
   it('erlaubt Extraktoren nur auf Vorkommen und nichts übereinander', () => {
     expect(s.darfSetzen('extraktor', 0, 0, 0)).toBe(false);
-    expect(s.darfSetzen('extraktor', 10, 21, 0)).toBe(true);
+    expect(s.darfSetzen('extraktor', 4, 22, 0)).toBe(true);
     expect(s.darfSetzen('band', 10, 28, 0)).toBe(false);
     expect(s.darfSetzen('stapler', 50, H - 1, 0)).toBe(false); // zweites Feld außerhalb
   });

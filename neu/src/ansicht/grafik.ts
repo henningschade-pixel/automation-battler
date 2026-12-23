@@ -36,6 +36,9 @@ function pfeil(c: CanvasRenderingContext2D, x: number, y: number, farbe: string,
 const anschluss = (c: CanvasRenderingContext2D, x: number, y: number, farbe: string) => pfeil(c, x - 2, y, farbe, 13);
 
 /** Band: 0 gerade, 1 Zulauf von Norden, -1 Zulauf von Süden; Ausgang immer Osten */
+/** Markierung eines Vortex-Eingangs: ein Feld, die Ware läuft nach Osten hinein */
+export const eingangBild = () => leinwand(KACHEL + 2 * RAND, KACHEL + 2 * RAND, (c) => anschluss(c, RAND, RAND + KACHEL / 2, EIN));
+
 export const bandBild = (kurve: -1 | 0 | 1) =>
   leinwand(KACHEL, KACHEL, (c) => {
     const K = KACHEL, r = 0.36 * K;
@@ -74,6 +77,7 @@ export function bauBild(art: Art): HTMLCanvasElement {
       for (const r of [62, 40]) { c.beginPath(); c.arc(breit / 2, hoch / 2, r, 0, 7); c.stroke(); }
       c.fillStyle = '#fff';
       c.beginPath(); c.arc(breit / 2, hoch / 2, 18, 0, 7); c.fill();
+      anschluss(c, 0, hoch / 2, EIN); // der eine Eingang, dreht mit
       return;
     }
     if (art === 'untergrund') { // Zeichen für die Brücke: Band unten, Fahrbahn quer darüber
