@@ -2,7 +2,7 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, GEBAEUDE_MAX, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
@@ -78,7 +78,7 @@ let satz: Satz = KLASSISCH;
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
-let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0 } as Record<Forschung, number> };
+let stand = { stufe: 1, gebaeude: 0, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0, gebaeude: 0 } as Record<Forschung, number> };
 let beendet = false;
 let kartenLage = '';
 
@@ -128,6 +128,8 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     stufe: lasttest() ? STUFEN.length : stand.stufe,
     posten: stand.posten,
     postenMax: 1 + stand.forschung.posten,
+    gebaeude: stand.gebaeude,
+    gebaeudeMax: lasttest() ? Infinity : GEBAEUDE_MAX[stand.forschung.gebaeude],
   });
 const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
@@ -551,9 +553,10 @@ function zeigeForschung() {
   $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
-    k.classList.toggle('gesperrt', !lasttest() && (AB_STUFE[art] ?? 1) > stand.stufe);
+    k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe || (art === 'untergrund' && !stand.forschung.tunnel)));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${1 + stand.forschung.posten}`;
   }
+  $('gebaeude').textContent = `${stand.gebaeude}/${GEBAEUDE_MAX[stand.forschung.gebaeude]} Gebäude`;
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
 
@@ -897,7 +900,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     karte.setzeWarnungen(m.warnungen);
     zeigeZiele(m.punkte, m.geliefert);
     const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
-    stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
+    stand = { stufe: m.stufe, gebaeude: m.gebaeude, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
     zeigeForschung();
     if (geaendert) vorschau();
     siegPartie = m.sieg;

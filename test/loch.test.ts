@@ -34,13 +34,13 @@ describe('Löcher', () => {
     }
   });
 
-  it('um die Inseln braucht die Brücke einen oder zwei Ausbauten', () => {
+  it('um die Inseln braucht die Brücke zwei oder drei Ausbauten', () => {
     for (const [x, y, breit] of [[46, 102, 2], [80, 102, 3]]) {
       const s = probe(), x0 = x - 5 - breit, dig = { t: 'dig', p: 0, x0, y0: y, x1: x - 4, y1: y, dir: 0 } as const;
-      s.seiten[0].forschung.tunnel = breit - 2;
+      s.seiten[0].forschung.tunnel = breit - 1;
       s.anwenden(dig);
       expect(s.bei(x0, y), `${breit} breit`).toBeUndefined();
-      s.seiten[0].forschung.tunnel = breit - 1;
+      s.seiten[0].forschung.tunnel = breit;
       s.anwenden(dig);
       expect(s.bei(x0, y)?.art, `${breit} breit`).toBe('untergrund');
     }
@@ -60,7 +60,7 @@ describe('Löcher', () => {
     const bruecke = { t: 'dig', p: 0, x0: L.x - 1, y0: L.y, x1: L.x + L.b, y1: L.y, dir: 0 } as const;
     s.anwenden(bruecke);
     expect(s.bei(L.x - 1, L.y)).toBeUndefined();
-    s.seiten[0].forschung.tunnel = L.b - 1;
+    s.seiten[0].forschung.tunnel = L.b;
     s.anwenden(bruecke);
     expect(s.bei(L.x - 1, L.y)?.art).toBe('untergrund');
     expect(s.loch[feld(L.x, L.y)]).toBe(1);

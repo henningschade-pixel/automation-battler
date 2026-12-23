@@ -42,7 +42,7 @@ export const GEBAEUDE = {
 } as const;
 
 /** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte, je Ausbauschritt (FORSCHUNG.tunnel) */
-export const UNTERGRUND_LAENGE = [1, 2, 3, 4] as const;
+export const UNTERGRUND_LAENGE = [0, 1, 2, 3, 4] as const; // 0: am Anfang gibt es keine Brücken (Henning)
 
 /** Ringgraben aus Löchern um ein Quadrat von innen × innen Feldern mit der Mitte (x, y): nur eine Brücke über graben Felder kommt hinein */
 function graben(x: number, y: number, innen: number, breit: number) {
@@ -146,7 +146,7 @@ export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
 /** Ringe um den Frontposten: dort ist der Druck auf 1/n gefallen. Nur Anzeige */
 export const POSTEN_RINGE = [2, 4, 10] as const;
 
-export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel';
+export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel' | 'gebaeude';
 /** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [100, 300, 800, 1600],
@@ -155,7 +155,8 @@ export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   foerderung: [200, 800, 2500],
   maschine: [200, 800, 2500],
   frontTempo: [300, 900, 2000, 4000],
-  tunnel: [100, 400, 1200],
+  tunnel: [50, 100, 400, 1200],
+  gebaeude: [100, 200, 400, 800, 1600],
 };
 /**
  * Die vier Eingänge des Vortex, je Seite einer in der Mitte, alle von Anfang an offen (Henning):
@@ -167,6 +168,12 @@ export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
  * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 begrenzt es.
  */
 export const FRONTPOSTEN_TAKT = [60, 40, 28, 20, 15] as const;
+/**
+ * Höchstzahl der Gebäude je Fabrik, je Forschungsschritt (FORSCHUNG.gebaeude). Gezählt wird nur, was produziert:
+ * Bänder, Brücken, Verteiler, Filter, Müllschlucker zählen nicht, Frontposten haben ihr eigenes Limit.
+ */
+export const GEBAEUDE_MAX = [40, 60, 90, 130, 180, 250] as const;
+export const GEZAEHLT: readonly (keyof typeof GEBAEUDE)[] = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'];
 /** ab dieser Stufe darf das Gebäude gebaut werden */
 export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3 };
 
@@ -188,8 +195,8 @@ export const UEBUNG = [
 export const KI_BREITEN = [4, 2, 1] as const;
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern zuerst in den Vortex, die nächsten an Frontposten; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 2, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
-  aggressiv: { name: 'Aggressiv', linien: 2, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'stufe', 'tunnel', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
+  normal: { name: 'Normal', linien: 2, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
+  aggressiv: { name: 'Aggressiv', linien: 2, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'tunnel', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
   oekonom: { name: 'Ökonom', linien: 3, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;
