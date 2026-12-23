@@ -451,6 +451,11 @@ function baueLeisten() {
   $('spiegeln').addEventListener('click', spiegeln);
   $('kopieren').addEventListener('click', kopiereAuswahl);
   $('loeschen').addEventListener('click', loescheAuswahl);
+  // Brücken-Ansicht zum Ausprobieren, nur mit #bruecken in der Adresse
+  const brueckenknopf = $('brueckenknopf');
+  const bruecken = (an: boolean) => { karte.zeigeBruecken(an); brueckenknopf.classList.toggle('an', an); };
+  brueckenknopf.addEventListener('click', () => bruecken(!karte.bruecken));
+  if (location.hash.includes('bruecken')) { brueckenknopf.hidden = false; bruecken(true); }
   $('unterknopf').addEventListener('click', () => { untergrundAn = !untergrundAn; $('unterknopf').classList.toggle('an', untergrundAn); vorschau(); });
   $('ganz').addEventListener('click', () => einpassen(true));
   $('neustart').addEventListener('click', () => { if (confirm(MP?.started ? 'Neu beginnen? Das gilt auch für deinen Mitspieler.' : 'Neu beginnen? Alles Gebaute geht verloren.')) starte(); });
@@ -591,7 +596,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
   else if (m.t === 'stand') {
     ich = m.ich;
     if (MP?.started) { tempo = m.tempo; zeigeTempo(m.tempo); }
-    karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen);
+    karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen, m.unterwegs);
     karte.setzeLand(m.herr, m.wert);
     karte.setzeWarnungen(m.warnungen);
     zeigeZiele(m.punkte, m.geliefert);

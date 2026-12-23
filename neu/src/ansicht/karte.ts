@@ -27,6 +27,12 @@ export class Karte {
   private unten = new Graphics();
   private gebaeude = new Container();
   private warenEbene = new Container();
+  private decks = new Graphics(); // Brücken-Ansicht: Fahrbahnen über allem, darauf die Ware
+  private deckWaren = new Container();
+  private deckSprites: Sprite[] = [];
+  private unterwegs: number[] = [];
+  /** Vorschau: den Untergrund als Brücke zeichnen. Nur Anzeige, die Regeln bleiben. */
+  bruecken = false;
   private marken = new Graphics();
   private oben = new Container();
   private warenSprites: Sprite[] = [];
@@ -47,7 +53,7 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.unten, this.marken, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.unten, this.marken, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -122,6 +128,8 @@ export class Karte {
   }
 
   private bild(art: BauBild['art'], einstieg: boolean) {
+    // als Brücke ist der Schacht einfach ein Stück Band, über dem die Rampe beginnt
+    if (art === 'untergrund' && this.bruecken) return this.textur('band0', () => bandBild(0));
     return this.textur(`${art}${art === 'untergrund' ? +einstieg : ''}`, () => bauBild(art, einstieg));
   }
 
@@ -147,7 +155,41 @@ export class Karte {
         this.gebaeude.addChild(this.warenSprite(this.vorkommen[f], ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
       }
     }
+    this.zeichneDecks();
     this.zeichneUnter();
+  }
+
+  zeigeBruecken(an: boolean) {
+    this.bruecken = an;
+    this.setzeBauten([...this.bauten.values()]);
+  }
+
+  /** Felder einer Brücke: Einstieg, Weg, Ausstieg */
+  private strecke(ein: BauBild): [number, number][] {
+    const ziel = this.bauten.get(ein.partner);
+    return [ein.felder[0], ...ein.weg, ...(ziel ? [ziel.felder[0]] : [])].map((f) => [((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T]);
+  }
+
+  private zeichneDecks() {
+    const g = this.decks.clear();
+    if (!this.bruecken) return;
+    for (const b of this.bauten.values()) {
+      if (b.art !== 'untergrund' || !b.einstieg) continue;
+      const p = this.strecke(b);
+      const linie = (width: number, color: number, alpha = 1, dx = 0, dy = 0) => {
+        p.forEach(([x, y], i) => (i ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
+        g.stroke({ width, color, alpha, join: 'round', cap: 'butt' });
+      };
+      linie(24, 0x000000, 0.35, 5, 7); // Schatten: die Fahrbahn liegt höher
+      linie(24, b.p === 1 ? 0xc0776a : 0x9fb3c8); // Geländer
+      linie(18, 0x39424d); // Belag
+      // Rampen an beiden Enden
+      for (const [[x, y], [nx, ny]] of [[p[0], p[1]], [p[p.length - 1], p[p.length - 2]]]) {
+        const dx = (nx - x) / T, dy = (ny - y) / T;
+        for (const o of [-4, 1, 6]) g.moveTo(x + dx * o - dy * 9, y + dy * o + dx * 9).lineTo(x + dx * o + dy * 9, y + dy * o - dx * 9);
+        g.stroke({ width: 2, color: 0x11151a });
+      }
+    }
   }
 
   setzeLand(herr: number[], wert: number[]) {
@@ -194,7 +236,8 @@ export class Karte {
     return b.dir === d;
   }
 
-  setzeStand(waren: Float64Array, takt: number, tempo: number, lagen: [number, Lage][]) {
+  setzeStand(waren: Float64Array, takt: number, tempo: number, lagen: [number, Lage][], unterwegs: number[]) {
+    this.unterwegs = unterwegs;
     this.waren = waren;
     this.takt = takt;
     this.tempo = tempo;
@@ -242,6 +285,30 @@ export class Karte {
       n++;
     }
     for (let i = n; i < this.warenSprites.length; i++) this.warenSprites[i].visible = false;
+    this.zeichneDeckWaren();
+  }
+
+  private zeichneDeckWaren() {
+    let n = 0;
+    const u = this.unterwegs;
+    for (let i = 0; this.bruecken && i < u.length; i += 3) {
+      const b = this.bauten.get(u[i]);
+      if (!b) continue;
+      const p = this.strecke(b), ort = u[i + 2] * (p.length - 1), k = Math.min(p.length - 2, Math.floor(ort)), r = ort - k;
+      let s = this.deckSprites[n];
+      if (!s) {
+        s = this.deckSprites[n] = new Sprite();
+        s.anchor.set(0.5);
+        this.deckWaren.addChild(s);
+      }
+      const t = warenTextur(u[i + 1]);
+      if (s.texture !== t) s.texture = t;
+      s.width = s.height = T * 0.55;
+      s.position.set(p[k][0] + (p[k + 1][0] - p[k][0]) * r, p[k][1] + (p[k + 1][1] - p[k][1]) * r);
+      s.visible = true;
+      n++;
+    }
+    for (let i = n; i < this.deckSprites.length; i++) this.deckSprites[i].visible = false;
   }
 
   zeigeUnter(an: boolean, hervor = 0) {
@@ -253,10 +320,10 @@ export class Karte {
 
   private zeichneUnter() {
     const g = this.unten.clear();
-    this.gebaeude.alpha = this.warenEbene.alpha = this.untergrund ? 0.35 : 1;
+    this.gebaeude.alpha = this.warenEbene.alpha = this.untergrund && !this.bruecken ? 0.35 : 1;
     for (const b of this.bauten.values()) {
       const an = b.id === this.hervor || b.partner === this.hervor;
-      if (b.art !== 'untergrund' || !b.einstieg || (!this.untergrund && !an)) continue;
+      if (b.art !== 'untergrund' || !b.einstieg || (!an && (!this.untergrund || this.bruecken))) continue;
       const ziel = this.bauten.get(b.partner);
       const punkte = [b.felder[0], ...b.weg, ...(ziel ? [ziel.felder[0]] : [])];
       punkte.forEach((f, i) => {
