@@ -23,19 +23,20 @@ export const FOERDER_PLUS = 25;
 
 /**
  * Gebäude: breit = Felder quer zur Blickrichtung (bzw. Kantenlänge beim Vortex), takt in Ticks.
- * Maschinen sind viel langsamer als das Band (60 je Minute): ein volles Band braucht 4 Extraktoren, 4 Zerschneider,
- * 4 Stapler oder 4 Färber nebeneinander (Henning: erst Vervielfachen und Zusammenführen macht das Spiel tief).
+ * Maschinen sind viel langsamer als das Band (60 je Minute) und verschieden schnell (Henning: 3 Extraktoren sollen
+ * 2 Zerschneider bedienen, das macht den Aufbau tiefer). Je Minute, und wie viele ein volles Band braucht:
+ * Extraktor 20 (3), Zerschneider 30 (2), Rotor 20 (3), Stapler 15 (4), Färber 12 (5).
  */
 export const GEBAEUDE = {
-  extraktor: { breit: 1, takt: 80 },
+  extraktor: { breit: 1, takt: 60 },
   band: { breit: 1, takt: 0 },
   verteiler: { breit: 1, takt: 0 },
   untergrund: { breit: 1, takt: 0 },
   muell: { breit: 1, takt: 0 },
-  zerschneider: { breit: 2, takt: 80 },
-  rotor: { breit: 1, takt: 40 },
+  zerschneider: { breit: 2, takt: 40 },
+  rotor: { breit: 1, takt: 60 },
   stapler: { breit: 2, takt: 80 },
-  faerber: { breit: 2, takt: 80 },
+  faerber: { breit: 2, takt: 100 },
   vortex: { breit: 3, takt: 0 },
   posten: { breit: 3, takt: 0 },
   filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
@@ -184,7 +185,7 @@ export const UEBUNG = [
   { minute: 31, stufe: 5, neu: [{ x: 60, y: 39 }, { x: 60, y: 75 }] },
 ] as const;
 
-/** so viele gleiche Maschinen stellt die KI nebeneinander, der erste passende Wert zählt: 4 füllen ein Band */
+/** so viele gleiche Maschinen stellt die KI nebeneinander, der erste passende Wert zählt, aber nie mehr, als ein Band trägt */
 export const KI_BREITEN = [4, 2, 1] as const;
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern zuerst in den Vortex, die nächsten an Frontposten; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {

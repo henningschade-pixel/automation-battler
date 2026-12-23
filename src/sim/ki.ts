@@ -1,7 +1,7 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
 import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS } from '../config';
 import { postenEingang, vortexEingaenge } from './anschluss';
-import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat } from './bauplan';
+import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat, jeMinute, planRate } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
@@ -127,9 +127,8 @@ export class KI {
    */
   private verteile(s: Sim, l: Linie, i: number): boolean {
     const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
-    const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
-    const traegt = (m.breite * jeMinute(GEBAEUDE.extraktor.takt) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
-    const platz = Math.max(1, Math.min(3, Math.floor(traegt / jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))));
+    const traegt = (m.breite * planRate(m.plan) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
+    const platz = Math.max(1, Math.min(3, Math.floor(traegt / ((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[f.frontTempo]))));
     if (l.abnehmer.length >= platz) return false;
     if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
@@ -397,19 +396,21 @@ export class KI {
     if (planAb(basis) > s.stufe(this.p)) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
-    let hoechstens = vor?.breite ?? Infinity;
+    const rate = planRate(basis), band = jeMinute('extraktor'), traegt = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[s.seiten[this.p].forschung.band];
+    // so breit, dass die Vorstufe den Block füllt (aufgerundet)
+    let hoechstens = vor ? Math.ceil((vor.breite * planRate(vor.plan)) / rate) : Infinity;
     for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
       const q = this.quellen(s, ware(s, stufe, e.zutat));
       if (!q.length) return null;
       anker.push(q[0]);
-      hoechstens = Math.min(hoechstens, q.length);
+      hoechstens = Math.min(hoechstens, Math.floor((q.length * band) / rate) || 1);
     }
     const sperre = this.belegtVorne(s);
     // vor den Vortex-Eingängen Platz lassen, auch vor den noch nicht erforschten
     const v = s.vortex(this.p);
     for (const e of vortexEingaenge(v.x, v.y, s.front(this.p))) sperre.add(nachbar(e.f, gegen(e.d)));
     for (const breite of KI_BREITEN) {
-      if (breite > hoechstens) continue;
+      if (breite > hoechstens || (breite > 1 && breite * rate > traegt)) continue;
       const m = this.setzeBlock(s, stufe, vor, parallel(basis, breite), breite, anker, sperre);
       if (m) return m;
     }
@@ -467,12 +468,12 @@ export class KI {
         m.zuleitungen.push({ befehle: weg.befehle, fehltSeit: 0 });
         continue;
       }
-      // bei gleichem Tempo ein Extraktor je Maschine: der erste Weg führt zum Stummel, die weiteren münden seitlich ein
+      // so viele Extraktoren, wie die Maschinen verbrauchen: der erste Weg führt zum Stummel, die weiteren münden seitlich ein
       const baender = new Map<number, number>(); // Feld eines Zubands -> seine Richtung
       const soll = this.extraktorenJe(s, m);
       for (let k = 0; k < soll; k++) {
         if (!this.zufuhr(s, m, i, baender, k ? null : stummel[i], offen)) {
-          if (2 * k < m.breite) return false; // halb leer lohnt nicht: dann lieber schmaler
+          if (2 * k < soll) return false; // halb leer lohnt nicht: dann lieber schmaler
           break;
         }
       }
@@ -498,9 +499,9 @@ export class KI {
 
   /** So viele Extraktoren braucht jeder Eingang eines Blocks bei den erforschten Tempi; mehr als das Band trägt nie */
   private extraktorenJe(s: Sim, m: Modul): number {
-    const f = s.seiten[this.p].forschung, foerder = 100 + FOERDER_PLUS * f.foerderung;
-    const band = Math.floor((GEBAEUDE.extraktor.takt * 100) / (BAND_TICKS[f.band] * foerder));
-    return Math.max(1, Math.min(band, Math.ceil((m.breite * (100 + MASCHINEN_PLUS * f.maschine)) / foerder)));
+    const f = s.seiten[this.p].forschung, foerder = jeMinute('extraktor') * (100 + FOERDER_PLUS * f.foerderung);
+    const band = Math.floor((100 * 60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[f.band] / foerder);
+    return Math.max(1, Math.min(band, Math.ceil((m.breite * planRate(m.plan) * (100 + MASCHINEN_PLUS * f.maschine)) / foerder)));
   }
 
   /** Sind die Maschinen schneller geworden, einen Extraktor nachlegen */

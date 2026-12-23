@@ -14,7 +14,7 @@ describe('Fabrik und Vortex', () => {
     const [seite] = s.seiten, vorher = seite.geliefert[4];
     lauf(s, 1200);
     expect(seite.geliefert.slice(0, 4)).toEqual([0, 0, 0, 0]);
-    expect(seite.geliefert[4] - vorher).toBe(15); // eine Minute: so viel, wie ein Extraktor je Rohstoff hergibt
+    expect(seite.geliefert[4] - vorher).toBe(12); // eine Minute: so viel, wie der eine Färber schafft
     expect(seite.punkte).toBe(seite.geliefert[4] * STUFEN[4].punkte);
   });
 
