@@ -149,6 +149,11 @@ describe('Forschung', () => {
     expect(POSTEN_MAX).toEqual([1, 3, 5, 7, 10]);
   });
 
+  it('Punkte je Stufe und Preise der Tempo-Pfade', () => {
+    expect(STUFEN.map((x) => x.punkte)).toEqual([1, 5, 10, 22, 45]);
+    for (const was of ['band', 'foerderung', 'maschine', 'frontTempo'] as const) expect(FORSCHUNG[was], was).toEqual([200, 500, 1000, 2000]);
+  });
+
   it('jeder Postenschritt erlaubt mehr Frontposten, höchstens zehn', () => {
     const s = reich();
     s.anwenden({ t: 'place', p: 0, art: 'posten', x: 13, y: 24, dir: 0 });
