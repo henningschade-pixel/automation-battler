@@ -37,7 +37,7 @@ describe('Spiegeln', () => {
 
 describe('Gespiegelte Maschinen in der Infokarte', () => {
   it('nennt die Seite, auf der der Eingang wirklich liegt', () => {
-    const info = { id: 1, art: 'stapler' as const, spiegel: true, ware: 0, wartet: false, ein: [parse('CuCu----'), 0], aus: [0, 0], arbeit: [], laeuft: false, anteil: 0, auslastung: 0, unterwegs: 0, vorkommen: 0, vorrat: [], kraft: 0, aufbau: 0 };
+    const info = { id: 1, art: 'stapler' as const, spiegel: true, ware: 0, wartet: false, ein: [parse('CuCu----'), 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, anteil: 0, auslastung: 0, unterwegs: 0, vorkommen: 0, vorrat: [], kraft: 0, aufbau: 0 };
     expect(lageText(info).text).toBe('Es fehlt: Form am linken Eingang.');
   });
 });

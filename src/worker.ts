@@ -98,7 +98,7 @@ function info(): InfoBild | null {
   const takt = GEBAEUDE[b.art].takt * 100;
   return {
     id: b.id, art: b.art, spiegel: b.spiegel, filter: b.filter, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
-    ein: b.ein, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
+    ein: b.ein, gesammelt: b.gesammelt, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
     anteil: takt ? Math.min(1, b.fortschritt / takt) : 0,
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
     unterwegs: (sim.bauten.get(b.einstieg ? b.id : b.partner)?.schlange.length) ?? 0,

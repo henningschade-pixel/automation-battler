@@ -1,6 +1,6 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { BAND_TICKS, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../src/config';
+import { EINGANG_MENGE, BAND_TICKS, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../src/config';
 import { code, parse } from '../src/sim/formen';
 import { Art, DX, DY, rechts } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
@@ -40,7 +40,7 @@ describe.each([0, 1, 2, 3])('Richtung %i', (d) => {
     a.aus.forEach((strecke, i) => expect([...strecke.map((b) => b.ware), a.m.aus[i]].map(code)).toEqual([aus[i], aus[i], aus[i]]));
     expect(a.m.laeuft).toBe(false);
     // Erhaltung: drei Durchläufe sind fertig, alles andere steckt noch in Eingängen
-    expect(rein).toEqual(ein.map(() => 3 + 2));
+    expect(rein).toEqual(ein.map((_, i) => 4 * (EINGANG_MENGE[art]?.[i] ?? 1) + 1));
     ein.forEach((_, i) => expect([a.ein[i].ware > 0, a.m.ein[i] > 0]).toEqual([true, true]));
     const vorher = s.pruefsumme();
     const stand = [...s.bauten.values()].reduce((n, b) => n + waren(b), 0);
@@ -67,6 +67,22 @@ describe('Maschinen', () => {
     const band = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[0];
     const braucht = (['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const).map((art) => band / jeMinute(art));
     expect(braucht).toEqual([3, 2, 3, 4, 5]);
+  });
+
+  it('der Färber braucht je Form 2 Farbe derselben Sorte', () => {
+    const s = leer();
+    const m = baue(s, 'faerber', 40, 30, 0);
+    const geben = (k: number, ware: number) => s.annehmen(0, m.felder[k], 0, ware);
+    expect(geben(0, parse('CuCuCuCu'))).toBe(true);
+    expect(geben(1, 1)).toBe(true);
+    lauf(s, 5);
+    expect(m.laeuft, 'eine Farbe reicht nicht').toBe(false);
+    expect(geben(1, 3), 'keine zweite Sorte dazu').toBe(false);
+    expect(geben(1, 1)).toBe(true);
+    expect(geben(1, 1), 'mehr als 2 nimmt er nicht').toBe(false);
+    lauf(s, 1);
+    expect(m.laeuft).toBe(true);
+    expect(geben(1, 3), 'für die nächste Form wieder jede Farbe').toBe(true);
   });
 
   it('nimmt nur von hinten und nur passende Ware an', () => {

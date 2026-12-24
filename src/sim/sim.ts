@@ -44,6 +44,7 @@ export interface Bau {
   rr: number; // Verteiler: nächste Seite
   // Maschinen
   ein: number[]; // wartende Ware je Eingang (links, rechts)
+  gesammelt: number; // Stücke am Eingang, der mehrere braucht (EINGANG_MENGE)
   aus: number[]; // fertige Ware je Ausgang (links, rechts)
   arbeit: number[]; // Ware in Bearbeitung
   laeuft: boolean;
@@ -214,7 +215,7 @@ export class Sim {
   setze(art: Art, p: number, x: number, y: number, dir: number, spiegel = false, filter = 0): Bau {
     const b: Bau = {
       id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter'), filter, felder: felder(art, x, y, dir, spiegel)!,
-      ware: 0, alter: 0, rr: 0, ein: [0, 0], aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
+      ware: 0, alter: 0, rr: 0, ein: [0, 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
       partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, schub: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
     this.bauten.set(b.id, b);
@@ -413,7 +414,7 @@ export class Sim {
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rr,
-        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.aufbau, b.uebung, b.filter].forEach(add);
+        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
     this.teams.forEach(add);

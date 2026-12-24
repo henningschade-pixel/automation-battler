@@ -63,7 +63,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 2 s (30/min) |
 | Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 3 s (20/min) |
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 4 s (15/min) |
-| Färber | 2×1 | hinten links: Form, hinten rechts: Farbe | vorne links | 5 s (12/min) |
+| Färber | 2×1 | hinten links: Form, hinten rechts: Farbe (2 je Form) | vorne links | 5 s (12/min) |
 | Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
 | Vortex | 3×3 | 4, je Seite einer in der Mitte (Henning, 23.12.2026) | keiner | sofort |
 
