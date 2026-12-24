@@ -80,7 +80,7 @@ export function postenSchritt(s: Sim) {
         stufe = Math.max(...b.vorrat);
         b.vorrat.splice(b.vorrat.indexOf(stufe), 1);
       }
-      b.kraft = stufe ? STUFEN[stufe - 1].druck : 0;
+      b.kraft = stufe ? STUFEN[stufe - 1].wert : 0;
       if (stufe) b.brennt = FRONTPOSTEN_TAKT[tempo];
     }
     if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau++;

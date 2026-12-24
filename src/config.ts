@@ -3,13 +3,16 @@
 /** Farben als Ware (1..3) und als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts */
 export const FARBE = { ohne: 0, rot: 1, gruen: 2, blau: 3 } as const;
 
-/** Die fünf Zielformen. Jede enthält die vorige vollständig. Stufe n steht an Index n - 1. */
+/**
+ * Die fünf Zielformen. Jede enthält die vorige vollständig. Stufe n steht an Index n - 1.
+ * wert: Forschungspunkte im Vortex und zugleich Druckfaktor am Frontposten, beides gleich (Henning).
+ */
 export const STUFEN = [
-  { form: 'CuCu----', druck: 1, punkte: 1 },
-  { form: 'CuCuRuRu', druck: 2, punkte: 5 },
-  { form: 'CrCrRrRr', druck: 3, punkte: 10 },
-  { form: 'CrCrRrRr:--CbCb--', druck: 4, punkte: 22 },
-  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', druck: 5, punkte: 45 },
+  { form: 'CuCu----', wert: 1 },
+  { form: 'CuCuRuRu', wert: 3 },
+  { form: 'CrCrRrRr', wert: 6 },
+  { form: 'CrCrRrRr:--CbCb--', wert: 10 },
+  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', wert: 15 },
 ] as const;
 
 export const TICKS_PRO_SEKUNDE = 20;

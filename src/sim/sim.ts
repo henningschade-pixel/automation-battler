@@ -383,7 +383,7 @@ export class Sim {
       case 'vortex': {
         const stufe = this.zaehlt(p, ware);
         if (!stufe || !this.istEingang(b, f, d)) return false;
-        this.seiten[p].punkte += STUFEN[stufe - 1].punkte;
+        this.seiten[p].punkte += STUFEN[stufe - 1].wert;
         this.seiten[p].geliefert[stufe - 1]++;
         return true;
       }

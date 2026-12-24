@@ -104,7 +104,7 @@ function info(): InfoBild | null {
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
     unterwegs: (sim.bauten.get(b.einstieg ? b.id : b.partner)?.schlange.length) ?? 0,
     vorkommen: sim.vorkommen[b.felder[0]],
-    vorrat: b.vorrat, kraft: b.kraft || (b.uebung ? STUFEN[b.uebung - 1].druck : 0),
+    vorrat: b.vorrat, kraft: b.kraft || (b.uebung ? STUFEN[b.uebung - 1].wert : 0),
     aufbau: Math.round((100 * b.aufbau) / FRONTPOSTEN.aufbau),
   };
 }

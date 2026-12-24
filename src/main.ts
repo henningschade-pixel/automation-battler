@@ -699,7 +699,7 @@ function zeigeRezept(i: number) {
   $('ziele').querySelectorAll('button').forEach((k, n) => k.classList.toggle('offen', !zu && n === i));
   if (zu) return;
   const gesperrt = i >= stand.stufe ? ' (noch nicht erforscht)' : '';
-  el.innerHTML = `${warenBild(parse(stufenFormen(satz)[i]), 56)}<div><b>Stufe ${i + 1}${gesperrt}</b>${rezepte(satz)[i]}<small>Im Vortex: ${STUFEN[i].punkte === 1 ? '1 Punkt' : `${STUFEN[i].punkte} Punkte`} je Stück</small></div>`;
+  el.innerHTML = `${warenBild(parse(stufenFormen(satz)[i]), 56)}<div><b>Stufe ${i + 1}${gesperrt}</b>${rezepte(satz)[i]}<small>Im Vortex: ${STUFEN[i].wert === 1 ? '1 Punkt' : `${STUFEN[i].wert} Punkte`} je Stück</small></div>`;
 }
 const rezeptListe = () => {
   const schritte = rezepte(satz);
@@ -1029,7 +1029,7 @@ function zeigeAuswertung(a: Auswertung) {
   const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80">${teamListe().map((t) => `<polyline fill="none" stroke="${karte.farben.team[t].farbe}" stroke-width="2" points="${linie(t)}"/>`).join('')}</svg>`;
   $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((n, p) => `<th style="color:${karte.farben.spieler[p].farbe}">${n}</th>`).join('')}</tr>`
     + stufenFormen(satz).map((f, i) => zeile(`${warenBild(parse(f), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
-    + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].punkte, 0)))
+    + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].wert, 0)))
     + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
     + zeile('Frontposten am Ende', a.posten)
     + zeile('Zonen (Team)', teams.map((t) => a.zonen[t]))
