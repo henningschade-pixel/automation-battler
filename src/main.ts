@@ -767,11 +767,13 @@ function zeigeSymbole() {
 // ---------- Design ----------
 function nimmDesign(id: DesignId) {
   setzeDesign(id);
+  klaenge.setzeSet(id);
   document.documentElement.dataset.design = id;
 }
 function waehleDesign(id: DesignId) {
   nimmDesign(id);
   localStorage.setItem('neu-design', id);
+  klaenge.spiele({ name: 'forschung' }); // gleich hören, wie es klingt
   zeigeSymbole();
   karte.zeichneNeu();
   vorschau();
