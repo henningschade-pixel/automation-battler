@@ -7,10 +7,10 @@ describe('die fünf Stufen', () => {
   it('stehen wie im Plan in der Konfiguration', () => {
     expect(STUFEN.map((s) => [s.form, s.druck, s.punkte])).toEqual([
       ['CuCu----', 1, 1],
-      ['CuCuRuRu', 2, 3],
-      ['CrCrRrRr', 3, 6],
-      ['CrCrRrRr:--CbCb--', 4, 12],
-      ['CrCrRrRr:--CbCb--:SgSgSgSg', 5, 24],
+      ['CuCuRuRu', 2, 5],
+      ['CrCrRrRr', 3, 10],
+      ['CrCrRrRr:--CbCb--', 4, 22],
+      ['CrCrRrRr:--CbCb--:SgSgSgSg', 5, 45],
     ]);
   });
 

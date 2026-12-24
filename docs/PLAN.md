@@ -38,10 +38,10 @@ Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird desh
 | Stufe | Form | Neuer Schritt | Rohstoff je Stück | Druckfaktor | Forschungspunkte |
 |---|---|---|---|---|---|
 | 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 | 1 |
-| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 | 3 |
-| 3 | `CrCrRrRr` | rot färben | 2 | 3 | 6 |
-| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 4 | 12 |
-| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 5 | 24 |
+| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 | 5 |
+| 3 | `CrCrRrRr` | rot färben | 2 | 3 | 10 |
+| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 4 | 22 |
+| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 5 | 45 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
 - Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der blaue Halbkreis quer über der Naht.
@@ -116,10 +116,10 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Stufe 5 | Form 5 | 1.600 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 50, 100, 400, 1.200 |
 | Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 150, 690, 1.050, 4.000 |
-| Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 200, 800, 2.500, 5.000 |
-| Fördertempo, 4 Schritte | je +25 % für Extraktoren | 200, 800, 2.500, 5.000 |
-| Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 200, 800, 2.500, 5.000 |
-| Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 300, 900, 2.000, 4.000 |
+| Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 200, 500, 1.000, 2.000 |
+| Fördertempo, 4 Schritte | je +25 % für Extraktoren | 200, 500, 1.000, 2.000 |
+| Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 200, 500, 1.000, 2.000 |
+| Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 200, 500, 1.000, 2.000 |
 
 Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
 

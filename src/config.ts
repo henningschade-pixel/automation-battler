@@ -6,10 +6,10 @@ export const FARBE = { ohne: 0, rot: 1, gruen: 2, blau: 3 } as const;
 /** Die fünf Zielformen. Jede enthält die vorige vollständig. Stufe n steht an Index n - 1. */
 export const STUFEN = [
   { form: 'CuCu----', druck: 1, punkte: 1 },
-  { form: 'CuCuRuRu', druck: 2, punkte: 3 },
-  { form: 'CrCrRrRr', druck: 3, punkte: 6 },
-  { form: 'CrCrRrRr:--CbCb--', druck: 4, punkte: 12 },
-  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', druck: 5, punkte: 24 },
+  { form: 'CuCuRuRu', druck: 2, punkte: 5 },
+  { form: 'CrCrRrRr', druck: 3, punkte: 10 },
+  { form: 'CrCrRrRr:--CbCb--', druck: 4, punkte: 22 },
+  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', druck: 5, punkte: 45 },
 ] as const;
 
 export const TICKS_PRO_SEKUNDE = 20;
@@ -171,10 +171,10 @@ export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' 
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [100, 300, 800, 1600],
   posten: [150, 690, 1050, 4000],
-  band: [200, 800, 2500, 5000],
-  foerderung: [200, 800, 2500, 5000],
-  maschine: [200, 800, 2500, 5000],
-  frontTempo: [300, 900, 2000, 4000],
+  band: [200, 500, 1000, 2000],
+  foerderung: [200, 500, 1000, 2000],
+  maschine: [200, 500, 1000, 2000],
+  frontTempo: [200, 500, 1000, 2000],
   tunnel: [50, 100, 400, 1200],
 };
 /** so viele Frontposten darf eine Seite je Forschungsschritt haben */
