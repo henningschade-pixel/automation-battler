@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, EINGANG_MENGE, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -22,7 +22,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
-  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
+  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene. Braucht je Form 2 Farbe.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
   posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
@@ -107,7 +107,7 @@ export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung
   const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${seite(i, k)})` : ''}` : '')).filter(Boolean);
   if (i.laeuft) return ok('arbeitet');
   if (voll.length) return w(`Ausgang voll: ${voll.join(', ')} wartet. Davor muss ein Band oder eine passende Maschine sein.`);
-  const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k]);
+  const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k] || (i.art === 'faerber' && k === 1 && i.gesammelt < EINGANG_MENGE.faerber![1]));
   if (!fehlt.length) return ok('beginnt');
   const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${seite(i, k) === 'rechts' ? 'rechten' : 'linken'} Eingang` : '');
   return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);

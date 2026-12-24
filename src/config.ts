@@ -42,6 +42,9 @@ export const GEBAEUDE = {
   filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
 } as const;
 
+/** so viele Stücke je Takt braucht ein Eingang (links, rechts), wenn nicht 1: der Färber braucht 2 Farbe je Form (Henning: ungleiche Raten) */
+export const EINGANG_MENGE: Partial<Record<keyof typeof GEBAEUDE, readonly number[]>> = { faerber: [1, 2] };
+
 /** längster Weg eines Untergrunds in Feldern, ohne die beiden Schächte, je Ausbauschritt (FORSCHUNG.tunnel) */
 export const UNTERGRUND_LAENGE = [0, 1, 2, 3, 4] as const; // 0: am Anfang gibt es keine Brücken (Henning)
 
@@ -189,8 +192,8 @@ export const UEBUNG = [
 export const KI_BREITEN = [4, 2, 1] as const;
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern zuerst in den Vortex, die nächsten an Frontposten; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 2, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
-  aggressiv: { name: 'Aggressiv', linien: 2, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'tunnel', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
+  normal: { name: 'Normal', linien: 3, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
+  aggressiv: { name: 'Aggressiv', linien: 3, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'posten', 'tunnel', 'stufe', 'posten', 'stufe', 'posten', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'frontTempo', 'posten', 'frontTempo'] },
   oekonom: { name: 'Ökonom', linien: 3, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'foerderung', 'maschine', 'stufe', 'posten', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;

@@ -1,6 +1,6 @@
 // Die Baupläne der KI: ein fester Grundriss je Bauart, und parallel() stellt mehrere davon zu einem Block
 // zusammen. Eingänge sind Bandstummel, der Ausgang ist ein Verteiler, von dem die KI zu den Abnehmern weiterbaut.
-import { AB_STUFE, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../config';
+import { AB_STUFE, EINGANG_MENGE, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../config';
 import type { Art } from './raster';
 import type { Bauart } from './satz';
 
@@ -120,6 +120,11 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
 export const jeMinute = (art: Art) => (60 * TICKS_PRO_SEKUNDE) / GEBAEUDE[art].takt;
 /** So viel liefert ein Grundriss je Minute: seine langsamste Maschine bestimmt */
 export const planRate = (p: Bauplan) => Math.min(...p.teile.filter((q) => GEBAEUDE[q.art].takt > 0).map((q) => jeMinute(q.art)));
+
+/** Stücke einer Zutat je Stück Ausstoß: Farbe geht in den Färber, und der braucht mehrere */
+export const bedarf = (p: Bauplan, zutat: Zutat) =>
+  zutat === 'farbe' && p.teile.some((q) => q.art === 'faerber') ? EINGANG_MENGE.faerber![1] : 1;
+export const groessterBedarf = (p: Bauplan) => Math.max(...p.eingaenge.map((e) => bedarf(p, e.zutat)));
 
 /** Stufe, ab der alle Teile des Plans erforscht sind */
 export const planAb = (p: Bauplan) => Math.max(1, ...p.teile.map((q) => AB_STUFE[q.art] ?? 1));

@@ -1,5 +1,5 @@
 // Extraktor, Zerschneider, Rotor, Stapler, Färber.
-import { FOERDER_PLUS, GEBAEUDE, MASCHINEN_PLUS } from '../config';
+import { EINGANG_MENGE, FOERDER_PLUS, GEBAEUDE, MASCHINEN_PLUS } from '../config';
 import { cut, paint, rotate, stack } from './formen';
 import { nachbar } from './raster';
 import type { Bau, Sim } from './sim';
@@ -23,7 +23,14 @@ const MASCHINEN: Partial<Record<Bau['art'], Maschine>> = {
 export function maschinenEingang(b: Bau, f: number, d: number, ware: number): boolean {
   const i = b.felder.indexOf(f);
   const passt = MASCHINEN[b.art]?.eingaenge[i];
-  if (d !== b.dir || !passt?.(ware) || b.ein[i]) return false;
+  if (d !== b.dir || !passt?.(ware)) return false;
+  const menge = EINGANG_MENGE[b.art]?.[i] ?? 1;
+  if (menge === 1) {
+    if (b.ein[i]) return false;
+  } else { // mehrere Stücke derselben Ware sammeln
+    if (b.gesammelt >= menge || (b.gesammelt && b.ein[i] !== ware)) return false;
+    b.gesammelt++;
+  }
   b.ein[i] = ware;
   return true;
 }
@@ -59,9 +66,10 @@ export function ausgeben(s: Sim) {
 export function maschinenStart(s: Sim) {
   for (const b of s.bauten.values()) {
     const m = MASCHINEN[b.art];
-    if (!m || b.laeuft || b.aus[0] || b.aus[1] || m.eingaenge.some((_, i) => !b.ein[i])) continue;
+    if (!m || b.laeuft || b.aus[0] || b.aus[1] || m.eingaenge.some((_, i) => !b.ein[i]) || EINGANG_MENGE[b.art]?.some((n) => n > 1 && b.gesammelt < n)) continue;
     b.arbeit = b.art === 'extraktor' ? [s.vorkommen[b.felder[0]]] : m.eingaenge.map((_, i) => b.ein[i]);
     b.ein = [0, 0];
+    b.gesammelt = 0;
     b.laeuft = true;
   }
 }

@@ -51,6 +51,7 @@ export interface InfoBild {
   ware: number;
   wartet: boolean;
   ein: number[];
+  gesammelt: number; // Stücke am Eingang, der mehrere braucht
   aus: number[];
   arbeit: number[];
   laeuft: boolean;
