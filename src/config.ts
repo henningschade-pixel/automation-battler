@@ -81,6 +81,8 @@ export const KARTE = {
     { ware: 'rot', x: 46, y: 102, r: 2.5 },
     { ware: 'blau', x: 80, y: 102, r: 2.5 },
   ],
+  // Türme (linke obere Ecke einer Zone): auf der Mittellinie, von beiden Basen gleich weit
+  tuerme: [{ x: 93, y: 30 }],
   // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder und mehr:
   // erst eine ausgebaute Brücke kommt hinüber. Um die beiden Riegel geht es außen herum, um die Gräben der Inseln nicht.
   loecher: [
@@ -112,6 +114,7 @@ export const KARTE4 = {
     { ware: 'rot', x: 22, y: 74, r: 2.5 }, // Inseln wie in der Karte für zwei
     { ware: 'blau', x: 56, y: 84, r: 2.5 },
   ],
+  tuerme: [{ x: 87, y: 33 }], // zwischen je zwei Nachbarn
   loecher: [
     { x: 58, y: 58, b: 2, h: 20 }, // vor der Basis, Richtung Mitte
     { x: 60, y: 58, b: 18, h: 2 },
@@ -126,6 +129,7 @@ export const KARTEN_GRENZEN = {
   hoehe: { von: 36, bis: 180 },
   vortexRand: 3, // so viel Platz bleibt zwischen Vortex und Kartenrand
   vortexAbstand: 30, // Felder zwischen den Vortex-Mitten, sonst überlappen die Startgebiete
+  tuerme: 8, // höchstens so viele Türme je Karte
 } as const;
 
 /** Gebiet in Zonen zu zone × zone Feldern; Besitzwert von -max (Seite 1) bis +max (Seite 0) */
@@ -137,6 +141,14 @@ export const GEBIET = {
   alle: 5, // Ticks zwischen zwei Verrechnungen
   verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
 } as const;
+
+/**
+ * Türme stehen neutral auf der Karte und füllen eine Zone. Wem die Zone gehört, dem gehört der Turm: er schwächt den
+ * Druck aller Gegner im Umkreis, drückt selbst nicht und trägt keine Gebäude. radius: Felder um die Turmmitte;
+ * rest: % des gegnerischen Drucks, die dort bleiben (mehrere Türme zählen nicht doppelt); ring: so viele der acht
+ * Nachbarzonen muss der Gegner halten, bevor ein gehaltener Turm fällt (Henning: verlierbar, aber schwerer).
+ */
+export const TURM = { radius: 18, rest: 70, ring: 5 } as const;
 
 /** zerstoerung: nur der gefallene Vortex; zeit: nach wert Minuten entscheidet das Gebiet; gebiet: wer wert % der Karte hält */
 export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet'; wert: number }

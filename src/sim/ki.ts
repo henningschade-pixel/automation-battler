@@ -3,6 +3,7 @@ import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, 
 import { postenEingang, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
+import { turmZone } from './gebiet';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
 import { untergrundWeg } from './transport';
@@ -655,14 +656,18 @@ export class KI {
       }
       if (beste >= 0) return [beste % W, Math.floor(beste / W)];
     }
-    // erst die eigene Hälfte ausbauen, dann auf den gegnerischen Vortex
     // zu dritt und viert: der nächste gegnerische Vortex, der noch steht
     const v = s.vortex(this.p).felder[4];
     const weit = (f: number) => (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
     const feinde = s.teams.map((_, q) => q).filter((q) => s.lebt[q] && !s.verbuendet(q, this.p)).map((q) => s.vortex(q).felder[4]);
     feinde.sort((a, b) => weit(a) - weit(b) || this.rang(a) - this.rang(b));
     const mitte = this.spieler <= 2 ? this.rang(feld(W >> 1, H >> 1)) : feld(W >> 1, H >> 1);
-    const g = s.stufe(this.p) < KI_PROFILE[this.profil].angriffAb ? mitte : feinde[0] ?? mitte;
+    // Türme, die noch nicht dem eigenen Team gehören und näher liegen als der Gegner: früh hin lohnt sich
+    const tuerme = s.tuerme.filter((t) => s.gebiet.herr[turmZone(t)] !== s.teams[this.p] + 1)
+      .map(([x, y]) => feld(x + 1, y + 1)).filter((f) => !feinde.length || weit(f) < weit(feinde[0]));
+    tuerme.sort((a, b) => weit(a) - weit(b) || this.rang(a) - this.rang(b));
+    // erst die eigene Hälfte ausbauen, dann auf den gegnerischen Vortex
+    const g = tuerme[0] ?? (s.stufe(this.p) < KI_PROFILE[this.profil].angriffAb ? mitte : feinde[0] ?? mitte);
     return [g % W, Math.floor(g / W)];
   }
 

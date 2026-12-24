@@ -7,7 +7,7 @@ import { GEBIET, KARTEN_GRENZEN } from '../config';
 import { warenBild } from '../ansicht/formbild';
 import { ladeKarten, loescheKarte, speichereKarte, waehleKarte } from '../karten';
 import {
-  imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, NAME_VON, neueKarte, neueMasse, partner, pruefeKarte, setzeVortex, spiegleNeu,
+  imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, NAME_VON, neueKarte, neueMasse, partner, pruefeKarte, setzeTurm, setzeVortex, spiegleNeu,
   standardVorlage, Symmetrie, VORKOMMEN, Zeichen,
 } from '../sim/landkarte';
 import { KLASSISCH, vorkommenWare } from '../sim/satz';
@@ -20,7 +20,7 @@ const ZEICHEN = Object.keys(VORKOMMEN) as Zeichen[];
 const FARBE: Partial<Record<Zeichen, string>> = { r: '#f0444f', g: '#6ee75a', b: '#3d7bff' };
 const BLAU = '#3aa0ff', ROT = '#ff5b45';
 
-type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'blau0' | 'rot1';
+type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'blau0' | 'rot1' | 'turm';
 let werkzeug: Werkzeug = 'K';
 let pinsel = 3;
 let k: Landkarte = entwurf() ?? standardVorlage();
@@ -105,6 +105,7 @@ function zeichne() {
     c.stroke();
   }
   k.vortex.forEach(([x, y], p) => maleVortex(x * z, y * z, z, p ? ROT : BLAU, 1));
+  for (const [x, y] of k.tuerme ?? []) maleTurm(x * z, y * z, z, 1);
   if (maus && !schiebt) zeigeMaus(...maus);
 }
 
@@ -122,6 +123,21 @@ function maleVortex(x: number, y: number, z: number, farbe: string, deckung: num
   c.globalAlpha = 1;
 }
 
+function maleTurm(x: number, y: number, z: number, deckung: number) {
+  const s = GEBIET.zone * z;
+  c.globalAlpha = deckung;
+  c.fillStyle = '#2b3353';
+  c.fillRect(x, y, s, s);
+  c.strokeStyle = '#c3cad3';
+  c.lineWidth = Math.max(1, z * 0.2);
+  c.strokeRect(x, y, s, s);
+  c.fillStyle = '#c3cad3';
+  c.beginPath();
+  for (const [a, b] of [[0.25, 0.22], [0.75, 0.22], [0.75, 0.55], [0.5, 0.82], [0.25, 0.55]]) c.lineTo(x + a * s, y + b * s);
+  c.fill();
+  c.globalAlpha = 1;
+}
+
 /** wo der nächste Klick wirkt, samt Gegenstück */
 function zeigeMaus(x: number, y: number) {
   const z = blick.z;
@@ -129,6 +145,13 @@ function zeigeMaus(x: number, y: number) {
     const p = werkzeug === 'rot1' ? 1 : 0, probe = kopie(k);
     setzeVortex(probe, p, x - 1, y - 1);
     probe.vortex.forEach(([a, b], q) => (q === p || k.symmetrie !== 'keine') && maleVortex(a * z, b * z, z, q ? ROT : BLAU, 0.45));
+    return;
+  }
+  if (werkzeug === 'turm') {
+    const probe = kopie(k);
+    probe.tuerme = [];
+    setzeTurm(probe, x, y);
+    probe.tuerme.forEach(([a, b]) => maleTurm(a * z, b * z, z, 0.45));
     return;
   }
   const halb = Math.floor((pinsel - 1) / 2), ecke: [number, number] = [x - halb, y - halb];
@@ -220,8 +243,14 @@ cv.addEventListener('pointerdown', (e) => {
     setzeVortex(k, werkzeug === 'rot1' ? 1 : 0, maus[0] - 1, maus[1] - 1);
     return geaendert();
   }
+  if (e.button === 0 && werkzeug === 'turm') {
+    if (!inKarte(maus)) return;
+    merke();
+    setzeTurm(k, ...maus);
+    return geaendert();
+  }
   merke();
-  malt = e.button === 2 ? LEER : werkzeug;
+  malt = e.button === 2 || werkzeug === 'turm' ? LEER : werkzeug;
   strich(maus, maus);
 });
 cv.addEventListener('pointermove', (e) => {
@@ -265,6 +294,7 @@ const WERKZEUGE: [Werkzeug, string, string][] = [
   ...ZEICHEN.map((z): [Werkzeug, string, string] => [z, NAME_VON[z], `<img alt="" src="data:image/svg+xml,${encodeURIComponent(warenBild(vorkommenWare(KLASSISCH, VORKOMMEN[z]), 26))}">`]),
   [LOCH, 'Loch', '<i style="background:#030405;border-top:6px solid #4a5663"></i>'],
   [LEER, 'Radierer', '<i style="border:2px dashed var(--leise)"></i>'],
+  ['turm', 'Turm', '<i style="background:#c3cad3;border-radius:3px 3px 50% 50%"></i>'],
   ['blau0', 'Vortex Blau', `<i style="background:${BLAU};border-radius:50%"></i>`],
   ['rot1', 'Vortex Rot', `<i style="background:${ROT};border-radius:50%"></i>`],
 ];

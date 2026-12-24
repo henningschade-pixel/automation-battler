@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, EINGANG_MENGE, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX } from '../config';
+import { BAND_TICKS, EINGANG_MENGE, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -122,3 +122,6 @@ export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung
   const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${seite(i, k) === 'rechts' ? 'rechten' : 'linken'} Eingang` : '');
   return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);
 }
+
+/** Hinweis, wenn die Maus auf einem Turm liegt */
+export const TURM_HINWEIS = `Turm: wer seine Zone hält, dämpft gegnerischen Druck im Kreis um ${100 - TURM.rest} %. Er fällt erst, wenn der Gegner ${TURM.ring} der 8 Zonen ringsum hält. `;
