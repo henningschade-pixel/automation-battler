@@ -183,16 +183,16 @@ export const POSTEN_RINGE = [2, 4, 10] as const;
 export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel';
 /**
  * Kosten je Schritt in Forschungspunkten. Jeder Pfad hat wie die Formen fünf Stufen: Start und vier Käufe (Henning).
- * stufe: Schritt 1 schaltet Stufe 2 frei; posten: mehr Frontposten, siehe POSTEN_MAX (bis 3, 5, 7, 10 ungefähr so teuer wie vorher)
+ * stufe: Schritt 1 schaltet Stufe 2 frei; posten: mehr Frontposten, siehe POSTEN_MAX (am 24.12. mit allen Kosten halbiert, Henning)
  */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
-  stufe: [100, 300, 800, 1600],
-  posten: [150, 690, 1050, 4000],
-  band: [200, 500, 1000, 2000],
-  foerderung: [200, 500, 1000, 2000],
-  maschine: [200, 500, 1000, 2000],
-  frontTempo: [200, 500, 1000, 2000],
-  tunnel: [50, 100, 400, 1200],
+  stufe: [50, 150, 400, 800],
+  posten: [75, 345, 525, 2000],
+  band: [100, 250, 500, 1000],
+  foerderung: [100, 250, 500, 1000],
+  maschine: [100, 250, 500, 1000],
+  frontTempo: [100, 250, 500, 1000],
+  tunnel: [25, 50, 200, 600],
 };
 /** so viele Frontposten darf eine Seite je Forschungsschritt haben */
 export const POSTEN_MAX = [1, 3, 5, 7, 10] as const;
@@ -227,8 +227,8 @@ export const UEBUNG = [
 export const KI_BREITEN = [4, 2, 1] as const;
 /** KI-Profile. linien: höchstens so viele Fertigungslinien; vortexLinien: so viele davon liefern zuerst in den Vortex, die nächsten an Frontposten; angriffAb: erst ab dieser Stufe drängt sie über die Mitte hinaus */
 export const KI_PROFILE = {
-  normal: { name: 'Normal', linien: 3, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'posten', 'foerderung', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
-  aggressiv: { name: 'Aggressiv', linien: 3, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'stufe', 'maschine', 'stufe', 'posten', 'posten', 'foerderung', 'frontTempo', 'posten', 'frontTempo'] },
-  oekonom: { name: 'Ökonom', linien: 3, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'stufe', 'maschine', 'stufe', 'foerderung', 'posten', 'posten', 'band', 'posten', 'band', 'posten'] },
+  normal: { name: 'Normal', linien: 3, vortexLinien: 1, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'maschine', 'posten', 'stufe', 'stufe', 'posten', 'foerderung', 'posten', 'foerderung', 'maschine', 'posten', 'frontTempo'] },
+  aggressiv: { name: 'Aggressiv', linien: 3, vortexLinien: 1, angriffAb: 4, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'maschine', 'posten', 'stufe', 'stufe', 'posten', 'foerderung', 'frontTempo', 'posten', 'frontTempo'] },
+  oekonom: { name: 'Ökonom', linien: 3, vortexLinien: 2, angriffAb: 5, reihenfolge: ['posten', 'tunnel', 'stufe', 'stufe', 'posten', 'maschine', 'posten', 'stufe', 'stufe', 'foerderung', 'band', 'posten', 'band', 'posten'] },
 } as const;
 export type Profil = keyof typeof KI_PROFILE;
