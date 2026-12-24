@@ -1,8 +1,9 @@
 // Extraktor, Zerschneider, Rotor, Stapler, Färber.
-import { EINGANG_MENGE, FOERDER_PLUS, GEBAEUDE, MASCHINEN_PLUS } from '../config';
+import { FOERDER_PLUS, MASCHINEN_PLUS } from '../config';
 import { cut, paint, rotate, stack } from './formen';
 import { nachbar } from './raster';
 import type { Bau, Sim } from './sim';
+import type { Werte } from './werte';
 
 const istForm = (w: number) => w >= 4;
 const istFarbe = (w: number) => w >= 1 && w <= 3;
@@ -20,11 +21,11 @@ const MASCHINEN: Partial<Record<Bau['art'], Maschine>> = {
 };
 
 /** Eingang: nur von hinten, je Feld ein Platz */
-export function maschinenEingang(b: Bau, f: number, d: number, ware: number): boolean {
+export function maschinenEingang(w: Werte, b: Bau, f: number, d: number, ware: number): boolean {
   const i = b.felder.indexOf(f);
   const passt = MASCHINEN[b.art]?.eingaenge[i];
   if (d !== b.dir || !passt?.(ware)) return false;
-  const menge = EINGANG_MENGE[b.art]?.[i] ?? 1;
+  const menge = w.menge[b.art]?.[i] ?? 1;
   if (menge === 1) {
     if (b.ein[i]) return false;
   } else { // mehrere Stücke derselben Ware sammeln
@@ -38,7 +39,7 @@ export function maschinenEingang(b: Bau, f: number, d: number, ware: number): bo
 export function maschinenFertig(s: Sim) {
   for (const b of s.bauten.values()) {
     if (!b.laeuft) continue;
-    const brauch = GEBAEUDE[b.art].takt * 100;
+    const brauch = s.werte.takt[b.art] * 100;
     const f = s.seiten[b.p].forschung;
     b.fortschritt += 100 + (b.art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine);
     if (b.fortschritt < brauch) continue;
@@ -66,7 +67,7 @@ export function ausgeben(s: Sim) {
 export function maschinenStart(s: Sim) {
   for (const b of s.bauten.values()) {
     const m = MASCHINEN[b.art];
-    if (!m || b.laeuft || b.aus[0] || b.aus[1] || m.eingaenge.some((_, i) => !b.ein[i]) || EINGANG_MENGE[b.art]?.some((n) => n > 1 && b.gesammelt < n)) continue;
+    if (!m || b.laeuft || b.aus[0] || b.aus[1] || m.eingaenge.some((_, i) => !b.ein[i]) || s.werte.menge[b.art]?.some((n) => n > 1 && b.gesammelt < n)) continue;
     b.arbeit = b.art === 'extraktor' ? [s.vorkommen[b.felder[0]]] : m.eingaenge.map((_, i) => b.ein[i]);
     b.ein = [0, 0];
     b.gesammelt = 0;

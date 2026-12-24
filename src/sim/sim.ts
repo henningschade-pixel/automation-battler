@@ -11,6 +11,7 @@ import { bauverbot } from './regeln';
 import { KLASSISCH, Satz, stufenWaren, zieheSatz } from './satz';
 import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
+import { STANDARD, Werte, zieheWerte } from './werte';
 
 /** wer: welcher Mensch an einer gemeinsamen Fabrik den Befehl gibt (0, 1, …); setzt der Gastgeber */
 export type Befehl = { wer?: number } & (
@@ -80,6 +81,7 @@ export interface Optionen {
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
+  zufallsraten?: boolean; // Takte und Farbmenge aus dem Startwert ziehen (Spieloption)
   karte?: Landkarte; // Karte statt der eingebauten: mit zwei Vortexen zu zweit, mit vier für zwei gegen zwei
   /** Team je Spieler; die Länge ist die Spielerzahl. Ohne Angabe zwei Spieler gegeneinander */
   teams?: readonly number[];
@@ -123,11 +125,13 @@ export class Sim {
   readonly frei: boolean;
   readonly uebung: boolean;
   readonly satz: Satz;
+  readonly werte: Werte;
   private readonly ziele: number[];
 
   constructor(seed = 1, opt: Optionen = {}) {
     this.frei = !!opt.frei;
     this.uebung = !!opt.uebung;
+    this.werte = opt.zufallsraten ? zieheWerte(seed) : STANDARD;
     this.teams = gueltigeTeams(opt.teams);
     const n4 = this.teams.length;
     this.lebt = this.teams.map(() => true);
@@ -384,7 +388,7 @@ export class Sim {
         return true;
       }
       default:
-        return maschinenEingang(b, f, d, ware);
+        return maschinenEingang(this.werte, b, f, d, ware);
     }
   }
 

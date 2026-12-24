@@ -1,11 +1,12 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, EINGANG_MENGE, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM } from '../config';
+import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
 import type { Art } from '../sim/raster';
 import { farbStelle, Satz, Stueck } from '../sim/satz';
 import { stufeVon } from '../sim/stufen';
+import { STANDARD, Werte } from '../sim/werte';
 
 export const NAMEN: Record<Art, string> = {
   extraktor: 'Extraktor', band: 'Förderband', verteiler: 'Verteiler', untergrund: 'Brücke', muell: 'Müllschlucker',
@@ -22,10 +23,14 @@ export const ERKLAERUNG: Record<Art, string> = {
   zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
-  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene. Braucht je Form 2 Farbe.',
+  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
   posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
+
+/** Erklärung in der Infokarte; die Farbmenge des Färbers hängt von der Partie ab */
+export const erklaerung = (art: Art, w: Werte = STANDARD) =>
+  art === 'faerber' ? `${ERKLAERUNG.faerber} Braucht je Form ${w.menge.faerber![1]} Farbe.` : ERKLAERUNG[art];
 
 export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach kopieren (C) oder löschen (Entf). Umschalt links nimmt dazu, Umschalt rechts nimmt heraus.';
 
@@ -85,18 +90,18 @@ export interface Raten { ein: Rate[]; aus: Rate[]; hinweis: [string, string][] }
 const EINGANG_NAMEN: Partial<Record<Art, string[]>> = { zerschneider: ['Form'], rotor: ['Form'], stapler: ['Unten', 'Oben'], faerber: ['Form', 'Farbe'] };
 
 /** Was ein Gebäude mit der eigenen Forschung je Minute aufnimmt und abgibt, jeder Ein- und Ausgang einzeln */
-export function raten(art: Art, f: Record<Forschung, number>, spiegel = false): Raten {
+export function raten(art: Art, f: Record<Forschung, number>, spiegel = false, w: Werte = STANDARD): Raten {
   const band = jeMinute(BAND_TICKS[f.band]);
   if (art === 'band' || art === 'verteiler' || art === 'filter' || art === 'untergrund')
     return { ein: [['', zahl(band)]], aus: [['', zahl(band)]], hinweis: art === 'untergrund' ? [['Überspringt höchstens', felderWort(UNTERGRUND_LAENGE[f.tunnel])]] : [] };
   if (art === 'posten') return { ein: [['Zielform', zahl(jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))]], aus: [], hinweis: [] };
   if (!istMaschine(art)) return { ein: [], aus: [], hinweis: [] };
   const plus = art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine;
-  const rate = (jeMinute(GEBAEUDE[art].takt) * (100 + plus)) / 100;
+  const rate = (jeMinute(w.takt[art]) * (100 + plus)) / 100;
   const links = (k: number) => SEITE[spiegel ? 1 - k : k];
   const namen = EINGANG_NAMEN[art] ?? [];
   return {
-    ein: namen.map((name, k) => [namen.length > 1 ? `${name}, ${links(k)}` : name, zahl(rate * (EINGANG_MENGE[art]?.[k] ?? 1))]),
+    ein: namen.map((name, k) => [namen.length > 1 ? `${name}, ${links(k)}` : name, zahl(rate * (w.menge[art]?.[k] ?? 1))]),
     // der Zerschneider gibt aus beiden Ausgängen ab
     aus: art === 'zerschneider' ? [['links', zahl(rate)], ['rechts', zahl(rate)]] : [['', zahl(rate)]],
     hinweis: [['Für ein volles Band', `${Math.ceil(band / rate)} Stück`]],
@@ -104,7 +109,7 @@ export function raten(art: Art, f: Record<Forschung, number>, spiegel = false): 
 }
 
 /** Was tut das Gebäude gerade, und warum steht es? */
-export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung: boolean } {
+export function lageText(i: InfoBild, ziele?: number[], werte: Werte = STANDARD): { text: string; warnung: boolean } {
   const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
   if (i.art === 'vortex') return ok('Liefere Zielformen per Band in einen grünen Eingang.');
   if (i.art === 'posten') return i.kraft ? ok('drückt') : w('Kein Nachschub: liefere Zielformen per Band in den grünen Eingang.');
@@ -117,7 +122,7 @@ export function lageText(i: InfoBild, ziele?: number[]): { text: string; warnung
   const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${seite(i, k)})` : ''}` : '')).filter(Boolean);
   if (i.laeuft) return ok('arbeitet');
   if (voll.length) return w(`Ausgang voll: ${voll.join(', ')} wartet. Davor muss ein Band oder eine passende Maschine sein.`);
-  const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k] || (i.art === 'faerber' && k === 1 && i.gesammelt < EINGANG_MENGE.faerber![1]));
+  const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k] || ((werte.menge[i.art]?.[k] ?? 1) > 1 && i.gesammelt < werte.menge[i.art]![k]));
   if (!fehlt.length) return ok('beginnt');
   const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${seite(i, k) === 'rechts' ? 'rechten' : 'linken'} Eingang` : '');
   return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);

@@ -1,6 +1,6 @@
 import type { Sieg } from './config';
 // Rechnet die Partie: 20 Ticks je Sekunde, die Anzeige bekommt nur Abbilder.
-import { BAND_TICKS, FRONTPOSTEN, GEBAEUDE, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
+import { BAND_TICKS, FRONTPOSTEN, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
 import { Gast, Gastgeber } from './net/gleichlauf';
 import type { AnWorker, Auswertung, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
@@ -35,7 +35,7 @@ let abweichungGemeldet = false;
 const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
-  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, satz: sim.satz, teams: sim.teams,
+  t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, satz: sim.satz, teams: sim.teams,
   vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 
@@ -71,18 +71,18 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   rest = 0;
   ich = m.ich;
   mitglied = m.mitglied;
-  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte, m.wer) : null;
-  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte, m.wer) : null;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte, m.wer, m.zufallsraten) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte, m.wer, m.zufallsraten) : null;
   sim = (gast ?? gastgeber)!.sim;
   meldeKarte();
 }
 
-function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg, karte?: Landkarte) {
+function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg, karte?: Landkarte, zufallsraten?: boolean) {
   gast = gastgeber = null;
   ich = 0;
   frisch();
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
-  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg, karte });
+  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg, karte, zufallsraten });
   zuschauen = !last && blau !== 'mensch';
   kis = [];
   if (zuschauen) kis.push(new KI(0, blau as Profil));
@@ -95,7 +95,7 @@ function info(): InfoBild | null {
   const b = sim.bauten.get(infoId);
   if (!b) return null;
   const m = messung.get(b.id);
-  const takt = GEBAEUDE[b.art].takt * 100;
+  const takt = sim.werte.takt[b.art] * 100;
   return {
     id: b.id, art: b.art, spiegel: b.spiegel, filter: b.filter, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
     ein: b.ein, gesammelt: b.gesammelt, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
@@ -186,7 +186,7 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte);
+  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.zufallsraten);
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') fehlt = m.fehlt;

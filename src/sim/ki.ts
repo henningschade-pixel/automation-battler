@@ -128,7 +128,7 @@ export class KI {
    */
   private verteile(s: Sim, l: Linie, i: number): boolean {
     const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
-    const traegt = (m.breite * planRate(m.plan) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
+    const traegt = (m.breite * planRate(m.plan, s.werte) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
     const platz = Math.max(1, Math.min(3, Math.floor(traegt / ((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[f.frontTempo]))));
     if (l.abnehmer.length >= platz) return false;
     if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
@@ -397,9 +397,9 @@ export class KI {
     if (planAb(basis) > s.stufe(this.p)) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
-    const rate = planRate(basis), band = jeMinute('extraktor'), traegt = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[s.seiten[this.p].forschung.band];
+    const rate = planRate(basis, s.werte), band = jeMinute('extraktor', s.werte), traegt = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[s.seiten[this.p].forschung.band];
     // so breit, dass die Vorstufe den Block füllt (aufgerundet)
-    let hoechstens = vor ? Math.ceil((vor.breite * planRate(vor.plan)) / rate) : Infinity;
+    let hoechstens = vor ? Math.ceil((vor.breite * planRate(vor.plan, s.werte)) / rate) : Infinity;
     for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
       const q = this.quellen(s, ware(s, stufe, e.zutat));
       if (!q.length) return null;
@@ -412,7 +412,7 @@ export class KI {
     for (const e of vortexEingaenge(v.x, v.y, s.front(this.p))) sperre.add(nachbar(e.f, gegen(e.d)));
     for (const breite of KI_BREITEN) {
       // auch der Eingang mit dem größten Bedarf muss auf ein Band passen
-      if (breite > hoechstens || (breite > 1 && breite * rate * groessterBedarf(basis) > traegt)) continue;
+      if (breite > hoechstens || (breite > 1 && breite * rate * groessterBedarf(basis, s.werte) > traegt)) continue;
       const m = this.setzeBlock(s, stufe, vor, parallel(basis, breite), breite, anker, sperre);
       if (m) return m;
     }
@@ -501,9 +501,9 @@ export class KI {
 
   /** So viele Extraktoren braucht jeder Eingang eines Blocks bei den erforschten Tempi; mehr als das Band trägt nie */
   private extraktorenJe(s: Sim, m: Modul, i: number): number {
-    const f = s.seiten[this.p].forschung, foerder = jeMinute('extraktor') * (100 + FOERDER_PLUS * f.foerderung);
+    const f = s.seiten[this.p].forschung, foerder = jeMinute('extraktor', s.werte) * (100 + FOERDER_PLUS * f.foerderung);
     const band = Math.floor((100 * 60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[f.band] / foerder);
-    return Math.max(1, Math.min(band, Math.ceil((m.breite * planRate(m.plan) * bedarf(m.plan, m.plan.eingaenge[i].zutat) * (100 + MASCHINEN_PLUS * f.maschine)) / foerder)));
+    return Math.max(1, Math.min(band, Math.ceil((m.breite * planRate(m.plan, s.werte) * bedarf(m.plan, m.plan.eingaenge[i].zutat, s.werte) * (100 + MASCHINEN_PLUS * f.maschine)) / foerder)));
   }
 
   /** Sind die Maschinen schneller geworden, einen Extraktor nachlegen */

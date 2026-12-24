@@ -1,8 +1,9 @@
 // Die Baupläne der KI: ein fester Grundriss je Bauart, und parallel() stellt mehrere davon zu einem Block
 // zusammen. Eingänge sind Bandstummel, der Ausgang ist ein Verteiler, von dem die KI zu den Abnehmern weiterbaut.
-import { AB_STUFE, EINGANG_MENGE, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../config';
+import { AB_STUFE, TICKS_PRO_SEKUNDE } from '../config';
 import type { Art } from './raster';
 import type { Bauart } from './satz';
+import { STANDARD, Werte } from './werte';
 
 export interface Teil { art: Art; x: number; y: number; dir: number; spiegel?: boolean }
 /** vorstufe: die Ware der vorigen Stufe; form und farbe: was der Schritt der Partie verlangt */
@@ -117,14 +118,14 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
 };
 
 /** Stück je Minute bei Grundtempo */
-export const jeMinute = (art: Art) => (60 * TICKS_PRO_SEKUNDE) / GEBAEUDE[art].takt;
+export const jeMinute = (art: Art, w: Werte = STANDARD) => (60 * TICKS_PRO_SEKUNDE) / w.takt[art];
 /** So viel liefert ein Grundriss je Minute: seine langsamste Maschine bestimmt */
-export const planRate = (p: Bauplan) => Math.min(...p.teile.filter((q) => GEBAEUDE[q.art].takt > 0).map((q) => jeMinute(q.art)));
+export const planRate = (p: Bauplan, w: Werte = STANDARD) => Math.min(...p.teile.filter((q) => w.takt[q.art] > 0).map((q) => jeMinute(q.art, w)));
 
 /** Stücke einer Zutat je Stück Ausstoß: Farbe geht in den Färber, und der braucht mehrere */
-export const bedarf = (p: Bauplan, zutat: Zutat) =>
-  zutat === 'farbe' && p.teile.some((q) => q.art === 'faerber') ? EINGANG_MENGE.faerber![1] : 1;
-export const groessterBedarf = (p: Bauplan) => Math.max(...p.eingaenge.map((e) => bedarf(p, e.zutat)));
+export const bedarf = (p: Bauplan, zutat: Zutat, w: Werte = STANDARD) =>
+  zutat === 'farbe' && p.teile.some((q) => q.art === 'faerber') ? w.menge.faerber![1] : 1;
+export const groessterBedarf = (p: Bauplan, w: Werte = STANDARD) => Math.max(...p.eingaenge.map((e) => bedarf(p, e.zutat, w)));
 
 /** Stufe, ab der alle Teile des Plans erforscht sind */
 export const planAb = (p: Bauplan) => Math.max(1, ...p.teile.map((q) => AB_STUFE[q.art] ?? 1));
