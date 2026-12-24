@@ -110,16 +110,16 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
-| Stufe 2 | Stapler, Form 2 | 100 |
-| Stufe 3 | Färber, Form 3 | 300 |
-| Stufe 4 | Form 4 | 800 |
-| Stufe 5 | Form 5 | 1.600 |
-| Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 50, 100, 400, 1.200 |
-| Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 150, 690, 1.050, 4.000 |
-| Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 200, 500, 1.000, 2.000 |
-| Fördertempo, 4 Schritte | je +25 % für Extraktoren | 200, 500, 1.000, 2.000 |
-| Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 200, 500, 1.000, 2.000 |
-| Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 200, 500, 1.000, 2.000 |
+| Stufe 2 | Stapler, Form 2 | 50 |
+| Stufe 3 | Färber, Form 3 | 150 |
+| Stufe 4 | Form 4 | 400 |
+| Stufe 5 | Form 5 | 800 |
+| Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 25, 50, 200, 600 |
+| Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 75, 345, 525, 2.000 |
+| Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 100, 250, 500, 1.000 |
+| Fördertempo, 4 Schritte | je +25 % für Extraktoren | 100, 250, 500, 1.000 |
+| Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 100, 250, 500, 1.000 |
+| Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 100, 250, 500, 1.000 |
 
 Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
 

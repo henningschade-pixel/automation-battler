@@ -151,7 +151,7 @@ describe('Forschung', () => {
 
   it('Wert je Stufe und Preise der Tempo-Pfade', () => {
     expect(STUFEN.map((x) => x.wert)).toEqual([1, 3, 6, 10, 15]); // am Vortex und am Frontposten gleich (Henning)
-    for (const was of ['band', 'foerderung', 'maschine', 'frontTempo'] as const) expect(FORSCHUNG[was], was).toEqual([200, 500, 1000, 2000]);
+    for (const was of ['band', 'foerderung', 'maschine', 'frontTempo'] as const) expect(FORSCHUNG[was], was).toEqual([100, 250, 500, 1000]);
   });
 
   it('jeder Postenschritt erlaubt mehr Frontposten, höchstens zehn', () => {
