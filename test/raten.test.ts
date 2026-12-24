@@ -7,17 +7,17 @@ const r = (art: Parameters<typeof raten>[0], f: Partial<Record<Forschung, number
 
 describe('Raten in der Infokarte', () => {
   it('Extraktor: nur Output, dazu wie viele ein Band füllen', () => {
-    expect(r('extraktor')).toEqual({ ein: [], aus: [['', '20']], hinweis: [['Für ein volles Band', '3 Stück']] });
-    expect(r('extraktor', { foerderung: 2 }).aus).toEqual([['', '30']]);
+    expect(r('extraktor')).toEqual({ ein: [], aus: [['', '30']], hinweis: [['Für ein volles Band', '2 Stück']] });
+    expect(r('extraktor', { foerderung: 2 }).aus).toEqual([['', '45']]);
   });
   it('Färber und Stapler: jeder Eingang einzeln mit seiner Seite', () => {
-    expect(r('faerber').ein).toEqual([['Form, links', '12'], ['Farbe, rechts', '24']]);
-    expect(r('faerber', {}, true).ein).toEqual([['Form, rechts', '12'], ['Farbe, links', '24']]);
-    expect(r('stapler')).toMatchObject({ ein: [['Unten, links', '15'], ['Oben, rechts', '15']], aus: [['', '15']] });
+    expect(r('faerber').ein).toEqual([['Form, links', '10'], ['Farbe, rechts', '20']]);
+    expect(r('faerber', {}, true).ein).toEqual([['Form, rechts', '10'], ['Farbe, links', '20']]);
+    expect(r('stapler')).toMatchObject({ ein: [['Unten, links', '10'], ['Oben, rechts', '10']], aus: [['', '10']] });
   });
   it('Zerschneider: ein Input, zwei Outputs; Maschinen folgen nicht dem Fördertempo', () => {
-    expect(r('zerschneider', { foerderung: 3 })).toMatchObject({ ein: [['Form', '30']], aus: [['links', '30'], ['rechts', '30']] });
-    expect(r('rotor', { maschine: 1 })).toMatchObject({ ein: [['Form', '25']], aus: [['', '25']] });
+    expect(r('zerschneider', { foerderung: 3 })).toMatchObject({ ein: [['Form', '15']], aus: [['links', '15'], ['rechts', '15']] });
+    expect(r('rotor', { maschine: 1 })).toMatchObject({ ein: [['Form', '37,5']], aus: [['', '37,5']] });
   });
   it('Band und Brücke folgen dem Bandtempo', () => {
     expect(r('band', { band: 3 })).toEqual({ ein: [['', '120']], aus: [['', '120']], hinweis: [] });

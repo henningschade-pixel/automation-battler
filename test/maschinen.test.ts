@@ -61,12 +61,15 @@ describe.each([0, 1, 2, 3])('Richtung %i', (d) => {
 });
 
 describe('Maschinen', () => {
-  it('verschieden schnelle Maschinen: 3 Extraktoren bedienen 2 Zerschneider, ein Band geht auf ganze Gebäude auf', () => {
+  it('unten 2:1, oben 3:2, und ein volles Band geht auf ganze Gebäude auf', () => {
     const jeMinute = (art: keyof typeof GEBAEUDE) => (60 * TICKS_PRO_SEKUNDE) / GEBAEUDE[art].takt;
-    expect(3 * jeMinute('extraktor')).toBe(2 * jeMinute('zerschneider'));
+    expect(jeMinute('extraktor')).toBe(2 * jeMinute('zerschneider'));
+    expect(jeMinute('rotor')).toBe(2 * jeMinute('zerschneider'));
+    expect(2 * jeMinute('zerschneider')).toBe(3 * jeMinute('stapler'));
+    expect(2 * jeMinute('extraktor')).toBe(3 * jeMinute('faerber') * 2); // Farbe: 2 je Form
     const band = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[0];
     const braucht = (['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const).map((art) => band / jeMinute(art));
-    expect(braucht).toEqual([3, 2, 3, 4, 5]);
+    expect(braucht).toEqual([2, 4, 2, 6, 6]);
   });
 
   it('der Färber braucht je Form 2 Farbe derselben Sorte', () => {
@@ -104,7 +107,7 @@ describe('Maschinen', () => {
     expect(m.aus.map(code)).toEqual(['CuCu----', '']);
   });
 
-  it.each([[0, 20], [1, 25], [2, 30], [3, 35]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
+  it.each([[0, 30], [1, 37.5], [2, 45], [3, 52.5]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
     const s = leer();
     s.seiten[0].forschung.foerderung = stufe;
     quelle(s, 'CuCu----', 8, 28, 0); // direkt am Vortex, der jede Ware zählt

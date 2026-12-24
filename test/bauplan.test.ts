@@ -83,7 +83,7 @@ describe('Baupläne', () => {
       const [q, vor, stufe, ziel] = [...faelle.values()].find(([q]) => q.bau === bau)!;
       const r = block(q, vor, stufe, k, 0);
       expect(code(r.ware), bau).toBe(code(ziel));
-      expect(Math.abs(r.jeMinute - 15 * k), `${bau}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.jeMinute - hoechstens(q, k)), `${bau}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
     }
   });
 
