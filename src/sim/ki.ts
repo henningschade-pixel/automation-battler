@@ -1,5 +1,5 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX } from '../config';
 import { postenEingang, vortexEingaenge } from './anschluss';
 import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { farbStelle, vorkommenWare } from './satz';
@@ -132,7 +132,7 @@ export class KI {
     if (l.abnehmer.length >= platz) return false;
     if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
-    const zuerstPosten = (s.posten(this.p) === 0 && amVortex > 0) || (amVortex >= KI_PROFILE[this.profil].vortexLinien && s.posten(this.p) < 1 + s.seiten[this.p].forschung.posten);
+    const zuerstPosten = (s.posten(this.p) === 0 && amVortex > 0) || (amVortex >= KI_PROFILE[this.profil].vortexLinien && s.posten(this.p) < POSTEN_MAX[s.seiten[this.p].forschung.posten]);
     if (zuerstPosten && this.zumPosten(s, l, m)) return true;
     return this.versuche(s, `v${i}`, () => this.zumVortex(s, l, m)) || this.zumPosten(s, l, m);
   }
@@ -176,7 +176,7 @@ export class KI {
   }
 
   private zumPosten(s: Sim, l: Linie, m: Modul): boolean {
-    if (s.posten(this.p) >= 1 + s.seiten[this.p].forschung.posten) return false;
+    if (s.posten(this.p) >= POSTEN_MAX[s.seiten[this.p].forschung.posten]) return false;
     const heim = s.front(this.p); // Eingang am liebsten zur eigenen Basis
     for (const [x, y] of this.postenPlaetze(s).slice(0, 8)) {
       for (const dir of [heim, (heim + 1) % 4, (heim + 3) % 4, (heim + 2) % 4]) {
@@ -196,7 +196,7 @@ export class KI {
 
   /** Wenn nichts zu bauen ist: den hintersten Frontposten nach vorne holen */
   private stelleUm(s: Sim) {
-    if (s.posten(this.p) < 1 + s.seiten[this.p].forschung.posten || (this.gesperrt.get('um') ?? 0) > s.tick) return;
+    if (s.posten(this.p) < POSTEN_MAX[s.seiten[this.p].forschung.posten] || (this.gesperrt.get('um') ?? 0) > s.tick) return;
     this.gesperrt.set('um', s.tick + 45 * TICKS_PRO_SEKUNDE);
     const [zx, zy] = this.ziel(s);
     const abstand = (g: Gruppe) => {

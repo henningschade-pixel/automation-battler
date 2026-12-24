@@ -2,7 +2,7 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, wegUeber, zulauf, passendeRichtung } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
@@ -127,7 +127,7 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     loch: (f) => !lasttest() && !!karte.loch[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
     posten: stand.posten,
-    postenMax: 1 + stand.forschung.posten,
+    postenMax: POSTEN_MAX[stand.forschung.posten],
   });
 const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
@@ -598,7 +598,7 @@ function zeigeForschung() {
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
     k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe));
-    if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${1 + stand.forschung.posten}`;
+    if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${POSTEN_MAX[stand.forschung.posten]}`;
   }
   if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));

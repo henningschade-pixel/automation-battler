@@ -21,7 +21,7 @@ function durchsatz(s: Sim, x: number, y: number, letztes: [number, number], tick
 const soll = (stufe: number, ticks = 12000) => ticks / BAND_TICKS[stufe];
 const genau = (ist: number, ziel: number) => expect(Math.abs(ist - ziel) / ziel).toBeLessThanOrEqual(0.01);
 
-describe.each([0, 1, 2, 3])('Bandtempo, Stufe %i', (stufe) => {
+describe.each([0, 1, 2, 3, 4])('Bandtempo, Stufe %i', (stufe) => {
   it.each([false, true])('volles Band liefert die Sollmenge (rückwärts gebaut: %s)', (rueck) => {
     const s = leer();
     s.seiten[0].forschung.band = stufe;

@@ -107,7 +107,7 @@ describe('Maschinen', () => {
     expect(m.aus.map(code)).toEqual(['CuCu----', '']);
   });
 
-  it.each([[0, 30], [1, 37.5], [2, 45], [3, 52.5]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
+  it.each([[0, 30], [1, 37.5], [2, 45], [3, 52.5], [4, 60]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {
     const s = leer();
     s.seiten[0].forschung.foerderung = stufe;
     quelle(s, 'CuCu----', 8, 28, 0); // direkt am Vortex, der jede Ware zählt
