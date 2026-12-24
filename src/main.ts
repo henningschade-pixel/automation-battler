@@ -17,7 +17,8 @@ import { UNENTSCHIEDEN } from './sim/sim';
 import { zeichneLobby } from './ansicht/lobby';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
-import { gewaehlteKarte, ladeKarten, waehleKarte } from './karten';
+import { gewaehlteKarte, meineKarte, waehlbar, waehleKarte } from './karten';
+import { vortexeFuer } from './sim/landkarte';
 import { KLASSISCH, Satz, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
@@ -757,8 +758,6 @@ function starte() {
 }
 
 // ---------- Menü ----------
-/** die gewählte eigene Karte, ohne die Standardkarte */
-const meineKarte = () => ladeKarten().find((k) => k.name === gewaehlteKarte());
 /** zuletzt gewählte Gegner, im Browser gemerkt */
 const wahl: Wahl = {
   blau: (localStorage.getItem('neu-blau') as Spieler) || 'mensch',
@@ -773,7 +772,7 @@ function waehleSieg(sieg: Sieg) {
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ wahl, karten: ladeKarten().map((k) => k.name), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
+  lage: () => ({ wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
   waehleKarte,
   editor: () => {
@@ -874,7 +873,7 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle.</p><p>Karte und Siegbedingung bestimmt der Gastgeber im Hauptmenü.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle.</p><p>Die Karte wählt der Gastgeber in der Lobby, die Siegbedingung im Hauptmenü.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
     { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
@@ -904,7 +903,7 @@ function zeigeLobby(zeigen = false) {
   if (MP.started) { if (!$('online').hidden) raumFenster(); else if (mpFehlende().length) raumFenster(); return; }
   if (!zeigen && !(lobbyOffen && !$('online').hidden)) return;
   menue.zu();
-  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg), karte: meineKarte()?.name, toast, zurueck: () => { status(null); oeffneMenue(); } });
+  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg), toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
   lobbyOffen = true;
 }
 /** neue oder neu aufgebaute Online-Partie */
@@ -1014,7 +1013,7 @@ waehle(null);
 zeigeRichtung();
 mpInit({
   sieg: () => wahl.sieg,
-  karte: meineKarte,
+  karte: (teams) => { const n = vortexeFuer(teams); return n ? meineKarte(n) : undefined; },
   worker: (m) => worker.postMessage(m),
   status,
   toast,

@@ -138,7 +138,9 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 **Löcher (Henning, 23.12.2026):** unbebaubare Flächen, mindestens zwei Felder breit, nur mit ausgebauter Brücke zu überqueren. Um die Riegel geht es außen herum. Zwei Inseln je Spieler sind ganz von Gräben umschlossen und tragen ein zweites Vorkommen der beiden ersten Farben: die nahe Farbe hinter 2 Feldern (zwei Ausbauten), die zweite hinter 3 Feldern (drei Ausbauten). Lage in `KARTE.loecher` und `KARTE4.loecher`.
 
-**Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`neu/editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in beiden Startgebieten.
+**Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in allen Startgebieten.
+
+**Neue Standardkarten (Henning, 24.12.2026):** hauptsächlich eins gegen eins, einige für zwei gegen zwei mit eigenen Fabriken; im Map-Designer abrufbar und beim Start wählbar. Sie liegen in `src/sim/vorlagen.ts` im Format des Map-Designers: „Kurzes Duell“, „Der Graben“, „Drei Bahnen“, „Die Festung“ sowie „Flanken“ und „Mittelinsel“ (2 gegen 2). Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter draußen, Stern und Grün klein und weit vorn (Spätspiel), dazu Gräben für die Brücken-Ausbauten und je Spieler ein schwächender Turm zwischen den Seiten.
 
 **Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
@@ -148,7 +150,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 - Drei Spielweisen: jeder gegen jeden, zwei Teams mit eigenen Fabriken, zwei Teams mit je einer gemeinsamen Fabrik.
 - Gebiet gehört Teams: Verbündete drücken gemeinsam und bauen beieinander. Forschung und Frontposten-Limit gelten je Fabrik.
 - Fällt ein Vortex, scheidet diese Fabrik aus: Gebäude weg, ohne Mitspieler im Team auch das Gebiet. Gewonnen hat das letzte Team, sonst nach Zeit oder Gebietsziel das mit den meisten Zonen.
-- Ab drei Fabriken gilt die Vier-Ecken-Karte (`KARTE4`, je 90° gedreht). Eigene Karten aus dem Map-Designer gelten nur für zwei Fabriken.
+- Ab drei Fabriken gilt die Vier-Ecken-Karte (`KARTE4`, je 90° gedreht). Karten mit zwei Vortexen gelten für zwei Fabriken. Karten mit vier Vortexen gelten für zwei Teams zu zweit mit eigenen Fabriken; die Verbündeten sitzen auf derselben Seite. Der Gastgeber wählt die Karte in der Lobby.
 - An einer gemeinsamen Fabrik kann man Rechtecke für den Partner sperren (Werkzeug „Sperren“, Taste `L`): dort baut, dreht und reißt nur, wer gesperrt hat.
 
 Die Annahmen zu Spielerzahl, Ausscheiden und Sieg hat Claude gesetzt und Henning genannt.
