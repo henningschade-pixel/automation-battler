@@ -124,6 +124,13 @@ body:has(#forschung:not([hidden])) #info { left: auto; right: 10px; }
 #forschung h3 { display: flex; justify-content: space-between; align-items: center; }
 #info p, #forschung p { color: var(--leise); }
 #info p.warn { color: var(--signal); }
+.raten { display: flex; gap: 8px; }
+.raten > div { flex: 1; padding: 6px 10px 8px; border-radius: 10px; background: #0f1327; border: 2px solid #3aa0ff; font-size: 13px; }
+.raten > .r-aus { border-color: var(--signal); }
+.raten span { color: #3aa0ff; font-weight: 700; }
+.raten .r-aus span { color: var(--signal); }
+#info .raten p { color: var(--papier); }
+.raten b { font-size: 28px; line-height: 1.15; margin-right: 4px; }
 .kv { display: flex; justify-content: space-between; gap: 8px; align-items: center; color: var(--leise); }
 .kv b { color: var(--papier); display: flex; gap: 6px; align-items: center; text-align: right; }
 .kv code { font-size: 11px; word-break: break-all; }
@@ -197,6 +204,7 @@ select { font: inherit; font-weight: 600; color: inherit; background: var(--knop
   #kopf { grid-template-columns: minmax(0, 1fr); }
   #kopf > * { grid-area: auto; justify-self: start; }
   #forschung { width: calc(100vw - 20px); max-width: 340px; max-height: calc(100vh - 400px); }
+  #info { bottom: 260px; max-height: calc(100% - 320px); } /* über der dreizeiligen Werkzeugleiste und den Drehknöpfen */
   #ziele button { min-width: 40px; }
   #front { width: 100%; }
   #werkzeuge button { width: 56px; height: 54px; font-size: 9px; }

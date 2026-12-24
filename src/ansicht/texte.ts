@@ -78,19 +78,29 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
 ];
 
 const zahl = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
-/** Was ein Gebäude mit der eigenen Forschung je Minute schafft: Zeilen aus Name und Wert */
-export function raten(art: Art, f: Record<Forschung, number>): [string, string][] {
+export type Rate = [name: string, jeMinute: string];
+export interface Raten { ein: Rate[]; aus: Rate[]; hinweis: [string, string][] }
+
+/** Eingänge je Maschine, links zuerst */
+const EINGANG_NAMEN: Partial<Record<Art, string[]>> = { zerschneider: ['Form'], rotor: ['Form'], stapler: ['Unten', 'Oben'], faerber: ['Form', 'Farbe'] };
+
+/** Was ein Gebäude mit der eigenen Forschung je Minute aufnimmt und abgibt, jeder Ein- und Ausgang einzeln */
+export function raten(art: Art, f: Record<Forschung, number>, spiegel = false): Raten {
   const band = jeMinute(BAND_TICKS[f.band]);
-  if (art === 'band' || art === 'verteiler' || art === 'filter' || art === 'untergrund') {
-    const zeilen: [string, string][] = [['Befördert je Minute', zahl(band)]];
-    if (art === 'untergrund') zeilen.push(['Überspringt höchstens', felderWort(UNTERGRUND_LAENGE[f.tunnel])]);
-    return zeilen;
-  }
-  if (art === 'posten') return [['Verbraucht je Minute', zahl(jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))]];
-  if (!istMaschine(art)) return [];
+  if (art === 'band' || art === 'verteiler' || art === 'filter' || art === 'untergrund')
+    return { ein: [['', zahl(band)]], aus: [['', zahl(band)]], hinweis: art === 'untergrund' ? [['Überspringt höchstens', felderWort(UNTERGRUND_LAENGE[f.tunnel])]] : [] };
+  if (art === 'posten') return { ein: [['Zielform', zahl(jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))]], aus: [], hinweis: [] };
+  if (!istMaschine(art)) return { ein: [], aus: [], hinweis: [] };
   const plus = art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine;
   const rate = (jeMinute(GEBAEUDE[art].takt) * (100 + plus)) / 100;
-  return [[art === 'extraktor' ? 'Fördert je Minute' : 'Verarbeitet je Minute', zahl(rate)], ['Für ein volles Band', `${Math.ceil(band / rate)} Stück`]];
+  const links = (k: number) => SEITE[spiegel ? 1 - k : k];
+  const namen = EINGANG_NAMEN[art] ?? [];
+  return {
+    ein: namen.map((name, k) => [namen.length > 1 ? `${name}, ${links(k)}` : name, zahl(rate)]),
+    // der Zerschneider gibt aus beiden Ausgängen ab
+    aus: art === 'zerschneider' ? [['links', zahl(rate)], ['rechts', zahl(rate)]] : [['', zahl(rate)]],
+    hinweis: [['Für ein volles Band', `${Math.ceil(band / rate)} Stück`]],
+  };
 }
 
 /** Was tut das Gebäude gerade, und warum steht es? */

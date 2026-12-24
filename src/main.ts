@@ -9,7 +9,7 @@ import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahla
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, rezepte, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
@@ -264,6 +264,7 @@ function spiegeln() {
   else {
     spiegel = !spiegel;
     $('spiegeln').classList.toggle('an', spiegel);
+    if (!infoId) zeigeInfo(null); // die Seiten der Eingänge tauschen mit
   }
   vorschau();
 }
@@ -516,21 +517,28 @@ function zeigeInfo(i: InfoBild | null) {
   info = i;
   const el = $('info');
   const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
-  const ratenZeilen = (art: Art) => raten(art, stand.forschung).map(([name, wert]) => zeile(name, wert)).join('');
+  // Raten groß und direkt unter dem Namen: was je Minute hineingeht, was herauskommt
+  const ratenBlock = (art: Art, gespiegelt: boolean) => {
+    const { ein, aus, hinweis } = raten(art, stand.forschung, gespiegelt);
+    const spalte = (klasse: string, titel: string, liste: Rate[]) =>
+      liste.length ? `<div class="${klasse}"><span>${titel} je Minute</span>${liste.map(([name, wert]) => `<p><b>${wert}</b> ${name}</p>`).join('')}</div>` : '';
+    const block = spalte('r-ein', 'Input', ein) + spalte('r-aus', 'Output', aus);
+    return (block && `<div class="raten">${block}</div>`) + hinweis.map(([name, wert]) => zeile(name, wert)).join('');
+  };
   // ohne angeklicktes Gebäude beschreibt die Karte das, was gerade gebaut wird
   const bau = !info && werkzeug && werkzeug in NAMEN ? (werkzeug as Art) : null;
   el.hidden = !info && !bau;
   if (!info) {
-    const neu = bau ? `<h3>${NAMEN[bau]}</h3><p>${ERKLAERUNG[bau]}</p>${ratenZeilen(bau)}` : '';
+    const neu = bau ? `<h3>${NAMEN[bau]}</h3>${ratenBlock(bau, spiegel)}<p>${ERKLAERUNG[bau]}</p>` : '';
     if (neu !== infoText) el.innerHTML = infoText = neu;
     return;
   }
   const l = lageText(info, stufenFormen(satz).map(parse));
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
-  let teile = `<h3>${NAMEN[info.art]}</h3><p>${ERKLAERUNG[info.art]}</p>`;
-  if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
   // die eigene Forschung sagt nichts über fremde Gebäude
-  if (karte.bauten.get(info.id)?.p === ich) teile += ratenZeilen(info.art);
+  const eigene = karte.bauten.get(info.id)?.p === ich ? ratenBlock(info.art, info.spiegel) : '';
+  let teile = `<h3>${NAMEN[info.art]}</h3>${eigene}<p>${ERKLAERUNG[info.art]}</p>`;
+  if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
   if (info.art === 'filter') teile += zeile('Lässt durch', info.filter ? ware(info.filter) : 'alle Zielformen');
   if (istMaschine(info.art)) {
     for (let k = 0; k < eingaenge(info.art); k++) teile += zeile(eingaenge(info.art) > 1 ? `Wartet ${!!k !== info!.spiegel ? 'rechts' : 'links'}` : 'Wartet am Eingang', ware(info.ein[k]));
