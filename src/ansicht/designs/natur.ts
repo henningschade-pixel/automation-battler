@@ -78,5 +78,5 @@ export const NATUR: Design = {
     c.lineCap = 'round';
     for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(x, x, x - 33 - i * 11, i * 1.7, i * 1.7 + 3.4); c.strokeStyle = mische(farbe, 'white', 55); c.lineWidth = 5; c.stroke(); }
   },
-  karte: { gebiet: 0.2, loch: 0x2a2118, lochRand: 0x5c4a35, belag: 0xc29a66, gelaender: 0x5a3f26, turm: 0xb08a5c },
+  karte: { gebiet: 0.13, loch: 0x2a2118, lochRand: 0x5c4a35, belag: 0xc29a66, gelaender: 0x5a3f26, turm: 0xb08a5c },
 };
