@@ -1,4 +1,4 @@
-// Spieloption „Zufällige Raten“: je Partie ausgeloste Takte, die trotzdem zueinander und zum Band passen.
+// Spieloption Raten: Standard, je Partie ausgelost (passt trotzdem zueinander und zum Band) oder selbst eingestellt.
 import { describe, expect, it } from 'vitest';
 import { lageText, raten } from '../src/ansicht/texte';
 import { TICKS_PRO_SEKUNDE, ZUFALLSRATEN, type Forschung } from '../src/config';
@@ -8,7 +8,7 @@ import { KI } from '../src/sim/ki';
 import { parse } from '../src/sim/formen';
 import { jeMinute } from '../src/sim/bauplan';
 import { Sim } from '../src/sim/sim';
-import { STANDARD, zieheWerte } from '../src/sim/werte';
+import { liesRaten, STANDARD, STANDARD_RATEN, werteFuer, zieheWerte } from '../src/sim/werte';
 import { lauf, quelle, baue, weg } from './hilfen';
 
 const MASCHINEN = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const;
@@ -34,11 +34,11 @@ describe('Zufällige Raten', () => {
   });
   it('ohne die Option gelten die Standardraten', () => {
     expect(new Sim(3, { wechselnd: true }).werte).toEqual(STANDARD);
-    expect(new Sim(3, { zufallsraten: true }).werte).toEqual(zieheWerte(3));
+    expect(new Sim(3, { raten: 'zufall' }).werte).toEqual(zieheWerte(3));
   });
   it('die Simulation liefert im ausgelosten Takt', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const s = new Sim(seed, { ohneVorkommen: true, frei: true, zufallsraten: true });
+      const s = new Sim(seed, { ohneVorkommen: true, frei: true, raten: 'zufall' });
       quelle(s, 'CuCuCuCu', 20, 4);
       weg(s, [[21, 4], [23, 4]]);
       baue(s, 'muell', 24, 4);
@@ -55,7 +55,7 @@ describe('Zufällige Raten', () => {
   it('der Färber sammelt so viel Farbe wie ausgelost', () => {
     for (const menge of ZUFALLSRATEN.farbe) {
       const seed = SEEDS.find((x) => zieheWerte(x).menge.faerber![1] === menge)!;
-      const s = new Sim(seed, { ohneVorkommen: true, frei: true, zufallsraten: true });
+      const s = new Sim(seed, { ohneVorkommen: true, frei: true, raten: 'zufall' });
       const b = baue(s, 'faerber', 20, 4);
       expect(s.annehmen(0, b.felder[0], 0, parse('CuCuCuCu'))).toBe(true);
       for (let i = 0; i < menge; i++) {
@@ -76,8 +76,8 @@ describe('Zufällige Raten', () => {
   });
   it('Gastgeber und Gast rechnen mit der Option dasselbe, auch mit KI', () => {
     const wer = { teams: [0, 1], ki: ['normal' as const, 'normal' as const], namen: ['', ''], kennungen: [[], []] };
-    const a = new Gastgeber(11, [], 0, undefined, undefined, undefined, wer, true);
-    const b = new Gast(11, [], 0, undefined, undefined, wer, true);
+    const a = new Gastgeber(11, [], 0, undefined, undefined, undefined, wer, 'zufall');
+    const b = new Gast(11, [], 0, undefined, undefined, wer, 'zufall');
     for (let i = 0; i < 3000; i++) a.schritt();
     b.nimm(a.rahmen(1));
     while (b.kann()) b.schritt();
@@ -87,7 +87,7 @@ describe('Zufällige Raten', () => {
   });
   it('die KI baut mit zufälligen Raten eine Fabrik, die liefert', { timeout: 120000 }, async () => {
     for (const seed of [1, 2, 3]) {
-      const s = new Sim(seed, { wechselnd: true, zufallsraten: true }), ki = new KI(1, 'normal');
+      const s = new Sim(seed, { wechselnd: true, raten: 'zufall' }), ki = new KI(1, 'normal');
       while (s.tick < 15 * 60 * TICKS_PRO_SEKUNDE && s.sieger < 0) {
         ki.schritt(s);
         s.schritt();
@@ -95,5 +95,32 @@ describe('Zufällige Raten', () => {
       }
       expect(s.seiten[1].geliefert[1], `Startwert ${seed}`).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('Eigene Raten', () => {
+  const eigene = { extraktor: 20, zerschneider: 30, rotor: 15, stapler: 20, faerber: 15, farbe: 3 };
+  it('Simulation und Infokarte nehmen die eingestellten Werte', () => {
+    const s = new Sim(3, { wechselnd: true, raten: eigene });
+    for (const art of MASCHINEN) expect(jeMinute(art, s.werte)).toBe(eigene[art]);
+    expect(s.werte.menge.faerber).toEqual([1, 3]);
+    expect(raten('faerber', ohne, false, s.werte)).toMatchObject({ ein: [['Form, links', '15'], ['Farbe, rechts', '45']] });
+  });
+  it('die Vorbelegung ist der Standard', () => {
+    expect(werteFuer(STANDARD_RATEN, 1)).toEqual(STANDARD);
+  });
+  it('Unbekanntes aus Speicher oder Netz wird je Eintrag zum Standard', () => {
+    expect(liesRaten({ extraktor: 20, rotor: 7, stapler: '20', farbe: 99 })).toEqual({ ...STANDARD_RATEN, extraktor: 20 });
+    for (const x of [null, undefined, 'x', 5]) expect(liesRaten(x)).toEqual(STANDARD_RATEN);
+    expect(new Sim(3, { raten: 'quatsch' as never }).werte).toEqual(STANDARD);
+  });
+  it('Gastgeber und Gast rechnen mit eigenen Raten dasselbe', () => {
+    const a = new Gastgeber(5, [], 0, undefined, undefined, undefined, undefined, eigene);
+    const b = new Gast(5, [], 0, undefined, undefined, undefined, eigene);
+    for (let i = 0; i < 200; i++) a.schritt();
+    b.nimm(a.rahmen(1));
+    while (b.kann()) b.schritt();
+    expect(b.sim.pruefsumme()).toBe(a.sim.pruefsumme());
+    expect(b.sim.werte).toEqual(werteFuer(eigene, 5));
   });
 });

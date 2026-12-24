@@ -44,8 +44,8 @@ export const GEBAEUDE = {
 } as const;
 
 /**
- * Spieloption „Zufällige Raten“: je Partie wird für jede Art ein Wert gezogen (Stück je Minute bei Grundtempo), für alle
- * Seiten gleich. Alle sind Vielfache von 5 und teilen die 60 eines Bandes, damit die Verhältnisse rechenbar bleiben
+ * Spieloption Raten (Stück je Minute bei Grundtempo, für alle Seiten gleich): „Zufällig“ zieht je Partie einen Wert je
+ * Art, bei „Manuell“ wählt man ihn selbst aus derselben Liste. Alle sind Vielfache von 5 und teilen die 60 eines Bandes, damit die Verhältnisse rechenbar bleiben
  * (Henning: gemeinsame Teile). farbe: so viele Stücke Farbe braucht der Färber je Form.
  */
 export const ZUFALLSRATEN = {
