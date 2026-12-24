@@ -64,7 +64,7 @@ const TASTEN: [string[], string][] = [
   [['R'], 'drehen'],
   [['M'], 'spiegeln'],
   [['Maus halten'], 'links baut Feld für Feld; rechts wählt Werkzeug oder Auswahl ab, sonst reißt es ab'],
-  [['X'], 'Abreißen-Werkzeug'],
+  [['X'], 'Waren vom Band oder aus Maschineneingängen nehmen'],
   [['C'], 'beim Bandziehen: Anker setzen (Rücktaste nimmt ihn zurück)'],
   [['E', 'Q'], 'beim Bandziehen: Band anheben (E) und wieder absenken (Q), eine Brücke'],
   [['Umschalt'], 'links ziehen wählt mehrere oder nimmt dazu (C kopiert, Entf löscht), rechts ziehen nimmt aus der Auswahl; ohne Auswahl reißt es das Rechteck ab'],

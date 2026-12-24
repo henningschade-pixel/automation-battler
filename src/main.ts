@@ -39,19 +39,19 @@ let ich = 0; // eigener Platz; allein immer 0, im Raum je nach Lobby
 let teams = [0, 1]; // Team je Spieler der laufenden Partie
 let lebt = [true, true];
 
-type Werkzeug = Art | 'abriss' | 'auswahl' | 'sperre' | null;
+type Werkzeug = Art | 'leeren' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
   [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', '4', 'Filter'], ['muell', '5', 'Müll']],
   [['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
   [['posten', '0', 'Frontposten']],
-  [['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'], ['sperre', 'L', 'Sperren']],
+  [['auswahl', 'V', 'Auswahl'], ['leeren', 'X', 'Waren weg'], ['sperre', 'L', 'Sperren']],
 ];
 const WERKZEUGE = GRUPPEN.flat();
 const SYMBOL: Partial<Record<NonNullable<Werkzeug>, string>> = {
   auswahl: '<svg viewBox="0 0 16 16"><path d="M1 1h4v2H3v2H1zm6 0h2v2H7zm4 0h4v4h-2V3h-2zM1 7h2v2H1zm12 0h2v2h-2zM1 11h2v2h2v2H1zm6 2h2v2H7zm6-2h2v4h-4v-2h2z"/></svg>',
   sperre: '<svg viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2h1v7H4V7zm2 0h2V5a1 1 0 0 0-2 0z"/></svg>',
-  abriss: '<svg viewBox="0 0 16 16"><path d="M3 1 8 6l5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5-5-5z"/></svg>',
+  leeren: '<svg viewBox="0 0 16 16"><path d="M3 5h10l-1 10H4zM6 1h4v1h4v2H2V2h4z"/></svg>',
 };
 
 let werkzeug: Werkzeug = null;
@@ -151,8 +151,14 @@ function abriss(x: number, y: number) {
 /** alles Eigene, was ein Abriss-Rechteck bis hierhin berührt */
 const imRechteck = (bis: [number, number]) =>
   waehleAus([...karte.bauten.values()], raeumen!, bis, ich).filter((b) => !b.felder.some(fremdGesperrt));
+/** X: Waren von eigenen Bändern und aus Maschineneingängen nehmen */
+function leere(x: number, y: number) {
+  const b = bei(x, y);
+  if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) sende({ t: 'befehl', c: { t: 'leeren', p: ich, x, y } });
+}
 function baue(x: number, y: number) {
-  if (werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
+  if (werkzeug === 'leeren') return leere(x, y);
+  if (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
     && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
 }
 const bandPlan = () => {
@@ -286,7 +292,7 @@ function spiegeln() {
 
 /** Knöpfe über der Bauleiste: nur, was zum gewählten Werkzeug passt */
 function zeigeAktionen() {
-  const baut = !!werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre';
+  const baut = !!werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre';
   $('drehen').hidden = $('spiegeln').hidden = !baut && !vorlage;
   $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
   $('aktionen').hidden = !baut && !vorlage && !auswahl.size;
@@ -305,14 +311,14 @@ function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
-  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
+  if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
   $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
   if (raeumen) return karte.vorschau([], [], { felder: imRechteck(maus).flatMap((b) => b.felder) }, null, [], [...raeumen, x, y]);
-  if (werkzeug === 'abriss') return karte.vorschau([], [], b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt) ? b : null);
+  if (werkzeug === 'leeren') return karte.vorschau([], [], null, null, b && b.p === ich && b.art !== 'vortex' ? b.felder : []);
   if (werkzeug === 'sperre') return karte.vorschau([], [], null, null, [], rahmen && [...rahmen, x, y]);
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
   if (werkzeug === 'auswahl') {
@@ -344,7 +350,7 @@ function waehle(w: Werkzeug) {
   zeigeAktionen();
   $('filterwahl').hidden = werkzeug !== 'filter';
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.classList.toggle('an', k.dataset.w === werkzeug);
-  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'abriss' ? 'Klicken oder ziehen reißt ab, mit Umschalt ein ganzes Rechteck.'
+  grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'leeren' ? 'Klicken oder ziehen nimmt Waren weg: vom Band und aus den Eingängen von Maschinen.'
     : werkzeug === 'sperre' ? 'Rechteck ziehen sperrt den Bereich für deinen Partner. In der eigenen Sperre beginnen hebt sie wieder auf.'
     : ''; // was ein Gebäude tut, steht in der Infokarte
   if (werkzeug) { infoId = 0; sende({ t: 'info', id: 0 }); }
@@ -375,8 +381,6 @@ function zeiger() {
       else abreissen = true, abriss(x, y);
     } else if (e.button === 0 && werkzeug === 'sperre') {
       rahmen = [x, y];
-    } else if (e.button === 0 && e.shiftKey && werkzeug === 'abriss') {
-      raeumen = [x, y];
     } else if (e.button === 0 && (werkzeug === 'auswahl' || e.shiftKey)) {
       if (werkzeug !== 'auswahl') waehle('auswahl');
       if (vorlage) fuegeEin(x, y);
@@ -388,8 +392,7 @@ function zeiger() {
       if (!infoId) zeigeInfo(null);
       const ziel = bei(x, y);
       if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === ich) $('forschung').hidden = false;
-    } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
-    else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null, hube: [] };
+    } else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null, hube: [] };
     else bauen = true, baue(x, y);
     vorschau();
   });
@@ -487,7 +490,7 @@ function taste(e: KeyboardEvent) {
   if (werkzeug === 'band' && (k === 'e' || k === 'q')) return hebe(k === 'e');
   if (zug && k === 'backspace') { e.preventDefault(); nimmAnker(); return; }
   if (auswahl.size && k === 'c') return kopiereAuswahl();
-  if (auswahl.size && (k === 'delete' || k === 'backspace' || k === 'x')) { e.preventDefault(); return loescheAuswahl(); }
+  if (auswahl.size && (k === 'delete' || k === 'backspace')) { e.preventDefault(); return loescheAuswahl(); }
   const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
   if (w) { if (w[0] !== 'sperre' || geteilt()) waehle(w[0]); }
   else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
