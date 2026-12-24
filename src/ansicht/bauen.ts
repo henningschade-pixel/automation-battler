@@ -1,5 +1,8 @@
 // Reine Planung für die Eingabe: Welche Befehle ergibt ein Zug mit der Maus? Ohne Zeichnen, damit testbar.
 
+import { postenEingang } from '../sim/anschluss';
+import { Art, feld, felder, gegen } from '../sim/raster';
+
 export interface Stueck { x: number; y: number; dir: number; ok: boolean }
 export type Belegung = (x: number, y: number) => { art: string; dir: number } | undefined;
 
@@ -95,4 +98,21 @@ export function planeZug(weg: [number, number][], hube: Hub[], dirEinzeln: numbe
   }
   boden(weg.length - 1, bruecken.length > 0, false);
   return { stuecke, bruecken };
+}
+
+/**
+ * Richtung, in der ein neues Gebäude an einem Ausgang hängt. Die gewählte bleibt, wenn sie passt oder dort nichts
+ * liefert; sonst die erste, in der ein Eingang gespeist wird und gebaut werden darf.
+ */
+export function passendeRichtung(
+  art: Art, x: number, y: number, dir: number, spiegel: boolean,
+  liefert: (f: number, richtungDerWare: number) => boolean, erlaubt: (d: number) => boolean = () => true,
+): number {
+  if (art === 'extraktor' || art === 'muell') return dir; // kein Eingang oder von allen Seiten
+  const gespeist = (d: number) =>
+    art === 'posten' ? liefert(postenEingang(x, y, d).f, d) : !!felder(art, x, y, d, spiegel)?.some((f) => liefert(f, d));
+  if (gespeist(dir)) return dir;
+  // ein Band nimmt auch seitlich an: es dreht nur, wenn es sonst gegen den Ausgang zeigt
+  if (art === 'band' && [0, 1, 2, 3].some((e) => e !== gegen(dir) && liefert(feld(x, y), e))) return dir;
+  return [0, 1, 2, 3].find((d) => gespeist(d) && erlaubt(d)) ?? dir;
 }

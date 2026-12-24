@@ -4,7 +4,7 @@ import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
-import { Anker, Hub, kurveVon, planeZug, wegUeber, zulauf } from './ansicht/bauen';
+import { Anker, Hub, kurveVon, planeZug, wegUeber, zulauf, passendeRichtung } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -42,8 +42,8 @@ let lebt = [true, true];
 type Werkzeug = Art | 'leeren' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
-  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', '4', 'Filter'], ['muell', '5', 'Müll']],
-  [['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
+  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['rotor', '4', 'Rotor'], ['muell', '5', 'Müll']],
+  [['zerschneider', '6', 'Zerschneider'], ['filter', '7', 'Filter'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
   [['posten', '0', 'Frontposten']],
   [['auswahl', 'V', 'Auswahl'], ['leeren', 'X', 'Waren weg'], ['sperre', 'L', 'Sperren']],
 ];
@@ -56,6 +56,7 @@ const SYMBOL: Partial<Record<NonNullable<Werkzeug>, string>> = {
 
 let werkzeug: Werkzeug = null;
 let dir = 0;
+let gedrehtAuf = -1; // Feld, auf dem selbst gedreht wurde: dort gilt die eigene Wahl
 let maus: [number, number] | null = null; // Feld unter der Maus
 // laufender Bandzug: Start und weitere Anker; xZuerst gilt für das Stück ab dem letzten Anker
 let zug: { anker: Anker[]; xZuerst: boolean | null; hube: Hub[] } | null = null;
@@ -131,8 +132,14 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
 const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
+/** an einem Ausgang dreht sich das neue Gebäude passend, außer man hat hier selbst gedreht */
+function richtungBei(art: Art, x: number, y: number): number {
+  // auf einem Band übernehmen Verteiler und Filter dessen Richtung
+  if ((maus && gedrehtAuf === feld(...maus)) || ((art === 'verteiler' || art === 'filter') && bei(x, y)?.art === 'band')) return dir;
+  return passendeRichtung(art, x, y, dir, spiegel, (f, d) => karte.liefert(f, d), (d) => darf(art, x, y, d));
+}
 function setze(art: Art, x: number, y: number) {
-  befehl({ t: 'place', p: ich, art, x, y, dir, spiegel, ...(art === 'filter' ? { filter: filterWahl } : {}) });
+  befehl({ t: 'place', p: ich, art, x, y, dir: richtungBei(art, x, y), spiegel, ...(art === 'filter' ? { filter: filterWahl } : {}) });
 }
 /** jeder Bau- und Abrissbefehl geht hier durch, damit Strg+Z ihn kennt */
 function befehl(c: Bauen) {
@@ -159,7 +166,7 @@ function leere(x: number, y: number) {
 function baue(x: number, y: number) {
   if (werkzeug === 'leeren') return leere(x, y);
   if (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
-    && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
+    && darf(werkzeug, ...anker(werkzeug, x, y), richtungBei(werkzeug, ...anker(werkzeug, x, y)))) setze(werkzeug, ...anker(werkzeug, x, y));
 }
 const bandPlan = () => {
   if (!zug || !maus) return { stuecke: [], bruecken: [] };
@@ -276,7 +283,13 @@ function zeigeAuswahl() {
 }
 function drehen(um = 1) {
   if (vorlage) for (let i = 0; i < um; i++) vorlage = drehe(vorlage);
-  else dir = (dir + um) % 4;
+  else {
+    if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
+      dir = richtungBei(werkzeug, ...anker(werkzeug, ...maus));
+      gedrehtAuf = feld(...maus);
+    }
+    dir = (dir + um) % 4;
+  }
   zeigeRichtung();
   vorschau();
 }
@@ -311,7 +324,7 @@ function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
-  if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
+  if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), richtungBei(werkzeug, ...anker(werkzeug, ...maus)));
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
   $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
@@ -339,13 +352,14 @@ function vorschau() {
     return karte.vorschau(geister, [...zug.anker.slice(1).map((a) => feld(a.x, a.y)), ...unten]);
   }
   const [ax, ay] = anker(werkzeug, x, y);
-  const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : dir;
-  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel, ok: darf(werkzeug, ax, ay, dir) }], [], null, werkzeug === 'posten' ? [x, y] : null);
+  const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : richtungBei(werkzeug, ax, ay);
+  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel, ok: darf(werkzeug, ax, ay, richtungBei(werkzeug, ax, ay)) }], [], null, werkzeug === 'posten' ? [x, y] : null);
 }
 
 function waehle(w: Werkzeug) {
   werkzeug = w === werkzeug ? null : w;
   zug = rahmen = raeumen = vorlage = null;
+  gedrehtAuf = -1;
   auswahl = new Set();
   zeigeAktionen();
   $('filterwahl').hidden = werkzeug !== 'filter';
@@ -411,6 +425,7 @@ function zeiger() {
     const neu = feldVon(e), vorher = maus;
     if (maus && neu[0] === maus[0] && neu[1] === maus[1]) return;
     maus = neu;
+    gedrehtAuf = -1;
     // die erste Bewegung des Zugs legt fest, welches gerade Stück zuerst kommt
     if (zug && zug.xZuerst === null) {
       const a = zug.anker[zug.anker.length - 1];
