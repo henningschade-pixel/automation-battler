@@ -114,14 +114,14 @@ const meineSperre = () => 1 + 8 * ich + mpMitglied();
 const fremdGesperrt = (f: number) => !!sperre[f] && (sperre[f] - 1) >> 3 === ich && sperre[f] !== meineSperre();
 const sperrerName = (f: number) => MP?.wer.namen[ich]?.split(' & ')[(sperre[f] - 1) & 7] ?? 'deinem Partner';
 const eigen = (f: number) => lasttest() || (karte.herr[zoneVon(f)] === teams[ich] + 1 && !fremdGesperrt(f));
-/** eigenes Band: Verteiler, Filter und Untergrund dürfen an seine Stelle */
+/** eigenes Band: jedes andere Gebäude darf an seine Stelle */
 const ersetzbar = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'band' && b.p === ich; };
 const eigenerFilter = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'filter' && b.p === ich; };
 const fest = (f: number) => karte.belegt.has(f) && !ersetzbar(f);
 const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
   bauverbot(art, felder(art, x, y, d, sp), {
-    // ein Verteiler darf ein eigenes Band ersetzen
-    belegt: (f) => (art === 'verteiler' || art === 'filter' ? !ersetzbar(f) : true) && !(art === 'filter' && eigenerFilter(f)) && karte.belegt.has(f),
+    // alles außer dem Band selbst darf ein eigenes Band ersetzen
+    belegt: (f) => (art === 'band' || !ersetzbar(f)) && !(art === 'filter' && eigenerFilter(f)) && karte.belegt.has(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
     loch: (f) => !lasttest() && !!karte.loch[f],

@@ -42,6 +42,7 @@ export interface Bau {
   ware: number;
   alter: number; // Ticks auf diesem Feld, zählt beim Warten weiter
   rr: number; // Verteiler: nächste Seite
+  her: number; // Laufrichtung, in der die letzte Ware ankam: ein Verteiler gibt nicht dorthin zurück
   // Maschinen
   ein: number[]; // wartende Ware je Eingang (links, rechts)
   gesammelt: number; // Stücke am Eingang, der mehrere braucht (EINGANG_MENGE)
@@ -215,7 +216,7 @@ export class Sim {
   setze(art: Art, p: number, x: number, y: number, dir: number, spiegel = false, filter = 0): Bau {
     const b: Bau = {
       id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter'), filter, felder: felder(art, x, y, dir, spiegel)!,
-      ware: 0, alter: 0, rr: 0, ein: [0, 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
+      ware: 0, alter: 0, rr: 0, her: dir, ein: [0, 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
       partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, schub: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
     this.bauten.set(b.id, b);
@@ -224,9 +225,15 @@ export class Sim {
     return b;
   }
 
+  /** eigenes Band: jedes andere Gebäude darf an seine Stelle */
+  private eigenesBand(f: number, p: number) {
+    const b = this.bauten.get(this.belegt[f] ?? 0);
+    return b?.art === 'band' && b.p === p;
+  }
+
   darfSetzen(art: Art, x: number, y: number, dir: number, p = 0, spiegel = false): boolean {
     return bauverbot(art, felder(art, x, y, dir, spiegel), {
-      belegt: (f) => !!this.belegt[f],
+      belegt: (f) => !!this.belegt[f] && (art === 'band' || !this.eigenesBand(f, p)),
       eigen: (f) => this.eigen(p, f),
       vorkommen: (f) => this.vorkommen[f],
       loch: (f) => !!this.loch[f],
@@ -309,7 +316,10 @@ export class Sim {
         neu.ware = alt.ware;
         neu.alter = alt.alter;
       }
-      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel, c.art === 'filter' ? filterWert(c.filter) : 0);
+      else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) {
+        for (const f of felder(c.art, c.x, c.y, dir, c.spiegel)!) if (this.belegt[f]) this.entferne(this.bauten.get(this.belegt[f])!); // Bänder darunter
+        this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel, c.art === 'filter' ? filterWert(c.filter) : 0);
+      }
     } else if (c.t === 'dig') graben(this, c);
     else if (c.t === 'research') this.erforsche(c.p, c.was);
     else {
@@ -333,6 +343,7 @@ export class Sim {
         if (b.ware || !this.passtTransport(b, d)) return false;
         b.ware = ware;
         b.alter = 0;
+        b.her = d;
         return true;
       case 'muell':
         return true;
@@ -413,7 +424,7 @@ export class Sim {
     add(this.naechste);
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
-      [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rr,
+      [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rr, b.her,
         +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
