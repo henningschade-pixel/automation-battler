@@ -21,6 +21,7 @@ describe('Raten in der Infokarte', () => {
   });
   it('Band und Brücke folgen dem Bandtempo', () => {
     expect(r('band', { band: 3 })).toEqual({ ein: [['', '120']], aus: [['', '120']], hinweis: [] });
+    expect(r('band', { band: 4 }).aus).toEqual([['', '150']]);
     expect(r('untergrund', { tunnel: 2 }).hinweis).toEqual([['Überspringt höchstens', '2 Felder']]);
   });
   it('Frontposten: nur Input', () => {

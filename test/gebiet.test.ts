@@ -1,6 +1,6 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
 import { abfall, druckVon, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
@@ -144,14 +144,19 @@ describe('Forschung', () => {
     expect(s.darfSetzen('faerber', 15, 25, 0)).toBe(true);
   });
 
-  it('jeder Postenschritt erlaubt einen Frontposten mehr, höchstens zehn', () => {
+  it('jeder Pfad hat fünf Stufen: Start und vier Käufe', () => {
+    for (const [was, kosten] of Object.entries(FORSCHUNG)) expect(kosten, was).toHaveLength(4);
+    expect(POSTEN_MAX).toEqual([1, 3, 5, 7, 10]);
+  });
+
+  it('jeder Postenschritt erlaubt mehr Frontposten, höchstens zehn', () => {
     const s = reich();
     s.anwenden({ t: 'place', p: 0, art: 'posten', x: 13, y: 24, dir: 0 });
     expect([s.posten(0), s.darfSetzen('posten', 13, 30, 0)]).toEqual([1, false]);
     forsche(s, 'posten');
     expect(s.darfSetzen('posten', 13, 30, 0)).toBe(true);
     forsche(s, 'posten', 20);
-    expect(s.seiten[0].forschung.posten).toBe(9);
+    expect(s.seiten[0].forschung.posten).toBe(4);
   });
 
   it('Bandtempo und Maschinentempo wirken', () => {

@@ -1,5 +1,5 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4 } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
@@ -240,7 +240,7 @@ export class Sim {
       loch: (f) => !!this.loch[f],
       stufe: this.stufe(p),
       posten: art === 'posten' ? this.posten(p) : 0,
-      postenMax: 1 + this.seiten[p].forschung.posten,
+      postenMax: POSTEN_MAX[this.seiten[p].forschung.posten],
     }) === null;
   }
 

@@ -20,5 +20,5 @@ Jeder Push auf `main` geht sofort live.
 - 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
 - Richtungen: 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Anker zweifelderbreiter Maschinen ist das linke Feld in Blickrichtung; gespiegelt liegt das zweite Feld links vom Anker, Ein- und Ausgänge behalten ihre Nummer.
 - Alle Gebäude nehmen Ware über eine gemeinsame Funktion an, die Feld, Seite und Ware prüft.
-- Ein volles Band liefert genau ein Stück alle 20, 16, 12 oder 10 Ticks, unabhängig von der Baureihenfolge.
+- Ein volles Band liefert genau ein Stück alle 20, 16, 12, 10 oder 8 Ticks, unabhängig von der Baureihenfolge.
 - Waren sind Zahlen bis über 32 Bit (`src/sim/formen.ts`): Bit-Operatoren nur auf einzelne Ebenen, kein `Int32Array`, Prüfsumme über beide Hälften, Lager und Statistik nicht mit der Ware indizieren.

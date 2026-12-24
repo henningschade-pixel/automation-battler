@@ -14,8 +14,8 @@ export const STUFEN = [
 
 export const TICKS_PRO_SEKUNDE = 20;
 
-/** Ticks je Feld auf dem Band, je Tempostufe: 60, 75, 100, 120 Stück je Minute */
-export const BAND_TICKS = [20, 16, 12, 10] as const;
+/** Ticks je Feld auf dem Band, je Tempostufe: 60, 75, 100, 120, 150 Stück je Minute */
+export const BAND_TICKS = [20, 16, 12, 10, 8] as const;
 /** Maschinentempo: so viel Prozent schneller je Forschungsschritt */
 export const MASCHINEN_PLUS = 25;
 /** Extraktoren haben ein eigenes Upgrade: nur so ändert sich das Verhältnis Extraktor zu Maschine (Henning) */
@@ -152,16 +152,21 @@ export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
 export const POSTEN_RINGE = [2, 4, 10] as const;
 
 export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel';
-/** Kosten je Schritt in Forschungspunkten. stufe: Schritt 1 schaltet Stufe 2 frei; posten: je ein weiterer Frontposten */
+/**
+ * Kosten je Schritt in Forschungspunkten. Jeder Pfad hat wie die Formen fünf Stufen: Start und vier Käufe (Henning).
+ * stufe: Schritt 1 schaltet Stufe 2 frei; posten: mehr Frontposten, siehe POSTEN_MAX (bis 3, 5, 7, 10 ungefähr so teuer wie vorher)
+ */
 export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   stufe: [100, 300, 800, 1600],
-  posten: [80, 160, 250, 350, 450, 600, 900, 1300, 1800],
-  band: [200, 800, 2500],
-  foerderung: [200, 800, 2500],
-  maschine: [200, 800, 2500],
+  posten: [150, 690, 1050, 4000],
+  band: [200, 800, 2500, 5000],
+  foerderung: [200, 800, 2500, 5000],
+  maschine: [200, 800, 2500, 5000],
   frontTempo: [300, 900, 2000, 4000],
   tunnel: [50, 100, 400, 1200],
 };
+/** so viele Frontposten darf eine Seite je Forschungsschritt haben */
+export const POSTEN_MAX = [1, 3, 5, 7, 10] as const;
 /**
  * Die vier Eingänge des Vortex, je Seite einer in der Mitte, alle von Anfang an offen (Henning):
  * [Seite, Randfeld 0..2 im Uhrzeigersinn], für Seite 0 (Seite 0 = Osten, also zur Front). Der erste zeigt zur Front.

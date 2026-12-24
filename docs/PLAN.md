@@ -97,7 +97,7 @@ Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 2
 
 ### Forschung im Vortex
 
-Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Alle Kosten sind Startwerte für das spätere Balancing.
+Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Jeder Pfad hat wie die Formen fünf Stufen, also Start und vier Käufe (Henning, 24.12.2026). Alle Kosten sind Startwerte für das spätere Balancing.
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
@@ -106,10 +106,10 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Stufe 4 | Form 4 | 800 |
 | Stufe 5 | Form 5 | 1.600 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 50, 100, 400, 1.200 |
-| Postenlimit, 9 Schritte | je ein weiterer Frontposten | 80, 160, 250, 350, 450, 600, 900, 1.300, 1.800 |
-| Bandtempo, 3 Schritte | 60 → 75 → 100 → 120 Stück/min | 200, 800, 2.500 |
-| Fördertempo, 3 Schritte | je +25 % für Extraktoren | 200, 800, 2.500 |
-| Maschinentempo, 3 Schritte | je +25 % für die übrigen Maschinen | 200, 800, 2.500 |
+| Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 150, 690, 1.050, 4.000 |
+| Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 200, 800, 2.500, 5.000 |
+| Fördertempo, 4 Schritte | je +25 % für Extraktoren | 200, 800, 2.500, 5.000 |
+| Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 200, 800, 2.500, 5.000 |
 | Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 300, 900, 2.000, 4.000 |
 
 Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
@@ -190,7 +190,7 @@ Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation
 3. **Takt:** 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
 4. **Richtungen:** 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Bei zwei Feldern breiten Maschinen ist der Anker das linke Feld in Blickrichtung.
 5. **Übergabe:** Alle Gebäude nehmen Ware über eine gemeinsame Funktion an, die Feld, Seite und Ware prüft. Maschinen dürfen direkt aneinander stehen.
-6. **Bandtakt:** Ein volles Band liefert genau ein Stück alle 20, 16, 12 oder 10 Ticks, unabhängig davon, in welcher Reihenfolge es gebaut wurde. Heute kostet jede Übergabe einen zusätzlichen Tick: Gemessen sind es 66,6 statt rechnerisch 70,6 Stück pro Minute.
+6. **Bandtakt:** Ein volles Band liefert genau ein Stück alle 20, 16, 12, 10 oder 8 Ticks, unabhängig davon, in welcher Reihenfolge es gebaut wurde. Heute kostet jede Übergabe einen zusätzlichen Tick: Gemessen sind es 66,6 statt rechnerisch 70,6 Stück pro Minute.
 
 ### Rechnen mit Formen
 

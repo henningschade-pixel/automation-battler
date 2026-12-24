@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, EINGANG_MENGE, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, EINGANG_MENGE, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, GEBAEUDE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -69,7 +69,7 @@ const seite = (i: InfoBild, k: number) => SEITE[i.spiegel ? 1 - k : k];
 const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
 export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) => string }[] = [
   { was: 'stufe', name: 'Nächste Stufe', wirkung: (n) => ['Stapler und Form 2', 'Färber und Form 3', 'Form 4', 'Form 5', 'alle Stufen frei'][n] },
-  { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${n + 1}` },
+  { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${POSTEN_MAX[n]}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
   { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren)` },
