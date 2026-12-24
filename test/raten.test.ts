@@ -3,26 +3,30 @@ import { raten } from '../src/ansicht/texte';
 import type { Forschung } from '../src/config';
 
 const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0};
-const werte = (art: Parameters<typeof raten>[0], f: Partial<Record<Forschung, number>> = {}) => Object.fromEntries(raten(art, { ...ohne, ...f }));
+const r = (art: Parameters<typeof raten>[0], f: Partial<Record<Forschung, number>> = {}, spiegel = false) => raten(art, { ...ohne, ...f }, spiegel);
 
 describe('Raten in der Infokarte', () => {
-  it('Extraktor: Förderung und wie viele ein Band füllen', () => {
-    expect(werte('extraktor')).toEqual({ 'Fördert je Minute': '20', 'Für ein volles Band': '3 Stück' });
-    expect(werte('extraktor', { foerderung: 2 })['Fördert je Minute']).toBe('30');
+  it('Extraktor: nur Output, dazu wie viele ein Band füllen', () => {
+    expect(r('extraktor')).toEqual({ ein: [], aus: [['', '20']], hinweis: [['Für ein volles Band', '3 Stück']] });
+    expect(r('extraktor', { foerderung: 2 }).aus).toEqual([['', '30']]);
   });
-  it('Maschinen folgen dem Maschinentempo, nicht dem Fördertempo', () => {
-    expect(werte('zerschneider', { foerderung: 3 })['Verarbeitet je Minute']).toBe('30');
-    expect(werte('rotor', { maschine: 1 })).toEqual({ 'Verarbeitet je Minute': '25', 'Für ein volles Band': '3 Stück' });
+  it('Färber und Stapler: jeder Eingang einzeln mit seiner Seite', () => {
+    expect(r('faerber').ein).toEqual([['Form, links', '12'], ['Farbe, rechts', '12']]);
+    expect(r('faerber', {}, true).ein).toEqual([['Form, rechts', '12'], ['Farbe, links', '12']]);
+    expect(r('stapler')).toMatchObject({ ein: [['Unten, links', '15'], ['Oben, rechts', '15']], aus: [['', '15']] });
+  });
+  it('Zerschneider: ein Input, zwei Outputs; Maschinen folgen nicht dem Fördertempo', () => {
+    expect(r('zerschneider', { foerderung: 3 })).toMatchObject({ ein: [['Form', '30']], aus: [['links', '30'], ['rechts', '30']] });
+    expect(r('rotor', { maschine: 1 })).toMatchObject({ ein: [['Form', '25']], aus: [['', '25']] });
   });
   it('Band und Brücke folgen dem Bandtempo', () => {
-    expect(werte('band', { band: 3 })).toEqual({ 'Befördert je Minute': '120' });
-    expect(werte('untergrund', { tunnel: 2 })).toEqual({ 'Befördert je Minute': '60', 'Überspringt höchstens': '2 Felder' });
+    expect(r('band', { band: 3 })).toEqual({ ein: [['', '120']], aus: [['', '120']], hinweis: [] });
+    expect(r('untergrund', { tunnel: 2 }).hinweis).toEqual([['Überspringt höchstens', '2 Felder']]);
   });
-  it('Frontposten: Verbrauch', () => {
-    expect(werte('posten', { frontTempo: 1 })['Verbraucht je Minute']).toBe('30');
+  it('Frontposten: nur Input', () => {
+    expect(r('posten', { frontTempo: 1 })).toMatchObject({ ein: [['Zielform', '30']], aus: [] });
   });
   it('Müllschlucker und Vortex haben keine Rate', () => {
-    expect(raten('muell', ohne)).toEqual([]);
-    expect(raten('vortex', ohne)).toEqual([]);
+    for (const art of ['muell', 'vortex'] as const) expect(r(art)).toEqual({ ein: [], aus: [], hinweis: [] });
   });
 });
