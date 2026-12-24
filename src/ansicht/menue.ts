@@ -1,6 +1,7 @@
 // Hauptmenü und Anleitung. Zeichnet nur; was ein Klick bewirkt, bestimmt der Aufrufer.
 import { KI_PROFILE, Profil, Sieg, SIEG } from '../config';
 import type { Gegner, Spieler } from '../protokoll';
+import { aktiv, DESIGNS, DesignId } from './design';
 import type { Ton } from './ereignisse';
 
 export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg }
@@ -21,6 +22,7 @@ export interface Taten {
   umgeschaltet(): void; // Menü geöffnet oder geschlossen
   starte(wahl: Wahl): void;
   waehleSieg(sieg: Sieg): void;
+  waehleDesign(id: DesignId): void;
   waehleKarte(name: string): void;
   waehleTon(neu: Partial<Ton>): void;
   editor(): void;
@@ -104,6 +106,9 @@ const regler = (name: 'effekte' | 'musik', text: string, wert: number) =>
 const tonWahl = ({ ton }: Lage) =>
   `<div class="abschnitt ton"><h3>Ton</h3>${regler('effekte', 'Effekte', ton.effekte)}${regler('musik', 'Musik', ton.musik)}</div>`;
 
+const designWahl = () =>
+  `<div class="abschnitt"><h3>Design</h3><div class="reihe links">${DESIGNS.map((d) => `<button data-nimm="${d.id}" class="${d === aktiv() ? 'an' : ''}" aria-pressed="${d === aktiv()}">${d.name}</button>`).join('')}</div></div>`;
+
 export function baueMenue(el: HTMLElement, t: Taten) {
   const blatt = el.querySelector<HTMLElement>('.blatt')!;
   let seite: Seite = 'haupt';
@@ -116,7 +121,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     const kopf = `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>`;
     const weiter = laeuft ? knopf('weiter', 'Weiterspielen', 'haupt gross') : '';
     if (raum)
-      return `${kopf}${weiter}<div class="abschnitt">${kartenWahl(lage)}${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>${tonWahl(lage)}`;
+      return `${kopf}${weiter}<div class="abschnitt">${kartenWahl(lage)}${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>${designWahl()}${tonWahl(lage)}`;
     const rot = wahl.rot;
     return `${kopf}${weiter}
       <div class="abschnitt"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
@@ -124,6 +129,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ${siegWahl(wahl.sieg)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
       <div class="abschnitt"><div class="reihe links">${knopf('online', 'Mehrspieler')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>
+      ${designWahl()}
       ${tonWahl(lage)}`;
   }
 
@@ -160,6 +166,12 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     const lage = t.lage();
     blatt.innerHTML = { haupt, duell, hilfe }[seite](lage);
   }
+  /** neu zeichnen, die angeklickten Gegner bleiben angeklickt */
+  function maleMitWahl() {
+    const gemerkt = [...blatt.querySelectorAll<HTMLInputElement>('input[name="rot"]:checked, input[name="blau"]:checked')].map((i) => [i.name, i.value]);
+    male();
+    for (const [n, w] of gemerkt) blatt.querySelector<HTMLInputElement>(`input[name="${n}"][value="${w}"]`)!.checked = true;
+  }
   /** die Leisten dahinter sind solange nicht bedienbar */
   const schalte = (offen: boolean) => {
     el.hidden = !offen;
@@ -179,9 +191,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
     // Gegnerwahl behalten: nur den Block der Siegbedingung neu zeichnen
     if (name === 'sieg') {
-      const gemerkt = [...blatt.querySelectorAll<HTMLInputElement>('input[name="rot"]:checked, input[name="blau"]:checked')].map((i) => [i.name, i.value]);
-      male();
-      for (const [n, w] of gemerkt) blatt.querySelector<HTMLInputElement>(`input[name="${n}"][value="${w}"]`)!.checked = true;
+      maleMitWahl();
       blatt.querySelector<HTMLInputElement>(`input[name="sieg"][value="${value}"]`)!.focus();
     }
   });
@@ -195,6 +205,11 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   blatt.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
+    if (b.dataset.nimm) {
+      t.waehleDesign(b.dataset.nimm as DesignId);
+      maleMitWahl();
+      return blatt.querySelector<HTMLElement>(`[data-nimm="${b.dataset.nimm}"]`)!.focus();
+    }
     if (b.dataset.reiter) { reiter = b.dataset.reiter as Reiter; return male(); }
     const tat = b.dataset.tat!;
     if (tat === 'editor') return t.editor(); // das Menü bleibt offen, falls man doch nicht geht

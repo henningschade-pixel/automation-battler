@@ -7,6 +7,7 @@ import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
+import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
 import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
 import { Klaenge } from './ansicht/klang';
@@ -758,14 +759,33 @@ function zeigeSperrknopf() {
   if (k.hidden && werkzeug === 'sperre') waehle(null);
 }
 
+/** die Bilder der Bauleiste im gewählten Design */
+function zeigeSymbole() {
+  for (const i of $('werkzeuge').querySelectorAll<HTMLImageElement>('img[data-bild]')) i.src = bauBild(i.dataset.bild as Art).toDataURL();
+}
+
+// ---------- Design ----------
+function nimmDesign(id: DesignId) {
+  setzeDesign(id);
+  document.documentElement.dataset.design = id;
+}
+function waehleDesign(id: DesignId) {
+  nimmDesign(id);
+  localStorage.setItem('neu-design', id);
+  zeigeSymbole();
+  karte.zeichneNeu();
+  vorschau();
+}
+
 function baueLeisten() {
   baueZiele(satz);
   const kachel = ([w, t, n]: [Werkzeug, string, string]) => {
-    const symbol = SYMBOL[w!] ?? `<img alt="" src="${bauBild(w as Art).toDataURL()}">`;
+    const symbol = SYMBOL[w!] ?? `<img alt="" data-bild="${w}">`;
     const ab = AB_STUFE[w as Art];
     return `<button data-w="${w}" title="${n} (Taste ${t})"${ab ? ` data-ab="Stufe ${ab}"` : ''}>${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
   };
   $('werkzeuge').innerHTML = GRUPPEN.map((g) => `<div class="gruppe">${g.map(kachel).join('')}</div>`).join('');
+  zeigeSymbole();
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => waehle(k.dataset.w as Werkzeug));
   $('werkzeuge').querySelector<HTMLElement>('[data-w="sperre"]')!.hidden = true;
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.addEventListener('click', () => setzeTempo(+k.dataset.tempo!));
@@ -835,6 +855,7 @@ const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
   lage: () => ({ ton, wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
+  waehleDesign,
   waehleKarte,
   waehleTon,
   editor: () => {
@@ -1068,6 +1089,7 @@ async function neueVersion() {
   } catch { /* offline: später noch einmal */ }
 }
 
+nimmDesign(leseDesign(localStorage.getItem('neu-design')));
 await karte.init($('spiel'));
 baueLeisten();
 zeiger();

@@ -1,11 +1,12 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
-import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { FRONTPOSTEN, POSTEN_RINGE, GEBIET, TURM } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
-import { bandBild, bauBild, eingangBild, KACHEL, muendungBild } from './grafik';
+import { aktiv } from './design';
+import { bandBild, bauBild, bodenBild, eingangBild, KACHEL, muendungBild, vorkommenBild } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
 
@@ -52,6 +53,9 @@ export class Karte {
   private sperrBild = '';
   private landStand = '';
   herr: number[] = [];
+  private landDaten: [number[], number[], number[]] = [[], [], []];
+  private liste: BauBild[] = [];
+  private ich = 0;
   farben = farben([0, 1]);
   private gebaeude = new Container();
   private warenEbene = new Container();
@@ -74,7 +78,7 @@ export class Karte {
   private hervor = 0; // Brücke unter der Maus
 
   async init(host: HTMLElement) {
-    await this.app.init({ resizeTo: host, background: '#10142a', antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
+    await this.app.init({ resizeTo: host, background: aktiv().hintergrund, antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
@@ -87,9 +91,23 @@ export class Karte {
   }
 
   private textur(name: string, male: () => HTMLCanvasElement) {
-    let t = this.tex.get(name);
-    if (!t) this.tex.set(name, (t = Texture.from(male())));
+    const schluessel = `${aktiv().id}:${name}`;
+    let t = this.tex.get(schluessel);
+    if (!t) this.tex.set(schluessel, (t = Texture.from(male())));
     return t;
+  }
+
+  /** nach einem Wechsel des Designs alles Gezeichnete aus den gemerkten Abbildern neu aufbauen */
+  zeichneNeu() {
+    this.app.renderer.background.color = aktiv().hintergrund;
+    if (!this.vortex.length) return;
+    const [herr, wert, anspruch] = this.landDaten, sperren = this.sperrBild;
+    const sperrGrafik = this.sperren.context.clone();
+    this.setzeKarte(this.vorkommen, this.loch, this.vortex, this.tuerme);
+    this.sperren.context = sperrGrafik;
+    this.sperrBild = sperren;
+    this.setzeBauten(this.liste, this.ich);
+    if (herr.length) this.setzeLand(herr, wert, anspruch);
   }
 
   setzeKarte(vorkommen: number[], loch: Uint8Array, vortex: Karte['vortex'], tuerme: Karte['tuerme'] = []) {
@@ -106,22 +124,20 @@ export class Karte {
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
     this.namen = [];
-    const g = new Graphics();
-    g.rect(0, 0, W * T, H * T).fill(0x191f38);
-    for (let x = 0; x <= W; x++) g.moveTo(x * T, 0).lineTo(x * T, H * T);
-    for (let y = 0; y <= H; y++) g.moveTo(0, y * T).lineTo(W * T, y * T);
-    g.stroke({ width: 1, color: 0x262e4d });
-    this.grund.addChild(g);
+    const boden = new TilingSprite({ texture: this.textur('boden', bodenBild), width: W * T, height: H * T });
+    boden.tileScale.set(MASS);
+    this.grund.addChild(boden);
     // Löcher: dunkle Grube mit hellem Rand an den Kanten
     const grube = new Graphics();
     loch.forEach((l, f) => {
       if (!l || this.turmBei(f)) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
-      grube.rect(x, y, T, T).fill(0x030405);
-      if (!loch[f - W]) grube.rect(x, y, T, T * 0.22).fill(0x4a5663);
-      if (!loch[f + W]) grube.rect(x, y + T - 2, T, 2).fill(0x4a5663);
-      if (f % W === 0 || !loch[f - 1]) grube.rect(x, y, 3, T).fill(0x4a5663);
-      if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(0x4a5663);
+      const { loch: tief, lochRand: rand } = aktiv().karte;
+      grube.rect(x, y, T, T).fill(tief);
+      if (!loch[f - W]) grube.rect(x, y, T, T * 0.22).fill(rand);
+      if (!loch[f + W]) grube.rect(x, y + T - 2, T, 2).fill(rand);
+      if (f % W === 0 || !loch[f - 1]) grube.rect(x, y, 3, T).fill(rand);
+      if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(rand);
     });
     this.grund.addChild(grube);
     this.zeichneTuerme();
@@ -135,8 +151,11 @@ export class Karte {
     vorkommen.forEach((w, f) => {
       if (!w) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
-      g.rect(x + 1, y + 1, T - 2, T - 2).fill({ color: w < 4 ? FARBTOENE[w] : '#c3cad3', alpha: w < 4 ? 0.3 : 0.14 });
-      this.grund.addChild(this.warenSprite(w, x + T / 2, y + T / 2, T * 0.72));
+      const ton = w < 4 ? FARBTOENE[w] : '#c3cad3';
+      const feldBild = new Sprite(this.textur(`vorkommen${ton}`, () => vorkommenBild(ton)));
+      feldBild.position.set(x, y);
+      feldBild.scale.set(MASS);
+      this.grund.addChild(feldBild, this.warenSprite(w, x + T / 2, y + T / 2, T * 0.72));
     });
     // ein Name über jedem zusammenhängenden Vorkommen
     for (const { ware, x, y } of felderGruppen(vorkommen)) {
@@ -162,7 +181,7 @@ export class Karte {
       const farbe = herr ? this.farben.team[herr - 1].zahl : 0x9aa6b2;
       const cx = x * T + s / 2, cy = y * T + s / 2;
       g.circle(cx, cy, TURM.radius * T).fill({ color: farbe, alpha: herr ? 0.05 : 0 }).stroke({ width: 3, color: farbe, alpha: herr ? 0.6 : 0.2 });
-      g.roundRect(x * T + 3, y * T + 3, s - 6, s - 6, 14).fill(0x2b3353).stroke({ width: 5, color: farbe });
+      g.roundRect(x * T + 3, y * T + 3, s - 6, s - 6, 14).fill(aktiv().karte.turm).stroke({ width: 5, color: farbe });
       // ein Schild: er wehrt ab, er drückt nicht
       g.poly([cx - 24, cy - 26, cx + 24, cy - 26, cx + 24, cy + 4, cx, cy + 30, cx - 24, cy + 4]).fill(farbe).stroke({ width: 3, color: 0x0b0e12 });
     }
@@ -205,13 +224,26 @@ export class Karte {
       const { farbe } = this.spielerFarbe(p);
       return this.textur(`vortex${farbe}`, () => bauBild(art, farbe));
     }
+    const { farbe } = this.spielerFarbe(p);
     // die Enden einer Brücke sind ein Stück Band, über dem die Rampe beginnt
-    if (art === 'untergrund') return this.textur('band0', () => bandBild(0));
-    return this.textur(art, () => bauBild(art));
+    if (art === 'untergrund') return this.bandTextur(0, p);
+    return this.textur(aktiv().toent ? art : `${art}${farbe}`, () => bauBild(art, farbe));
+  }
+
+  private bandTextur(kurve: -1 | 0 | 1, p: number) {
+    const { farbe } = this.spielerFarbe(p);
+    return this.textur(aktiv().toent ? `band${kurve}` : `band${kurve}${farbe}`, () => bandBild(kurve, farbe));
+  }
+
+  /** Färbung eines Bildes in der Farbe seines Besitzers, falls das Design so färbt */
+  private toenung(p: number) {
+    return aktiv().toent ? this.spielerFarbe(p).toenung : 0xffffff;
   }
 
 
   setzeBauten(liste: BauBild[], ich = 0) {
+    this.liste = liste;
+    this.ich = ich;
     this.bauten = new Map(liste.map((b) => [b.id, b]));
     this.belegt = new Map(liste.flatMap((b) => b.felder.map((f) => [f, b] as const)));
     this.zulaeufe.clear();
@@ -224,15 +256,16 @@ export class Karte {
         const z = zulauf(b.dir, (d) => this.liefert(b.felder[0], d));
         this.zulaeufe.set(b.id, z);
         const kurve = kurveVon(b.dir, z); // Ware läuft nach Süden = kommt von Norden
-        t = this.textur(`band${kurve}`, () => bandBild(kurve));
+        t = this.bandTextur(kurve, b.p);
       } else t = this.bild(b.art, b.p);
       const s = new Sprite(t);
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
-      if (b.art !== 'vortex') s.tint = this.spielerFarbe(b.p).toenung; // der Vortex ist schon in Spielerfarbe gemalt
+      if (b.art !== 'vortex') s.tint = this.toenung(b.p); // der Vortex ist schon in Spielerfarbe gemalt
       this.gebaeude.addChild(s);
       if (b.art === 'band')
         for (const d of muendungen(b.dir, this.zulaeufe.get(b.id)!, (d) => this.liefert(b.felder[0], d))) {
-          const m = new Sprite(this.textur('muendung', muendungBild));
+          const { farbe } = this.spielerFarbe(b.p);
+          const m = new Sprite(this.textur(aktiv().toent ? 'muendung' : `muendung${farbe}`, () => muendungBild(farbe)));
           this.lege(m, 'band', b.felder, d);
           m.tint = s.tint;
           this.gebaeude.addChild(m);
@@ -270,8 +303,8 @@ export class Karte {
         g.stroke({ width, color, alpha, join: 'round', cap: 'butt' });
       };
       linie(24, 0x000000, 0.35, 5, 7); // Schatten: die Fahrbahn liegt höher
-      linie(24, b.id === this.hervor || b.partner === this.hervor ? 0xffffff : b.p ? this.spielerFarbe(b.p).zahl : 0x9fb3c8); // Geländer
-      linie(18, 0x39424d); // Belag
+      linie(24, b.id === this.hervor || b.partner === this.hervor ? 0xffffff : b.p ? this.spielerFarbe(b.p).zahl : aktiv().karte.gelaender); // Geländer
+      linie(18, aktiv().karte.belag);
       // Rampen an beiden Enden
       for (const [[x, y], [nx, ny]] of [[p[0], p[1]], [p[p.length - 1], p[p.length - 2]]]) {
         const dx = (nx - x) / T, dy = (ny - y) / T;
@@ -287,6 +320,7 @@ export class Karte {
 
   setzeLand(herr: number[], wert: number[], anspruch: number[]) {
     this.herr = herr;
+    this.landDaten = [herr, wert, anspruch];
     // nur neu zeichnen, wenn sich sichtbar etwas geändert hat
     const stand = herr.join('') + anspruch.join('') + wert.map((v) => Math.round(v / 100)).join();
     if (stand === this.landStand) return;
@@ -296,7 +330,7 @@ export class Karte {
     const farbe = [0, ...this.farben.team.map((f) => f.zahl)];
     herr.forEach((h, i) => {
       const x = (i % zw) * z, y = Math.floor(i / zw) * z;
-      if (h) g.rect(x, y, z, z).fill({ color: farbe[h], alpha: 0.13 });
+      if (h) g.rect(x, y, z, z).fill({ color: farbe[h], alpha: aktiv().karte.gebiet });
       else if (wert[i] && anspruch[i]) g.rect(x, y, z, z).fill({ color: farbe[anspruch[i]], alpha: (0.1 * wert[i]) / GEBIET.kritisch });
     });
     // Grenzen
@@ -454,7 +488,7 @@ export class Karte {
         }
       if (!felder.length) continue;
       const kurve = q.kurve ?? 0;
-      const s = new Sprite(q.art === 'band' ? this.textur(`band${kurve}`, () => bandBild(kurve)) : this.bild(q.art));
+      const s = new Sprite(q.art === 'band' ? this.bandTextur(kurve, this.ich) : this.bild(q.art, this.ich));
       this.lege(s, q.art, felder, q.dir, q.spiegel && (breit === 2 || q.art === 'filter'));
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;
