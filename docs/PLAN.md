@@ -186,7 +186,7 @@ Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation
 ### Feste technische Regeln
 
 1. **Gleichlauf:** Zwei Rechner müssen mit gleichem Startwert und gleichen Befehlen denselben Zustand haben. In der Simulation sind `Math.random`, `Date`, `Math.sin`, `Math.exp` und `Math.hypot` verboten.
-2. **Befehle:** Mensch, KI und Netzgegner ändern das Spiel nur über Befehle: `place`, `dig`, `remove`, `research`.
+2. **Befehle:** Mensch, KI und Netzgegner ändern das Spiel nur über Befehle: `place`, `dig`, `remove`, `research`, `leeren`.
 3. **Takt:** 20 Ticks pro Sekunde im Web Worker. Die Anzeige rechnet nichts, was das Spiel beeinflusst.
 4. **Richtungen:** 0 Ost, 1 Süd, 2 West, 3 Nord. Rechts von `d` ist `(d + 1) % 4`. Bei zwei Feldern breiten Maschinen ist der Anker das linke Feld in Blickrichtung.
 5. **Übergabe:** Alle Gebäude nehmen Ware über eine gemeinsame Funktion an, die Feld, Seite und Ware prüft. Maschinen dürfen direkt aneinander stehen.

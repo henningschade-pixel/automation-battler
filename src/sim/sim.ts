@@ -18,6 +18,7 @@ export type Befehl = { wer?: number } & (
   /** Untergrund von (x0, y0) nach (x1, y1). dir: Laufrichtung am Ausstieg, einDir: am Einstieg (sonst wie dir) */
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
   | { t: 'remove'; p: number; x: number; y: number }
+  | { t: 'leeren'; p: number; x: number; y: number } // Waren wegnehmen, das Gebäude bleibt
   | { t: 'research'; p: number; was: Forschung }
   /** einen erforschten Vortex-Eingang an eine freie Randstelle setzen (0..11, siehe anschluss.ts) */
   /** Rechteck für die anderen an der Fabrik sperren (an) oder die eigene Sperre aufheben */
@@ -272,7 +273,7 @@ export class Sim {
     // Brücken verschwinden an beiden Enden: beide zählen
     const ganz = (b?: Bau) => (b ? [...b.felder, ...(this.bauten.get(b.partner)?.felder ?? [])] : []);
     if (c.t === 'place') return [...(felder(c.art, c.x, c.y, richtung(c.dir), c.spiegel) ?? []), ...ganz(this.bei(c.x, c.y))].some(nein);
-    if (c.t === 'remove') return ganz(this.bei(c.x, c.y)).some(nein);
+    if (c.t === 'remove' || c.t === 'leeren') return ganz(this.bei(c.x, c.y)).some(nein);
     return [[c.x0, c.y0], [c.x1, c.y1]].some(([x, y]) => inKarte(x, y) && nein(y * W + x));
   }
 
@@ -293,6 +294,18 @@ export class Sim {
     if (o) { // Ein- und Ausstieg gehören zusammen
       o.partner = 0;
       this.entferne(o);
+    }
+  }
+
+  /** Ware vom Band nehmen oder aus den Eingängen einer Maschine; eine Brücke wird an beiden Enden leer */
+  private leere(p: number, b?: Bau) {
+    if (!b || b.p !== p || b.art === 'vortex') return;
+    for (const q of [b, this.bauten.get(b.partner)]) {
+      if (!q) continue;
+      q.ware = 0;
+      q.schlange = [];
+      q.ein = [0, 0];
+      q.gesammelt = 0;
     }
   }
 
@@ -322,6 +335,7 @@ export class Sim {
       }
     } else if (c.t === 'dig') graben(this, c);
     else if (c.t === 'research') this.erforsche(c.p, c.was);
+    else if (c.t === 'leeren') this.leere(c.p, this.bei(c.x, c.y));
     else {
       const b = this.bei(c.x, c.y);
       if (b && b.p === c.p && b.art !== 'vortex') this.entferne(b);
