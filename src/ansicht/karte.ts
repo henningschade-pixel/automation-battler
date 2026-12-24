@@ -307,7 +307,9 @@ export class Karte {
   liefert(f: number, d: number): boolean {
     const q = nachbar(f, (d + 2) % 4);
     const b = q < 0 ? undefined : this.belegt.get(q);
-    if (!b || b.art === 'muell' || b.art === 'vortex') return false;
+    if (!b || b.art === 'muell' || b.art === 'vortex' || b.art === 'posten') return false;
+    // Stapler und Färber geben nur am ersten Feld aus
+    if ((b.art === 'stapler' || b.art === 'faerber') && b.felder[0] !== q) return false;
     if (b.art === 'verteiler') return true;
     if (b.art === 'untergrund') return !b.einstieg && b.dir === d;
     if (b.art === 'filter' && d === (b.dir + (b.spiegel ? 3 : 1)) % 4) return true;

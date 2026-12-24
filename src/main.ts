@@ -4,7 +4,7 @@ import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
-import { Anker, Hub, kurveVon, planeZug, wegUeber, zulauf, passendeRichtung } from './ansicht/bauen';
+import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -133,13 +133,14 @@ const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
 /** an einem Ausgang dreht sich das neue Gebäude passend, außer man hat hier selbst gedreht */
-function richtungBei(art: Art, x: number, y: number): number {
+function lageBei(art: Art, x: number, y: number): { dir: number; spiegel: boolean } {
   // auf einem Band übernehmen Verteiler und Filter dessen Richtung
-  if ((maus && gedrehtAuf === feld(...maus)) || ((art === 'verteiler' || art === 'filter') && bei(x, y)?.art === 'band')) return dir;
-  return passendeRichtung(art, x, y, dir, spiegel, (f, d) => karte.liefert(f, d), (d) => darf(art, x, y, d));
+  if ((maus && gedrehtAuf === feld(...maus)) || ((art === 'verteiler' || art === 'filter' || art === 'band') && bei(x, y)?.art === 'band')) return { dir, spiegel };
+  return passendeLage(art, x, y, dir, spiegel, (f, d) => karte.liefert(f, d), (d, sp) => darf(art, x, y, d, sp));
 }
+const passt = (art: Art, x: number, y: number) => { const l = lageBei(art, x, y); return darf(art, x, y, l.dir, l.spiegel); };
 function setze(art: Art, x: number, y: number) {
-  befehl({ t: 'place', p: ich, art, x, y, dir: richtungBei(art, x, y), spiegel, ...(art === 'filter' ? { filter: filterWahl } : {}) });
+  befehl({ t: 'place', p: ich, art, x, y, ...lageBei(art, x, y), ...(art === 'filter' ? { filter: filterWahl } : {}) });
 }
 /** jeder Bau- und Abrissbefehl geht hier durch, damit Strg+Z ihn kennt */
 function befehl(c: Bauen) {
@@ -166,12 +167,25 @@ function leere(x: number, y: number) {
 function baue(x: number, y: number) {
   if (werkzeug === 'leeren') return leere(x, y);
   if (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
-    && darf(werkzeug, ...anker(werkzeug, x, y), richtungBei(werkzeug, ...anker(werkzeug, x, y)))) setze(werkzeug, ...anker(werkzeug, x, y));
+    && passt(werkzeug, ...anker(werkzeug, x, y))) setze(werkzeug, ...anker(werkzeug, x, y));
 }
 const bandPlan = () => {
   if (!zug || !maus) return { stuecke: [], bruecken: [] };
-  return planeZug(wegUeber(zug.anker, maus, zug.xZuerst ?? true), zug.hube, dir, bei);
+  let weg = wegUeber(zug.anker, maus, zug.xZuerst ?? true);
+  // angehobene Stücke hängen an der Zugrichtung: dort wird nichts umgedreht
+  if (!zug.hube.length) weg = richteWeg(weg, bei, quelle);
+  return planeZug(weg, zug.hube, weg.length === 1 ? lageBei('band', ...weg[0]).dir : dir, bei);
 };
+/** was in ein Feld liefert */
+function quelle(x: number, y: number): 'ausgang' | 'verteiler' | null {
+  let was: 'verteiler' | null = null;
+  for (let d = 0; d < 4; d++) {
+    if (!karte.liefert(feld(x, y), d)) continue;
+    if (bei(x - DX[d], y - DY[d])?.art !== 'verteiler') return 'ausgang';
+    was = 'verteiler';
+  }
+  return was;
+}
 /** E: das Band ab der Maus anheben. Q: es dort wieder absenken */
 function hebe(an: boolean) {
   if (!zug) return toast('Band ziehen und dabei E drücken: es hebt ab. Q setzt es wieder auf.');
@@ -281,11 +295,17 @@ function zeigeAuswahl() {
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
+/** selbst drehen oder spiegeln setzt bei dem an, was die Vorschau zeigt */
+function uebernimm(art: Art) {
+  if (!maus) return;
+  ({ dir, spiegel } = lageBei(art, ...anker(art, ...maus)));
+  $('spiegeln').classList.toggle('an', spiegel);
+}
 function drehen(um = 1) {
   if (vorlage) for (let i = 0; i < um; i++) vorlage = drehe(vorlage);
   else {
     if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
-      dir = richtungBei(werkzeug, ...anker(werkzeug, ...maus));
+      uebernimm(werkzeug);
       gedrehtAuf = feld(...maus);
     }
     dir = (dir + um) % 4;
@@ -296,6 +316,10 @@ function drehen(um = 1) {
 function spiegeln() {
   if (vorlage) vorlage = spiegle(vorlage);
   else {
+    if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
+      uebernimm(werkzeug);
+      gedrehtAuf = feld(...maus);
+    }
     spiegel = !spiegel;
     $('spiegeln').classList.toggle('an', spiegel);
     if (!infoId) zeigeInfo(null); // die Seiten der Eingänge tauschen mit
@@ -324,7 +348,10 @@ function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
-  if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), richtungBei(werkzeug, ...anker(werkzeug, ...maus)));
+  if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) {
+    const a = anker(werkzeug, ...maus), l = lageBei(werkzeug, ...a);
+    nein = verbot(werkzeug, ...a, l.dir, l.spiegel);
+  }
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
   $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
@@ -352,8 +379,9 @@ function vorschau() {
     return karte.vorschau(geister, [...zug.anker.slice(1).map((a) => feld(a.x, a.y)), ...unten]);
   }
   const [ax, ay] = anker(werkzeug, x, y);
-  const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : richtungBei(werkzeug, ax, ay);
-  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel, ok: darf(werkzeug, ax, ay, richtungBei(werkzeug, ax, ay)) }], [], null, werkzeug === 'posten' ? [x, y] : null);
+  const l = lageBei(werkzeug, ax, ay);
+  const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : l.dir;
+  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel: l.spiegel, ok: darf(werkzeug, ax, ay, l.dir, l.spiegel) }], [], null, werkzeug === 'posten' ? [x, y] : null);
 }
 
 function waehle(w: Werkzeug) {
