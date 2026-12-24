@@ -168,7 +168,9 @@ body:has(#forschung:not([hidden])) #info { left: auto; right: 10px; }
 .wahl span { display: block; text-align: center; border-radius: 10px; padding: 8px 6px; cursor: pointer; font-weight: 600; }
 .wahl input:checked + span { background: var(--signal); color: var(--auf-signal); }
 .wahl input:focus-visible + span { outline: 2px solid var(--papier); }
-.wahl + .unter { margin-top: -10px; font-size: 13px; }
+.wahl + .unter, .schalter + .erklaert { margin-top: -10px; font-size: 13px; }
+.schalter { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 14px; background: var(--nacht); font-weight: 600; cursor: pointer; }
+.schalter input { accent-color: var(--signal); width: 18px; height: 18px; margin: 0; }
 .werte { display: flex; flex-wrap: wrap; gap: 6px; }
 .werte input { position: absolute; opacity: 0; }
 .werte span { display: block; background: var(--knopf); border: 2px solid transparent; border-radius: 10px; padding: 5px 12px; cursor: pointer; font-weight: 600; }

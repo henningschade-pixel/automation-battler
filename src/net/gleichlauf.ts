@@ -36,8 +36,8 @@ export function pruefeBefehl(c: unknown): c is Befehl {
 class Partie {
   sim: Sim;
   private kis: KI[];
-  constructor(seed: number, sieg?: Sieg, karte?: Landkarte, wer: Aufstellung = ZU_ZWEIT) {
-    this.sim = new Sim(seed, { wechselnd: true, sieg, karte, teams: wer.teams });
+  constructor(seed: number, sieg?: Sieg, karte?: Landkarte, wer: Aufstellung = ZU_ZWEIT, zufallsraten = false) {
+    this.sim = new Sim(seed, { wechselnd: true, sieg, karte, teams: wer.teams, zufallsraten });
     this.kis = wer.ki.flatMap((profil, p) => (profil && Object.hasOwn(KI_PROFILE, profil) ? [new KI(p, profil)] : []));
   }
   fuehre(zug: Zug) {
@@ -60,8 +60,8 @@ export class Gastgeber {
   private summen: [number, number][] = [];
 
   /** log und upTo: eine gespeicherte Partie nachrechnen */
-  constructor(readonly seed: number, log: Eintrag[] = [], upTo = 0, nach: (s: Sim) => void = () => {}, sieg?: Sieg, karte?: Landkarte, wer?: Aufstellung) {
-    this.partie = new Partie(seed, sieg, karte, wer);
+  constructor(readonly seed: number, log: Eintrag[] = [], upTo = 0, nach: (s: Sim) => void = () => {}, sieg?: Sieg, karte?: Landkarte, wer?: Aufstellung, zufallsraten?: boolean) {
+    this.partie = new Partie(seed, sieg, karte, wer, zufallsraten);
     this.sim = this.partie.sim;
     let i = 0;
     while (this.sim.tick < upTo && this.sim.sieger < 0) {
@@ -126,8 +126,8 @@ export class Gast {
   private soll = new Map<number, number>();
   private ist = new Map<number, number>();
 
-  constructor(seed: number, log: Eintrag[] = [], upTo = 0, sieg?: Sieg, karte?: Landkarte, wer?: Aufstellung) {
-    this.partie = new Partie(seed, sieg, karte, wer);
+  constructor(seed: number, log: Eintrag[] = [], upTo = 0, sieg?: Sieg, karte?: Landkarte, wer?: Aufstellung, zufallsraten?: boolean) {
+    this.partie = new Partie(seed, sieg, karte, wer, zufallsraten);
     this.sim = this.partie.sim;
     this.nimm({ from: 0, upTo, cmds: log, summen: [], tempo: 1 });
   }

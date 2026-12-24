@@ -7,14 +7,15 @@ import type { Landkarte } from './sim/landkarte';
 import type { Art } from './sim/raster';
 import type { Satz } from './sim/satz';
 import type { Befehl } from './sim/sim';
+import type { Werte } from './sim/werte';
 
 export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte }
+  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte; zufallsraten?: boolean }
   // Online-Partie
-  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean }
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean; zufallsraten?: boolean }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
   | { t: 'fern'; c: unknown; p: number; wer: number } // beim Gastgeber: Befehl eines Gasts
   | { t: 'da'; fehlt: number[] } // beim Gastgeber: Plätze, deren Mensch gerade nicht verbunden ist
@@ -76,7 +77,7 @@ export interface Auswertung {
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[] }
+  | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[] }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';

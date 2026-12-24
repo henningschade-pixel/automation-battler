@@ -43,6 +43,20 @@ export const GEBAEUDE = {
   filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
 } as const;
 
+/**
+ * Spieloption „Zufällige Raten“: je Partie wird für jede Art ein Wert gezogen (Stück je Minute bei Grundtempo), für alle
+ * Seiten gleich. Alle sind Vielfache von 5 und teilen die 60 eines Bandes, damit die Verhältnisse rechenbar bleiben
+ * (Henning: gemeinsame Teile). farbe: so viele Stücke Farbe braucht der Färber je Form.
+ */
+export const ZUFALLSRATEN = {
+  extraktor: [15, 20, 30],
+  zerschneider: [10, 15, 20, 30],
+  rotor: [15, 20, 30],
+  stapler: [10, 15, 20],
+  faerber: [10, 15],
+  farbe: [1, 2, 3],
+} as const;
+
 /** so viele Stücke je Takt braucht ein Eingang (links, rechts), wenn nicht 1: der Färber braucht 2 Farbe je Form (Henning: ungleiche Raten) */
 export const EINGANG_MENGE: Partial<Record<keyof typeof GEBAEUDE, readonly number[]>> = { faerber: [1, 2] };
 

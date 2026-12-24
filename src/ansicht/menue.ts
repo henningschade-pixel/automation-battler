@@ -4,7 +4,7 @@ import type { Gegner, Spieler } from '../protokoll';
 import { aktiv, DESIGNS, DesignId } from './design';
 import type { Ton } from './ereignisse';
 
-export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg }
+export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg; zufallsraten: boolean }
 
 export interface Lage {
   wahl: Wahl;
@@ -22,6 +22,7 @@ export interface Taten {
   umgeschaltet(): void; // Menü geöffnet oder geschlossen
   starte(wahl: Wahl): void;
   waehleSieg(sieg: Sieg): void;
+  waehleZufallsraten(an: boolean): void;
   waehleDesign(id: DesignId): void;
   waehleKarte(name: string): void;
   waehleTon(neu: Partial<Ton>): void;
@@ -97,6 +98,10 @@ const siegWahl = ({ art, wert }: Sieg) => {
   return `<h3>Sieg durch</h3>${auswahl('sieg', 'Sieg durch', art, arten)}${wertWahl}`;
 };
 
+/** Spieloption: ausgeschaltet gelten die gewohnten Takte */
+const ratenWahl = (an: boolean) =>
+  `<h3>Raten</h3><label class="schalter"><input type="checkbox" name="zufallsraten" value="an"${an ? ' checked' : ''}><span>Zufällige Raten</span></label><p class="unter erklaert">${an ? 'Jede Partie lost aus, wie schnell die Gebäude fördern und verarbeiten. Gewohnte Aufbauten passen dann nicht mehr.' : 'Aus: die gewohnten Raten.'}</p>`;
+
 /** Namen stammen aus Dateien: nie ungeschützt ins HTML */
 const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const kartenWahl = ({ karten, karte }: Lage) =>
@@ -148,7 +153,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
 
   function partie(lage: Lage) {
     const { wahl, laeuft, raum } = lage;
-    const teile = `${kartenWahl(lage)}${siegWahl(wahl.sieg)}`;
+    const teile = `${kartenWahl(lage)}${siegWahl(wahl.sieg)}${ratenWahl(wahl.zufallsraten)}`;
     if (raum) return `<div><h2>Spieleinstellungen</h2><p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist. Karten für 2 gegen 2 wählst du im Raum.</p></div>${teile}${fuss()}`;
     return `<h2>Neue Partie</h2>
       <h3>Gegner</h3>${auswahl('gegner', 'Gegner', gegnerWahl(lage), gegner)}
@@ -163,6 +168,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ${farbe('rot', 'Rot')}
       ${kartenWahl(lage)}
       ${siegWahl(lage.wahl.sieg)}
+      ${ratenWahl(lage.wahl.zufallsraten)}
       ${fuss(knopf('duellStart', 'Duell starten', 'haupt gross'))}`;
   }
 
@@ -213,6 +219,10 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   blatt.addEventListener('change', (e) => {
     const { name, value } = e.target as HTMLInputElement;
     if (name === 'karte') return t.waehleKarte(value);
+    if (name === 'zufallsraten') {
+      t.waehleZufallsraten((e.target as HTMLInputElement).checked);
+      return maleMitFokus(name, value);
+    }
     if (name === 'gegner' || name === 'blau' || name === 'rot') angeklickt[name] = value;
     else if (name === 'sieg' || name === 'wert') {
       const alt = t.lage().wahl.sieg;
@@ -241,9 +251,9 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     if (tat === 'haupt' || tat === 'partie' || tat === 'duell' || tat === 'einstellungen' || tat === 'hilfe') return zeige(tat);
     // die Wahl lesen, bevor das Menü schließt
     const lage = t.lage();
-    const { sieg } = lage.wahl;
-    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gegnerWahl(lage), sieg }
-      : tat === 'duellStart' ? { blau: duellWahl('blau', lage), rot: duellWahl('rot', lage), sieg } : null;
+    const { sieg, zufallsraten } = lage.wahl;
+    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gegnerWahl(lage), sieg, zufallsraten }
+      : tat === 'duellStart' ? { blau: duellWahl('blau', lage), rot: duellWahl('rot', lage), sieg, zufallsraten } : null;
     zu();
     if (w) t.starte(w);
     else if (tat === 'online') t.online();

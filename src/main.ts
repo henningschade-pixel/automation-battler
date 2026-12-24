@@ -12,7 +12,7 @@ import { Geist, Karte, T } from './ansicht/karte';
 import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
 import { Klaenge } from './ansicht/klang';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS } from './ansicht/texte';
+import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
@@ -28,6 +28,7 @@ import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/rast
 import { bauverbot } from './sim/regeln';
 import { zoneVon } from './sim/gebiet';
 import { untergrundWeg } from './sim/transport';
+import { STANDARD, Werte } from './sim/werte';
 
 declare const __BUILD__: string;
 
@@ -79,6 +80,7 @@ let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
 let satz: Satz = KLASSISCH;
+let werte: Werte = STANDARD; // Takte der laufenden Partie
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
@@ -630,7 +632,7 @@ function zeigeInfo(i: InfoBild | null) {
   const zeile = (name: string, wert: string) => `<div class="kv"><span>${name}</span><b>${wert}</b></div>`;
   // Raten groß und direkt unter dem Namen: was je Minute hineingeht, was herauskommt
   const ratenBlock = (art: Art, gespiegelt: boolean) => {
-    const { ein, aus, hinweis } = raten(art, stand.forschung, gespiegelt);
+    const { ein, aus, hinweis } = raten(art, stand.forschung, gespiegelt, werte);
     const spalte = (klasse: string, titel: string, liste: Rate[]) =>
       liste.length ? `<div class="${klasse}"><span>${titel} je Minute</span>${liste.map(([name, wert]) => `<p><b>${wert}</b> ${name}</p>`).join('')}</div>` : '';
     const block = spalte('r-ein', 'Input', ein) + spalte('r-aus', 'Output', aus);
@@ -640,15 +642,15 @@ function zeigeInfo(i: InfoBild | null) {
   const bau = !info && werkzeug && werkzeug in NAMEN ? (werkzeug as Art) : null;
   el.hidden = !info && !bau;
   if (!info) {
-    const neu = bau ? `<h3>${NAMEN[bau]}</h3>${ratenBlock(bau, spiegel)}<p>${ERKLAERUNG[bau]}</p>` : '';
+    const neu = bau ? `<h3>${NAMEN[bau]}</h3>${ratenBlock(bau, spiegel)}<p>${erklaerung(bau, werte)}</p>` : '';
     if (neu !== infoText) el.innerHTML = infoText = neu;
     return;
   }
-  const l = lageText(info, stufenFormen(satz).map(parse));
+  const l = lageText(info, stufenFormen(satz).map(parse), werte);
   const ware = (w: number) => `${bild(w, 22)} <code>${w ? warenName(w) : '–'}</code>`;
   // die eigene Forschung sagt nichts über fremde Gebäude
   const eigene = karte.bauten.get(info.id)?.p === ich ? ratenBlock(info.art, info.spiegel) : '';
-  let teile = `<h3>${NAMEN[info.art]}</h3>${eigene}<p>${ERKLAERUNG[info.art]}</p>`;
+  let teile = `<h3>${NAMEN[info.art]}</h3>${eigene}<p>${erklaerung(info.art, werte)}</p>`;
   if (info.spiegel) teile += '<p>Gespiegelt: links und rechts sind vertauscht.</p>';
   if (info.art === 'filter') teile += zeile('Lässt durch', info.filter ? ware(info.filter) : 'alle Zielformen');
   if (istMaschine(info.art)) {
@@ -830,13 +832,13 @@ function setzeZurueck() {
 function starte() {
   if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
-  const { blau, rot, sieg } = wahl;
+  const { blau, rot, sieg, zufallsraten } = wahl;
   const eigene = lasttest() ? undefined : meineKarte();
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') waehle(null);
   zeigeNamen();
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
-  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene });
+  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene, zufallsraten });
   setzeTempo(1);
 }
 
@@ -846,17 +848,23 @@ const wahl: Wahl = {
   blau: (localStorage.getItem('neu-blau') as Spieler) || 'mensch',
   rot: (localStorage.getItem('neu-rot') as Gegner) || 'normal',
   sieg: leseSieg(localStorage.getItem('neu-sieg')),
+  zufallsraten: localStorage.getItem('neu-zufallsraten') === '1',
 };
 let siegPartie: Sieg = wahl.sieg; // was in der laufenden Partie gilt
 function waehleSieg(sieg: Sieg) {
   wahl.sieg = sieg;
   localStorage.setItem('neu-sieg', JSON.stringify(sieg));
 }
+function waehleZufallsraten(an: boolean) {
+  wahl.zufallsraten = an;
+  localStorage.setItem('neu-zufallsraten', an ? '1' : '0');
+}
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
   lage: () => ({ ton, wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
+  waehleZufallsraten,
   waehleDesign,
   waehleKarte,
   waehleTon,
@@ -988,7 +996,7 @@ function zeigeLobby(zeigen = false) {
   if (MP.started) { if (!$('online').hidden) raumFenster(); else if (mpFehlende().length) raumFenster(); return; }
   if (!zeigen && !(lobbyOffen && !$('online').hidden)) return;
   menue.zu();
-  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg), toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
+  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg) + (wahl.zufallsraten ? ' Mit zufälligen Raten.' : ''), toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
   lobbyOffen = true;
 }
 /** neue oder neu aufgebaute Online-Partie */
@@ -1026,6 +1034,8 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
   const m = e.data;
   if (mpFromWorker(m)) return;
   if (m.t === 'karte') {
+    werte = m.werte;
+    infoText = ''; // die Infokarte zeigt die neuen Raten
     setzeMasse(m.breite, m.hoehe);
     // neue Lage auf der Karte: den Ausschnitt neu setzen
     const lage = JSON.stringify([m.breite, m.hoehe, m.vortex]), neueLage = lage !== kartenLage;
@@ -1103,6 +1113,7 @@ waehle(null);
 zeigeRichtung();
 mpInit({
   sieg: () => wahl.sieg,
+  zufallsraten: () => wahl.zufallsraten,
   karte: (teams) => { const n = vortexeFuer(teams); return n ? meineKarte(n) : undefined; },
   worker: (m) => worker.postMessage(m),
   status,
