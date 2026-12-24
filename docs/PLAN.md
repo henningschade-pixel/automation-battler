@@ -67,7 +67,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
 | Vortex | 3×3 | 4, je Seite einer in der Mitte (Henning, 23.12.2026) | keiner | sofort |
 
-**Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, die Maschinen sind langsamer und verschieden schnell: unten 2:1 (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (3 Zerschneider auf 2 Stapler; Henning, 24.12.2026). Ein volles Band braucht 2 Extraktoren, 4 Zerschneider, 2 Rotoren, 6 Stapler oder 6 Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
+**Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, die Maschinen sind langsamer und verschieden schnell: unten 2:1 (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge; Henning, 24.12.2026). Ein volles Band braucht 2 Extraktoren, 4 Zerschneider, 2 Rotoren, 6 Stapler oder 6 Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
 
 Das Verhalten der Maschinen folgt dem Vorbild:
 

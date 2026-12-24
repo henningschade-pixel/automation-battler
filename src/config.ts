@@ -24,7 +24,7 @@ export const FOERDER_PLUS = 25;
 /**
  * Gebäude: breit = Felder quer zur Blickrichtung (bzw. Kantenlänge beim Vortex), takt in Ticks.
  * Maschinen sind langsamer als das Band (60 je Minute) und verschieden schnell. Henning: unten passen die Raten
- * einfach (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (3 Zerschneider auf 2 Stapler).
+ * einfach (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge).
  * Je Minute, und wie viele ein volles Band braucht: Extraktor 30 (2), Zerschneider 15 (4), Rotor 30 (2),
  * Stapler 10 (6), Färber 10 (6).
  */
