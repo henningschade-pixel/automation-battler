@@ -1,7 +1,8 @@
 // Reine Planung für die Eingabe: Welche Befehle ergibt ein Zug mit der Maus? Ohne Zeichnen, damit testbar.
 
+import { GEBAEUDE } from '../config';
 import { postenEingang } from '../sim/anschluss';
-import { Art, feld, felder, gegen } from '../sim/raster';
+import { Art, felder } from '../sim/raster';
 
 export interface Stueck { x: number; y: number; dir: number; ok: boolean }
 export type Belegung = (x: number, y: number) => { art: string; dir: number } | undefined;
@@ -111,8 +112,32 @@ export function passendeRichtung(
   if (art === 'extraktor' || art === 'muell') return dir; // kein Eingang oder von allen Seiten
   const gespeist = (d: number) =>
     art === 'posten' ? liefert(postenEingang(x, y, d).f, d) : !!felder(art, x, y, d, spiegel)?.some((f) => liefert(f, d));
-  if (gespeist(dir)) return dir;
-  // ein Band nimmt auch seitlich an: es dreht nur, wenn es sonst gegen den Ausgang zeigt
-  if (art === 'band' && [0, 1, 2, 3].some((e) => e !== gegen(dir) && liefert(feld(x, y), e))) return dir;
+  if (gespeist(dir) && erlaubt(dir)) return dir;
   return [0, 1, 2, 3].find((d) => gespeist(d) && erlaubt(d)) ?? dir;
+}
+
+/**
+ * Ein Zug, der an einem Ausgang endet, wurde vom Ziel her gezogen: er läuft dann andersherum. Beginnt er selbst
+ * an einer Quelle oder auf einem Band, bleibt er. Ein Verteiler gibt nach allen Seiten, am Ende zählt er nicht.
+ */
+export function richteWeg(
+  weg: [number, number][], bei: Belegung, quelle: (x: number, y: number) => 'ausgang' | 'verteiler' | null,
+): [number, number][] {
+  const frei = weg.filter(([x, y]) => (bei(x, y)?.art ?? 'band') === 'band');
+  if (frei.length < 2) return weg;
+  const anfang = frei[0], ende = frei[frei.length - 1];
+  if (bei(...anfang) || quelle(...anfang) || quelle(...ende) !== 'ausgang') return weg;
+  return [...weg].reverse();
+}
+
+/** wie passendeRichtung, aber zweibreite Maschinen werden gespiegelt, wenn sie sonst in keiner Drehung anschließen */
+export function passendeLage(
+  art: Art, x: number, y: number, dir: number, spiegel: boolean,
+  liefert: (f: number, richtungDerWare: number) => boolean, erlaubt: (d: number, spiegel: boolean) => boolean = () => true,
+): { dir: number; spiegel: boolean } {
+  for (const sp of GEBAEUDE[art].breit === 2 ? [spiegel, !spiegel] : [spiegel]) {
+    const d = passendeRichtung(art, x, y, dir, sp, liefert, (r) => erlaubt(r, sp));
+    if (erlaubt(d, sp) && felder(art, x, y, d, sp)?.some((f) => liefert(f, d))) return { dir: d, spiegel: sp };
+  }
+  return { dir: passendeRichtung(art, x, y, dir, spiegel, liefert, (r) => erlaubt(r, spiegel)), spiegel };
 }
