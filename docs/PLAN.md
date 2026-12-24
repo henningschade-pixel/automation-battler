@@ -33,19 +33,19 @@ Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist le
 
 Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
 
-**Seit dem 23.12.2026 (Henning) lost jede Partie Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`), für beide Seiten dieselben. Stufe 1 ist zerschneiden oder vierteln, Stufe 2 stapelt ein Stück einer Basisform, Stufe 3 und 4 färben oder stapeln ein gefärbtes Stück, Stufe 5 nimmt die Form aus der Kartenmitte mit der dritten Farbe. Die Tabelle unten ist der feste Satz für Tests und Etappe-0-Werte; Druckfaktor und Punkte gelten je Stufe für jeden Satz.
+**Seit dem 23.12.2026 (Henning) lost jede Partie Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`), für beide Seiten dieselben. Stufe 1 ist zerschneiden oder vierteln, Stufe 2 stapelt ein Stück einer Basisform, Stufe 3 und 4 färben oder stapeln ein gefärbtes Stück, Stufe 5 nimmt die Form aus der Kartenmitte mit der dritten Farbe. Die Tabelle unten ist der feste Satz für Tests und Etappe-0-Werte; Der Wert gilt je Stufe für jeden Satz.
 
-| Stufe | Form | Neuer Schritt | Rohstoff je Stück | Druckfaktor | Forschungspunkte |
-|---|---|---|---|---|---|
-| 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 | 1 |
-| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 | 5 |
-| 3 | `CrCrRrRr` | rot färben | 2 | 3 | 10 |
-| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 4 | 22 |
-| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 5 | 45 |
+| Stufe | Form | Neuer Schritt | Rohstoff je Stück | Wert (Druckfaktor und Forschungspunkte) |
+|---|---|---|---|---|
+| 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 |
+| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 3 |
+| 3 | `CrCrRrRr` | rot färben | 2 | 6 |
+| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 10 |
+| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 15 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
 - Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der blaue Halbkreis quer über der Naht.
-- Der Druck steigt langsamer als der Aufwand. In einer früheren Version stieg er mit 1, 3, 6 und 16, und wer vorne lag, war nicht mehr einzuholen.
+- Am Vortex und am Frontposten ist jede Form gleich viel wert: 1, 3, 6, 10, 15 (Henning, 24.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
 ### Gebäude

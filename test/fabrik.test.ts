@@ -15,7 +15,7 @@ describe('Fabrik und Vortex', () => {
     lauf(s, 1200);
     expect(seite.geliefert.slice(0, 4)).toEqual([0, 0, 0, 0]);
     expect(seite.geliefert[4] - vorher).toBe(10); // eine Minute: ein Extraktor Farbe (20) reicht dem Färber für 10 Formen
-    expect(seite.punkte).toBe(seite.geliefert[4] * STUFEN[4].punkte);
+    expect(seite.punkte).toBe(seite.geliefert[4] * STUFEN[4].wert);
   });
 
   it('lässt andere Formen auf dem Band stehen', () => {
