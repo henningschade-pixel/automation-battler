@@ -8,6 +8,8 @@ import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zula
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
+import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
+import { Klaenge } from './ansicht/klang';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
 import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
@@ -82,6 +84,49 @@ let grundhinweis = '';
 let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
 let kartenLage = '';
+
+// ---------- Ton ----------
+const ton = leseTon(localStorage.getItem('neu-ton'));
+const klaenge = new Klaenge(ton);
+const horcher = new Horcher();
+let gehoert: KlangBau[] | null = null; // Gebäude beim letzten Hinhören
+let bautenNeu = false;
+function waehleTon(neu: Partial<Ton>) {
+  Object.assign(ton, neu);
+  localStorage.setItem('neu-ton', JSON.stringify(ton));
+  klaenge.stelle(ton);
+  zeigeTon();
+}
+function zeigeTon() {
+  const k = $('tonknopf');
+  k.classList.toggle('stumm', !ton.an);
+  k.setAttribute('aria-pressed', String(!ton.an));
+  k.title = ton.an ? 'Ton aus (N)' : 'Ton an (N)';
+}
+/** Klänge zum neuen Stand: Gebäude, Lieferungen, Gebiet, Vortex, Ende */
+function hoere(m: Extract<VonWorker, { t: 'stand' }>) {
+  const team = teams[ich], zu = zuschaut();
+  if (bautenNeu) {
+    bautenNeu = false;
+    const jetzt = [...karte.bauten.values()].map((b) => ({ id: b.id, art: b.art, felder: b.felder, meins: !zu && b.p === ich }));
+    const k = gehoert && bauKlang(gehoert, jetzt, (f) => m.herr[zoneVon(f)] === team + 1);
+    if (k) klaenge.spiele({ name: k });
+    gehoert = jetzt;
+  }
+  const v = karte.vortex[ich], z = v ? zoneVon(feld(v.x + 1, v.y + 1)) : -1;
+  const ende = m.sieger < 0 ? null : zu || m.sieger === team ? 'sieg' : 'niederlage';
+  // wer zuschaut, hört nur das Ende
+  for (const k of horcher.stand(zu ? { geliefert: [0, 0, 0, 0, 0], stufe: 1, forschung: 0, eigene: 0, vortex: null, warnungen: 0, sieger: ende } : {
+    geliefert: m.geliefert, stufe: m.stufe, forschung: Object.values(m.forschung).reduce((a, b) => a + b, 0),
+    eigene: m.herr.filter((h) => h === team + 1).length,
+    vortex: z >= 0 && m.lebt[ich] ? { wert: m.wert[z], meins: m.herr[z] === team + 1 } : null,
+    warnungen: m.warnungen.length, sieger: ende,
+  })) klaenge.spiele(k);
+  klaenge.fabrik(m.tempo && m.sieger < 0 ? m.lagen.filter(([id, lage]) => {
+    const b = karte.bauten.get(id);
+    return lage === 0 && !!b && b.p === ich && istMaschine(b.art);
+  }).length : 0);
+}
 
 // ---------- Kamera ----------
 function einpassen(ganz: boolean) {
@@ -303,6 +348,7 @@ function uebernimm(art: Art) {
   $('spiegeln').classList.toggle('an', spiegel);
 }
 function drehen(um = 1) {
+  klaenge.spiele({ name: 'drehen' });
   if (vorlage) for (let i = 0; i < um; i++) vorlage = drehe(vorlage);
   else {
     if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
@@ -315,6 +361,7 @@ function drehen(um = 1) {
   vorschau();
 }
 function spiegeln() {
+  klaenge.spiele({ name: 'drehen' });
   if (vorlage) vorlage = spiegle(vorlage);
   else {
     if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
@@ -386,6 +433,7 @@ function vorschau() {
 }
 
 function waehle(w: Werkzeug) {
+  if (w) klaenge.spiele({ name: 'klick' });
   werkzeug = w === werkzeug ? null : w;
   zug = rahmen = raeumen = vorlage = null;
   gedrehtAuf = -1;
@@ -436,7 +484,10 @@ function zeiger() {
       const ziel = bei(x, y);
       if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === ich) $('forschung').hidden = false;
     } else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null, hube: [] };
-    else bauen = true, baue(x, y);
+    else {
+      if (werkzeug !== 'leeren' && werkzeug !== 'sperre' && werkzeug !== 'auswahl' && !passt(werkzeug, ...anker(werkzeug, x, y))) klaenge.spiele({ name: 'nein' });
+      bauen = true, baue(x, y);
+    }
     vorschau();
   });
   c.addEventListener('pointermove', (e) => {
@@ -468,6 +519,7 @@ function zeiger() {
     if (zug) {
       maus = feldVon(e);
       const { stuecke, bruecken } = bandPlan();
+      if (stuecke.length && !stuecke.some((s) => s.ok)) klaenge.spiele({ name: 'nein' });
       for (const s of stuecke) if (s.ok) befehl({ t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir });
       for (const b of bruecken)
         if (tunnelWeg([b.x0, b.y0], [b.x1, b.y1])) befehl({ t: 'dig', p: ich, ...b });
@@ -514,6 +566,7 @@ function setzeTempo(v: number) {
 function meldeTempo() {
   if (MP?.started) return; // online bestimmt nur die Tempowahl, offene Fenster halten nichts an
   const verdeckt = menue.offen() || !$('online').hidden;
+  if (verdeckt || !tempo) klaenge.fabrik(0);
   sende({ t: 'tempo', v: verdeckt ? 0 : tempo });
 }
 function zeigeTempo(v: number) {
@@ -526,7 +579,7 @@ function taste(e: KeyboardEvent) {
   if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
   if (!$('online').hidden || !$('ende').hidden) return;
   // wer zuschaut, baut nicht
-  if (zuschaut() && !['t', 'f', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
+  if (zuschaut() && !['t', 'f', 'n', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k === 'z') { e.preventDefault(); if (!zug) nimmZurueck(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -542,6 +595,7 @@ function taste(e: KeyboardEvent) {
   else if (k === 'm') spiegeln();
   else if (k === 'escape') abbrechen();
   else if (k === 'f') einpassen(true);
+  else if (k === 'n') waehleTon({ an: !ton.an });
   else if (k === 'p' || k === ' ') { e.preventDefault(); setzeTempo(tempo ? 0 : 1); }
   else {
     const s: Record<string, number> = { a: 0, arrowleft: 0, d: 2, arrowright: 2, w: 1, arrowup: 1, s: 3, arrowdown: 3 };
@@ -720,6 +774,13 @@ function baueLeisten() {
   $('kopieren').addEventListener('click', kopiereAuswahl);
   $('loeschen').addEventListener('click', loescheAuswahl);
   $('ganz').addEventListener('click', () => einpassen(true));
+  $('tonknopf').addEventListener('click', () => waehleTon({ an: !ton.an }));
+  zeigeTon();
+  // jeder Knopf klickt; die erste Eingabe schaltet den Ton frei
+  addEventListener('pointerdown', () => klaenge.wecke(), { capture: true });
+  addEventListener('keydown', () => klaenge.wecke(), { capture: true });
+  addEventListener('click', (e) => { if ((e.target as Element).closest('button, label')) klaenge.spiele({ name: 'klick' }); });
+  document.addEventListener('visibilitychange', () => (document.hidden ? klaenge.ruhe() : klaenge.wecke()));
   $('menueknopf').addEventListener('click', oeffneMenue);
   $('raumchip').addEventListener('click', raumFenster);
   $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><i class="schritte" id="s-${was}"></i><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
@@ -772,9 +833,10 @@ function waehleSieg(sieg: Sieg) {
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
+  lage: () => ({ ton, wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
   waehleKarte,
+  waehleTon,
   editor: () => {
     // eine Online-Partie lässt sich fortsetzen, eine allein gespielte nicht
     if (begonnen && !beendet && !MP?.started && !confirm('Zum Map-Designer? Die laufende Partie geht dabei verloren.')) return;
@@ -949,12 +1011,15 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     lebt = teams.map(() => true);
     karte.farben = farben(teams);
     karte.setzeKarte(m.vorkommen, m.loch, m.vortex, m.tuerme);
+    horcher.neu();
+    gehoert = null;
     zeigeNamen();
     baueZiele(m.satz);
     if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);
   }
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste, ich);
+    bautenNeu = true;
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
     $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
     vorschau();
@@ -970,6 +1035,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     if (!zuschaut() && lebt[ich] && !m.lebt[ich] && m.sieger < 0) toast('Dein Vortex ist gefallen: du bist ausgeschieden.');
     lebt = [...m.lebt];
     karte.setzeWarnungen(m.warnungen);
+    hoere(m);
     zeigeZiele(m.punkte, m.geliefert);
     const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
     stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };

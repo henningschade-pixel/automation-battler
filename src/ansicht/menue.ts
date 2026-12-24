@@ -1,11 +1,13 @@
 // Hauptmenü und Anleitung. Zeichnet nur; was ein Klick bewirkt, bestimmt der Aufrufer.
 import { KI_PROFILE, Profil, Sieg, SIEG } from '../config';
 import type { Gegner, Spieler } from '../protokoll';
+import type { Ton } from './ereignisse';
 
 export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg }
 
 export interface Lage {
   wahl: Wahl;
+  ton: Ton;
   karten: { wert: string; name: string }[]; // mitgelieferte und eigene Karten für zwei
   karte: string; // gewählte Karte, '' = Standardkarte
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
@@ -20,6 +22,7 @@ export interface Taten {
   starte(wahl: Wahl): void;
   waehleSieg(sieg: Sieg): void;
   waehleKarte(name: string): void;
+  waehleTon(neu: Partial<Ton>): void;
   editor(): void;
   online(): void;
   neuImRaum(): void;
@@ -74,6 +77,7 @@ const TASTEN: [string[], string][] = [
   [['Leertaste'], 'Pause'],
   [['WASD'], 'Karte schieben, Mausrad zoomt'],
   [['F'], 'ganze Karte'],
+  [['N'], 'Ton aus und an'],
   [['Esc'], 'abwählen, dann Menü'],
 ];
 
@@ -95,6 +99,11 @@ const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};
 const kartenWahl = ({ karten, karte }: Lage) =>
   `<h3>Karte</h3><div class="reihe links"><select name="karte" aria-label="Karte">${[{ wert: '', name: 'Standardkarte' }, ...karten].map(({ wert, name }) => `<option value="${sicher(wert)}"${wert === karte ? ' selected' : ''}>${sicher(name)}</option>`).join('')}</select>${knopf('editor', 'Map-Designer')}</div><p class="unter">Karten für 2 gegen 2 wählst du im Mehrspieler-Raum.</p>`;
 
+const regler = (name: 'effekte' | 'musik', text: string, wert: number) =>
+  `<label><span>${text}</span><input type="range" name="${name}" min="0" max="100" step="5" value="${wert}"></label>`;
+const tonWahl = ({ ton }: Lage) =>
+  `<div class="abschnitt ton"><h3>Ton</h3>${regler('effekte', 'Effekte', ton.effekte)}${regler('musik', 'Musik', ton.musik)}</div>`;
+
 export function baueMenue(el: HTMLElement, t: Taten) {
   const blatt = el.querySelector<HTMLElement>('.blatt')!;
   let seite: Seite = 'haupt';
@@ -107,14 +116,15 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     const kopf = `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>`;
     const weiter = laeuft ? knopf('weiter', 'Weiterspielen', 'haupt gross') : '';
     if (raum)
-      return `${kopf}${weiter}<div class="abschnitt">${kartenWahl(lage)}${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>`;
+      return `${kopf}${weiter}<div class="abschnitt">${kartenWahl(lage)}${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>${tonWahl(lage)}`;
     const rot = wahl.rot;
     return `${kopf}${weiter}
       <div class="abschnitt"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
       ${kartenWahl(lage)}
       ${siegWahl(wahl.sieg)}
       ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
-      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Mehrspieler')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>`;
+      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Mehrspieler')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>
+      ${tonWahl(lage)}`;
   }
 
   function duell(lage: Lage) {
@@ -174,6 +184,12 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       for (const [n, w] of gemerkt) blatt.querySelector<HTMLInputElement>(`input[name="${n}"][value="${w}"]`)!.checked = true;
       blatt.querySelector<HTMLInputElement>(`input[name="sieg"][value="${value}"]`)!.focus();
     }
+  });
+
+  blatt.addEventListener('input', (e) => {
+    const { name, value } = e.target as HTMLInputElement;
+    // wer am Regler zieht, will etwas hören
+    if (name === 'effekte' || name === 'musik') t.waehleTon({ [name]: +value, an: true });
   });
 
   blatt.addEventListener('click', (e) => {
