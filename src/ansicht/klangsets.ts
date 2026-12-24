@@ -1,6 +1,8 @@
 // Je Design ein Klangset: eigenes Instrument, eigene Tonart, eigene Baugeräusche, Musik und Fabriklärm.
 import { note, stoss } from './bausteine';
 import type { DesignId } from './designs/art';
+import type { KlangName } from './ereignisse';
+import { SIMPEL_KLANG } from './klang-simpel';
 
 type C = BaseAudioContext;
 type Z = AudioNode;
@@ -19,6 +21,8 @@ export interface KlangSet {
   drehen(c: C, z: Z, t: number): void;
   nein(c: C, z: Z, t: number): void;
   alarm(c: C, z: Z, t: number): void;
+  /** Effekte, die statt der gemeinsamen Tonfolge ganz eigen klingen */
+  eigen?: Partial<Record<KlangName, (c: C, z: Z, t: number, stufe: number) => void>>;
   musik: {
     takt: number; // Sekunden je Akkord
     akkorde: number[][]; // Halbtöne über dem Grundton
@@ -215,4 +219,4 @@ const technik: KlangSet = {
   werk: { art: 'sawtooth', f: 55, tief: 200, laut: 0.6, schlag: [700, 1800, 700, 900], schlagDauer: 0.06 },
 };
 
-export const KLANGSETS: Record<DesignId, KlangSet> = { spiel, natur, hightech, technik };
+export const KLANGSETS: Record<DesignId, KlangSet> = { spiel, natur, hightech, technik, simpel: SIMPEL_KLANG };

@@ -239,3 +239,6 @@ select { font: inherit; font-weight: 600; color: inherit; background: var(--knop
 :root[data-design='technik'] :is(.tafel, .blatt) { background: linear-gradient(#475059, #2b3137); border: 3px solid #8d979f; border-radius: 6px; box-shadow: inset 0 0 0 2px #14171a, 0 8px 18px #0008; }
 :root[data-design='technik'] button { border-radius: 5px; border-color: #6b747c; }
 :root[data-design='technik'] #hinweis { background: #1b1f23ee; }
+
+/* Simpel: die Grundfarben ganz oben */
+:root[data-design='simpel'] { color-scheme: dark; }
