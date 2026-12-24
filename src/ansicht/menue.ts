@@ -30,7 +30,7 @@ export interface Taten {
   neuImRaum(): void;
 }
 
-type Seite = 'haupt' | 'duell' | 'hilfe';
+type Seite = 'haupt' | 'partie' | 'duell' | 'einstellungen' | 'hilfe';
 type Reiter = 'ziel' | 'formen' | 'tasten';
 
 const GEGNER: Record<Gegner, [name: string, text: string]> = {
@@ -84,30 +84,31 @@ const TASTEN: [string[], string][] = [
 ];
 
 const knopf = (tat: string, text: string, klasse = '') => `<button data-tat="${tat}" class="${klasse}">${text}</button>`;
-const auswahl = (name: string, gewaehlt: string, werte: [string, string, string][]) =>
-  `<div class="wahl${werte.length === 3 ? ' drei' : ''}" role="radiogroup">${werte.map(([w, n, t]) => `<label><input type="radio" name="${name}" value="${w}"${w === gewaehlt ? ' checked' : ''}><b>${n}</b><small>${t}</small></label>`).join('')}</div>`;
+/** eine Reihe zum Umschalten, darunter nur die Erklärung des Gewählten */
+const auswahl = (name: string, titel: string, gewaehlt: string, werte: [string, string, string][]) =>
+  `<div class="wahl" role="radiogroup" aria-label="${titel}">${werte.map(([w, n]) => `<label><input type="radio" name="${name}" value="${w}"${w === gewaehlt ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div><p class="unter">${werte.find(([w]) => w === gewaehlt)?.[2] ?? ''}</p>`;
 
 const siegWahl = ({ art, wert }: Sieg) => {
   const arten = Object.entries(SIEGE).map(([w, s]): [string, string, string] => [w, s.name, s.text]);
-  const { werte, wort } = SIEGE[art];
+  const { name, werte, wort } = SIEGE[art];
   const wertWahl = werte.length
-    ? `<div class="werte" role="radiogroup" aria-label="${SIEGE[art].name}">${werte.map((w) => `<label><input type="radio" name="wert" value="${w}"${w === wert ? ' checked' : ''}><span>${wort(w)}</span></label>`).join('')}</div>`
+    ? `<div class="werte" role="radiogroup" aria-label="${name}">${werte.map((w) => `<label><input type="radio" name="wert" value="${w}"${w === wert ? ' checked' : ''}><span>${wort(w)}</span></label>`).join('')}</div>`
     : '';
-  return `<h3>Sieg durch</h3>${auswahl('sieg', art, arten)}${wertWahl}`;
+  return `<h3>Sieg durch</h3>${auswahl('sieg', 'Sieg durch', art, arten)}${wertWahl}`;
 };
 
 /** Namen stammen aus Dateien: nie ungeschützt ins HTML */
 const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const kartenWahl = ({ karten, karte }: Lage) =>
-  `<h3>Karte</h3><div class="reihe links"><select name="karte" aria-label="Karte">${[{ wert: '', name: 'Standardkarte' }, ...karten].map(({ wert, name }) => `<option value="${sicher(wert)}"${wert === karte ? ' selected' : ''}>${sicher(name)}</option>`).join('')}</select>${knopf('editor', 'Map-Designer')}</div><p class="unter">Karten für 2 gegen 2 wählst du im Mehrspieler-Raum.</p>`;
+  `<h3>Karte</h3><select name="karte" aria-label="Karte">${[{ wert: '', name: 'Standardkarte' }, ...karten].map(({ wert, name }) => `<option value="${sicher(wert)}"${wert === karte ? ' selected' : ''}>${sicher(name)}</option>`).join('')}</select>`;
 
 const regler = (name: 'effekte' | 'musik', text: string, wert: number) =>
   `<label><span>${text}</span><input type="range" name="${name}" min="0" max="100" step="5" value="${wert}"></label>`;
 const tonWahl = ({ ton }: Lage) =>
-  `<div class="abschnitt ton"><h3>Ton</h3>${regler('effekte', 'Effekte', ton.effekte)}${regler('musik', 'Musik', ton.musik)}</div>`;
+  `<div class="ton"><h3>Ton</h3>${regler('effekte', 'Effekte', ton.effekte)}${regler('musik', 'Musik', ton.musik)}</div>`;
 
 const designWahl = () =>
-  `<div class="abschnitt"><h3>Design</h3><div class="reihe links">${DESIGNS.map((d) => `<button data-nimm="${d.id}" class="${d === aktiv() ? 'an' : ''}" aria-pressed="${d === aktiv()}">${d.name}</button>`).join('')}</div></div>`;
+  `<div><h3>Design</h3><div class="reihe links">${DESIGNS.map((d) => `<button data-nimm="${d.id}" class="${d === aktiv() ? 'an' : ''}" aria-pressed="${d === aktiv()}">${d.name}</button>`).join('')}</div></div>`;
 
 export function baueMenue(el: HTMLElement, t: Taten) {
   const blatt = el.querySelector<HTMLElement>('.blatt')!;
@@ -115,35 +116,57 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   let reiter: Reiter = 'ziel';
 
   const gegner = Object.entries(GEGNER).map(([w, [n, text]]): [string, string, string] => [w, n, text]);
+  const profile = gegner.filter(([w]) => w !== 'uebung');
+  // angeklickte Gegner bleiben angeklickt, auch über Seitenwechsel hinweg
+  const angeklickt: Partial<Record<'gegner' | 'blau' | 'rot', string>> = {};
+  const gegnerWahl = ({ wahl }: Lage) => (angeklickt.gegner ?? wahl.rot) as Gegner;
+  const duellWahl = (farbe: 'blau' | 'rot', { wahl }: Lage): Profil => {
+    const w = angeklickt[farbe] ?? wahl[farbe];
+    return w in KI_PROFILE ? (w as Profil) : 'normal';
+  };
 
+  /** Fuß der Unterseiten: zurück zur Startseite, rechts daneben die Hauptsache */
+  const fuss = (tun = '') => `<div class="fussreihe">${knopf('haupt', 'Zurück', 'gross')}${tun}</div>`;
+  const zeileMit = (tat: string, name: string, dazu: string, klasse = '') => knopf(tat, `<b>${name}</b><small>${dazu}</small>`, klasse);
+
+  /** Startseite: nur die Wege, alles Einstellbare liegt eine Seite tiefer */
   function haupt(lage: Lage) {
     const { wahl, laeuft, raum } = lage;
-    const kopf = `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>`;
-    const weiter = laeuft ? knopf('weiter', 'Weiterspielen', 'haupt gross') : '';
-    if (raum)
-      return `${kopf}${weiter}<div class="abschnitt">${kartenWahl(lage)}${siegWahl(wahl.sieg)}<p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist.</p></div><div class="reihe links">${knopf('online', `Raum ${raum.toUpperCase()}`)}${knopf('neuImRaum', 'Neue Partie im Raum')}${knopf('hilfe', 'So geht’s')}</div>${designWahl()}${tonWahl(lage)}`;
-    const rot = wahl.rot;
-    return `${kopf}${weiter}
-      <div class="abschnitt"><h3>${laeuft ? 'Neue Partie gegen' : 'Dein Gegner'}</h3>${auswahl('rot', rot, gegner)}
-      ${kartenWahl(lage)}
-      ${siegWahl(wahl.sieg)}
-      ${knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', laeuft ? 'gross' : 'haupt gross')}</div>
-      <div class="abschnitt"><div class="reihe links">${knopf('online', 'Mehrspieler')}${knopf('duell', 'KI-Duell ansehen')}${knopf('hilfe', 'So geht’s')}</div></div>
-      ${designWahl()}
-      ${tonWahl(lage)}`;
+    const { art, wert } = wahl.sieg;
+    const sieg = SIEGE[art].werte.length ? SIEGE[art].wort(wert) : SIEGE[art].name;
+    const wege = raum
+      ? zeileMit('online', `Raum ${raum.toUpperCase()}`, 'Mitspieler und Verbindung') +
+        zeileMit('partie', 'Spieleinstellungen', 'gelten ab der nächsten Partie im Raum') +
+        zeileMit('neuImRaum', 'Neue Partie im Raum', sieg)
+      : zeileMit('partie', 'Neue Partie', `gegen ${GEGNER[gegnerWahl(lage)][0]}, ${sieg}`, laeuft ? '' : 'haupt') +
+        zeileMit('online', 'Mehrspieler', 'bis zu vier, per Raumcode') +
+        zeileMit('duell', 'KI-Duell', 'zwei KIs, du schaust zu');
+    return `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>
+      <nav class="wege">${laeuft ? knopf('weiter', '<b>Weiterspielen</b>', 'haupt') : ''}${wege}</nav>
+      <div class="reihe abschnitt">${knopf('einstellungen', 'Einstellungen')}${knopf('hilfe', 'So geht’s')}${knopf('editor', 'Map-Designer')}</div>`;
+  }
+
+  function partie(lage: Lage) {
+    const { wahl, laeuft, raum } = lage;
+    const teile = `${kartenWahl(lage)}${siegWahl(wahl.sieg)}`;
+    if (raum) return `<div><h2>Spieleinstellungen</h2><p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist. Karten für 2 gegen 2 wählst du im Raum.</p></div>${teile}${fuss()}`;
+    return `<h2>Neue Partie</h2>
+      <h3>Gegner</h3>${auswahl('gegner', 'Gegner', gegnerWahl(lage), gegner)}
+      ${teile}
+      ${fuss(knopf('start', laeuft ? 'Neue Partie starten' : 'Partie starten', 'haupt gross'))}`;
   }
 
   function duell(lage: Lage) {
-    const { wahl } = lage;
-    const profile = gegner.filter(([w]) => w !== 'uebung');
-    const ki = (w: string) => (w in KI_PROFILE ? (w as Profil) : 'normal');
+    const farbe = (id: 'blau' | 'rot', name: string) => `<h3 style="color:var(--${id})">${name}</h3>${auswahl(id, name, duellWahl(id, lage), profile)}`;
     return `<div><h2>KI-Duell</h2><p class="unter">Zwei KIs spielen gegeneinander, du schaust zu.</p></div>
-      <h3 style="color:var(--blau)">Blau</h3>${auswahl('blau', ki(wahl.blau), profile)}
-      <h3 style="color:var(--rot)">Rot</h3>${auswahl('rot', ki(wahl.rot), profile)}
+      ${farbe('blau', 'Blau')}
+      ${farbe('rot', 'Rot')}
       ${kartenWahl(lage)}
-      ${siegWahl(wahl.sieg)}
-      <div class="reihe">${knopf('duellStart', 'Duell starten', 'haupt gross')}${knopf('haupt', 'Zurück', 'gross')}</div>`;
+      ${siegWahl(lage.wahl.sieg)}
+      ${fuss(knopf('duellStart', 'Duell starten', 'haupt gross'))}`;
   }
+
+  const einstellungen = (lage: Lage) => `<h2>Einstellungen</h2>${designWahl()}${tonWahl(lage)}${fuss()}`;
 
   function hilfe({ rezepte, laeuft, sieg }: Lage) {
     const inhalt: Record<Reiter, string> = {
@@ -159,18 +182,11 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     };
     const r = (id: Reiter, name: string) => `<button data-reiter="${id}" class="${id === reiter ? 'an' : ''}" aria-pressed="${id === reiter}">${name}</button>`;
     return `<h2>So geht’s</h2><div class="reiter">${r('ziel', 'Ziel')}${r('formen', 'Zielformen')}${r('tasten', 'Steuerung')}</div>${inhalt[reiter]}
-      <div class="reihe">${knopf('haupt', 'Zurück')}</div>`;
+      ${fuss()}`;
   }
 
   function male() {
-    const lage = t.lage();
-    blatt.innerHTML = { haupt, duell, hilfe }[seite](lage);
-  }
-  /** neu zeichnen, die angeklickten Gegner bleiben angeklickt */
-  function maleMitWahl() {
-    const gemerkt = [...blatt.querySelectorAll<HTMLInputElement>('input[name="rot"]:checked, input[name="blau"]:checked')].map((i) => [i.name, i.value]);
-    male();
-    for (const [n, w] of gemerkt) blatt.querySelector<HTMLInputElement>(`input[name="${n}"][value="${w}"]`)!.checked = true;
+    blatt.innerHTML = { haupt, partie, duell, einstellungen, hilfe }[seite](t.lage());
   }
   /** die Leisten dahinter sind solange nicht bedienbar */
   const schalte = (offen: boolean) => {
@@ -178,22 +194,31 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     for (const id of ['kopf', 'fuss']) document.getElementById(id)!.inert = offen;
     t.umgeschaltet();
   };
-  const zeige = (s: Seite) => { seite = s; schalte(true); male(); blatt.querySelector<HTMLElement>('button')?.focus(); };
+  const zeige = (s: Seite) => {
+    seite = s;
+    schalte(true);
+    male();
+    blatt.scrollTop = 0;
+    blatt.querySelector<HTMLElement>(blatt.querySelector('button.haupt') ? 'button.haupt' : 'button')?.focus({ preventScroll: true });
+  };
   const zu = () => schalte(false);
-  const gewaehlt = (name: string) => blatt.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
+
+  /** neu zeichnen und die gerade bediente Auswahl wieder greifen */
+  const maleMitFokus = (name: string, value: string) => {
+    male();
+    blatt.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`)!.focus();
+  };
 
   // die Siegbedingung gilt sofort als gewählt, auch wenn es danach online weitergeht
   blatt.addEventListener('change', (e) => {
     const { name, value } = e.target as HTMLInputElement;
     if (name === 'karte') return t.waehleKarte(value);
-    if (name !== 'sieg' && name !== 'wert') return;
-    const alt = t.lage().wahl.sieg;
-    t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
-    // Gegnerwahl behalten: nur den Block der Siegbedingung neu zeichnen
-    if (name === 'sieg') {
-      maleMitWahl();
-      blatt.querySelector<HTMLInputElement>(`input[name="sieg"][value="${value}"]`)!.focus();
-    }
+    if (name === 'gegner' || name === 'blau' || name === 'rot') angeklickt[name] = value;
+    else if (name === 'sieg' || name === 'wert') {
+      const alt = t.lage().wahl.sieg;
+      t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
+    } else return;
+    maleMitFokus(name, value);
   });
 
   blatt.addEventListener('input', (e) => {
@@ -207,17 +232,18 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     if (!b) return;
     if (b.dataset.nimm) {
       t.waehleDesign(b.dataset.nimm as DesignId);
-      maleMitWahl();
+      male();
       return blatt.querySelector<HTMLElement>(`[data-nimm="${b.dataset.nimm}"]`)!.focus();
     }
     if (b.dataset.reiter) { reiter = b.dataset.reiter as Reiter; return male(); }
     const tat = b.dataset.tat!;
     if (tat === 'editor') return t.editor(); // das Menü bleibt offen, falls man doch nicht geht
-    if (tat === 'haupt' || tat === 'duell' || tat === 'hilfe') return zeige(tat);
+    if (tat === 'haupt' || tat === 'partie' || tat === 'duell' || tat === 'einstellungen' || tat === 'hilfe') return zeige(tat);
     // die Wahl lesen, bevor das Menü schließt
-    const { sieg } = t.lage().wahl;
-    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gewaehlt('rot') as Gegner, sieg }
-      : tat === 'duellStart' ? { blau: gewaehlt('blau') as Profil, rot: gewaehlt('rot') as Profil, sieg } : null;
+    const lage = t.lage();
+    const { sieg } = lage.wahl;
+    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gegnerWahl(lage), sieg }
+      : tat === 'duellStart' ? { blau: duellWahl('blau', lage), rot: duellWahl('rot', lage), sieg } : null;
     zu();
     if (w) t.starte(w);
     else if (tat === 'online') t.online();
