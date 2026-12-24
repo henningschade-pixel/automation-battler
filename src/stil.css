@@ -91,6 +91,8 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #steuer > div { display: flex; gap: 2px; padding: 4px; }
 #steuer button { background: none; min-width: 34px; padding: 6px 8px; }
 #steuer button.an { background: var(--signal); }
+#tonknopf .kreuz, #tonknopf.stumm .welle { display: none; }
+#tonknopf.stumm .kreuz { display: inline; }
 
 /* ---------- unten ---------- */
 #fuss { position: fixed; inset: auto 10px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; user-select: none; }
@@ -172,6 +174,8 @@ body:has(#forschung:not([hidden])) #info { left: auto; right: 10px; }
 .werte input:focus-visible + span { outline: 2px solid var(--papier); }
 .wahl.drei { grid-template-columns: repeat(3, 1fr); }
 .reiter { display: flex; gap: 4px; }
+.ton label { display: grid; grid-template-columns: 5em 1fr; gap: 10px; align-items: center; }
+.ton input { width: 100%; accent-color: var(--signal); }
 .rezepte { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .rezepte li { display: flex; gap: 12px; align-items: center; }
 .rezepte svg, #rezeptkarte svg { flex: none; }
