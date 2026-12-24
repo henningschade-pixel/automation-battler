@@ -18,15 +18,22 @@
       <label class="zeile">Breite <input id="breite" type="number" step="3"></label>
       <label class="zeile">Höhe <input id="hoehe" type="number" step="3"></label>
     </div>
+    <label class="zeile">Spieler
+      <select id="spieler">
+        <option value="2">1 gegen 1</option>
+        <option value="4">2 gegen 2</option>
+      </select>
+    </label>
     <label class="zeile">Symmetrie
       <select id="symmetrie">
         <option value="dreh">Drehung um 180°</option>
         <option value="links">Spiegel links / rechts</option>
         <option value="oben">Spiegel oben / unten</option>
+        <option value="kreuz" id="kreuz">Spiegel in beide Richtungen</option>
         <option value="keine">Keine</option>
       </select>
     </label>
-    <label class="haken"><input id="auslosen" type="checkbox"> <span>Formen und Farben je Partie auslosen<small>Die Stellen bleiben, was dort liegt, wechselt: ein gemalter Kreis kann in einer Partie ein Stern sein.</small></span></label>
+    <label class="haken"><input id="auslosen" type="checkbox"> <span>Formen und Farben je Partie auslosen<small>Kreis und Quadrat können ihre Stellen tauschen, ebenso Rot und Blau. Stern und Grün bleiben, wo du sie malst.</small></span></label>
   </section>
 
   <section>
@@ -48,7 +55,7 @@
   <section>
     <h2>Karten</h2>
     <div class="reihe links"><select id="gespeichert" aria-label="Gespeicherte Karten"></select><button id="laden">Öffnen</button><button id="loeschen">Löschen</button></div>
-    <div class="reihe links"><button id="neu">Leere Karte</button><button id="vorlage">Standardkarte als Vorlage</button></div>
+    <div class="reihe links"><button id="neu">Leere Karte</button></div>
     <div class="reihe links"><button id="export">Als Datei sichern</button><button id="import">Datei öffnen</button><input id="datei" type="file" accept=".json,application/json" hidden></div>
   </section>
 </aside>

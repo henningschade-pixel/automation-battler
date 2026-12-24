@@ -54,8 +54,8 @@ export interface Hooks {
   lobby(zeigen?: boolean): void;
   /** gewählte Siegbedingung; fehlt sie, gilt der Standard */
   sieg?(): Sieg | undefined;
-  /** gewählte eigene Karte; fehlt sie, gilt die Standardkarte */
-  karte?(): Landkarte | undefined;
+  /** gewählte Karte für diese Aufstellung; fehlt sie, gilt die Standardkarte */
+  karte?(teams: readonly number[]): Landkarte | undefined;
 }
 
 const KEY = 'abattler-neu-mp';
@@ -336,7 +336,7 @@ export function mpStart(): string | null {
   m.wer = wer;
   setzeSitz(fabrikVon(wer, m.kennung));
   m.sieg = H.sieg?.();
-  m.karte = wer.teams.length === 2 ? H.karte?.() : undefined; // eigene Karten haben nur zwei Vortexe
+  m.karte = H.karte?.(wer.teams);
   begin(neuerSeed());
   for (const wen of m.gaeste.keys()) sendStart(wen);
   return null;
@@ -424,7 +424,7 @@ export function mpLocal(m: AnWorker): boolean {
 export function mpRestart() {
   if (!MP?.host || !MP.started) return;
   MP.sieg = H.sieg?.();
-  MP.karte = MP.wer.teams.length === 2 ? H.karte?.() : undefined;
+  MP.karte = H.karte?.(MP.wer.teams);
   begin(neuerSeed());
   for (const wen of MP.gaeste.keys()) sendStart(wen);
 }

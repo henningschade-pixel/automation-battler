@@ -6,7 +6,7 @@ export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg }
 
 export interface Lage {
   wahl: Wahl;
-  karten: string[]; // Namen der eigenen Karten
+  karten: { wert: string; name: string }[]; // mitgelieferte und eigene Karten für zwei
   karte: string; // gewählte Karte, '' = Standardkarte
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
   raum: string | null; // Code der laufenden Online-Partie
@@ -93,7 +93,7 @@ const siegWahl = ({ art, wert }: Sieg) => {
 /** Namen stammen aus Dateien: nie ungeschützt ins HTML */
 const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const kartenWahl = ({ karten, karte }: Lage) =>
-  `<h3>Karte</h3><div class="reihe links"><select name="karte" aria-label="Karte">${['', ...karten].map((n) => `<option value="${sicher(n)}"${n === karte ? ' selected' : ''}>${n ? sicher(n) : 'Standardkarte'}</option>`).join('')}</select>${knopf('editor', 'Map-Designer')}</div>`;
+  `<h3>Karte</h3><div class="reihe links"><select name="karte" aria-label="Karte">${[{ wert: '', name: 'Standardkarte' }, ...karten].map(({ wert, name }) => `<option value="${sicher(wert)}"${wert === karte ? ' selected' : ''}>${sicher(name)}</option>`).join('')}</select>${knopf('editor', 'Map-Designer')}</div><p class="unter">Karten für 2 gegen 2 wählst du im Mehrspieler-Raum.</p>`;
 
 export function baueMenue(el: HTMLElement, t: Taten) {
   const blatt = el.querySelector<HTMLElement>('.blatt')!;

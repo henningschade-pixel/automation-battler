@@ -5,10 +5,11 @@ import '../stil.css';
 import './editor.css';
 import { GEBIET, KARTEN_GRENZEN } from '../config';
 import { warenBild } from '../ansicht/formbild';
-import { ladeKarten, loescheKarte, speichereKarte, waehleKarte } from '../karten';
+import { ladeKarten, loescheKarte, MITGELIEFERT, speichereKarte, Vortexe, waehleKarte } from '../karten';
+import { STANDARDKARTEN } from '../sim/vorlagen';
 import {
-  imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, NAME_VON, neueKarte, neueMasse, partner, pruefeKarte, setzeVortex, spiegleNeu,
-  standardVorlage, Symmetrie, VORKOMMEN, Zeichen,
+  gegenstuecke, imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, mitVortexen, NAME_VON, neueKarte, neueMasse, pruefeKarte, setzeVortex,
+  spiegleNeu, standardVorlage, Symmetrie, VORKOMMEN, vortexName, Zeichen,
 } from '../sim/landkarte';
 import { KLASSISCH, vorkommenWare } from '../sim/satz';
 
@@ -20,15 +21,19 @@ const ZEICHEN = Object.keys(VORKOMMEN) as Zeichen[];
 const FARBE: Partial<Record<Zeichen, string>> = { r: '#f0444f', g: '#6ee75a', b: '#3d7bff' };
 const BLAU = '#3aa0ff', ROT = '#ff5b45';
 
-type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'blau0' | 'rot1';
+type Werkzeug = Zeichen | typeof LOCH | typeof LEER | `vortex${number}`;
 let werkzeug: Werkzeug = 'K';
 let pinsel = 3;
+let werkzeugeFuer = 0; // für so viele Vortexe steht die Werkzeugleiste
 let k: Landkarte = entwurf() ?? standardVorlage();
 const zurueck: Landkarte[] = []; // Stände zum Zurücknehmen
 let maus: [number, number] | null = null;
 let malt: string | null = null; // Zeichen des laufenden Strichs
 let schiebt: { x: number; y: number } | null = null;
 let blick = { x: 0, y: 0, z: 10 }; // Lage und Bildpunkte je Feld
+
+const vortexVon = (w: Werkzeug) => (w.startsWith('vortex') ? +w.slice(6) : -1);
+const istRot = (p: number) => p >= k.vortex.length / 2;
 
 function entwurf(): Landkarte | null {
   try {
@@ -59,8 +64,8 @@ function zeichne() {
   c.fillStyle = '#191f38';
   c.fillRect(0, 0, B * z, H * z);
   // Startgebiete
-  for (let p = 0; p < 2; p++) {
-    c.fillStyle = p ? '#ff5b4526' : '#3aa0ff26';
+  for (let p = 0; p < k.vortex.length; p++) {
+    c.fillStyle = istRot(p) ? '#ff5b4526' : '#3aa0ff26';
     for (let y = 0; y < H; y += GEBIET.zone)
       for (let x = 0; x < B; x += GEBIET.zone) if (imStartgebiet(k, p, x, y)) c.fillRect(x * z, y * z, GEBIET.zone * z, GEBIET.zone * z);
   }
@@ -95,8 +100,8 @@ function zeichne() {
   c.lineWidth = 1.5;
   c.setLineDash([6, 6]);
   c.beginPath();
-  if (k.symmetrie === 'links') { c.moveTo((B * z) / 2, 0); c.lineTo((B * z) / 2, H * z); }
-  if (k.symmetrie === 'oben') { c.moveTo(0, (H * z) / 2); c.lineTo(B * z, (H * z) / 2); }
+  if (k.symmetrie === 'links' || k.symmetrie === 'kreuz') { c.moveTo((B * z) / 2, 0); c.lineTo((B * z) / 2, H * z); }
+  if (k.symmetrie === 'oben' || k.symmetrie === 'kreuz') { c.moveTo(0, (H * z) / 2); c.lineTo(B * z, (H * z) / 2); }
   c.stroke();
   c.setLineDash([]);
   if (k.symmetrie === 'dreh') {
@@ -104,7 +109,7 @@ function zeichne() {
     c.arc((B * z) / 2, (H * z) / 2, Math.max(4, z * 0.7), 0, Math.PI * 2);
     c.stroke();
   }
-  k.vortex.forEach(([x, y], p) => maleVortex(x * z, y * z, z, p ? ROT : BLAU, 1));
+  k.vortex.forEach(([x, y], p) => maleVortex(x * z, y * z, z, istRot(p) ? ROT : BLAU, 1));
   if (maus && !schiebt) zeigeMaus(...maus);
 }
 
@@ -125,18 +130,19 @@ function maleVortex(x: number, y: number, z: number, farbe: string, deckung: num
 /** wo der nächste Klick wirkt, samt Gegenstück */
 function zeigeMaus(x: number, y: number) {
   const z = blick.z;
-  if (werkzeug === 'blau0' || werkzeug === 'rot1') {
-    const p = werkzeug === 'rot1' ? 1 : 0, probe = kopie(k);
+  const p = vortexVon(werkzeug);
+  if (p >= 0) {
+    const probe = kopie(k);
     setzeVortex(probe, p, x - 1, y - 1);
-    probe.vortex.forEach(([a, b], q) => (q === p || k.symmetrie !== 'keine') && maleVortex(a * z, b * z, z, q ? ROT : BLAU, 0.45));
+    // nur, was sich bewegt
+    probe.vortex.forEach(([a, b], q) => (q === p || a !== k.vortex[q][0] || b !== k.vortex[q][1]) && maleVortex(a * z, b * z, z, istRot(q) ? ROT : BLAU, 0.45));
     return;
   }
   const halb = Math.floor((pinsel - 1) / 2), ecke: [number, number] = [x - halb, y - halb];
   c.strokeStyle = '#ffffff';
   c.lineWidth = 2;
   c.strokeRect(ecke[0] * z, ecke[1] * z, pinsel * z, pinsel * z);
-  const gegen = partner(k, ...ecke, pinsel);
-  if (gegen) {
+  for (const gegen of gegenstuecke(k, ...ecke, pinsel)) {
     c.strokeStyle = '#ffffff88';
     c.strokeRect(gegen[0] * z, gegen[1] * z, pinsel * z, pinsel * z);
   }
@@ -168,6 +174,9 @@ function zeige() {
   eingabe('breite').value = String(k.breite);
   eingabe('hoehe').value = String(k.hoehe);
   $<HTMLSelectElement>('symmetrie').value = k.symmetrie;
+  $<HTMLSelectElement>('spieler').value = String(k.vortex.length);
+  $<HTMLOptionElement>('kreuz').disabled = k.vortex.length !== 4;
+  if (k.vortex.length !== werkzeugeFuer) baueWerkzeuge();
   eingabe('auslosen').checked = k.auslosen;
   // während des Strichs nicht: die Prüfung läuft über die ganze Karte
   if (!malt) $('maengel').replaceChildren(...maengel(k).map((m) => Object.assign(document.createElement('li'), { textContent: m })));
@@ -214,10 +223,10 @@ cv.addEventListener('pointerdown', (e) => {
   maus = feldVon(e);
   if (e.button === 1) { e.preventDefault(); schiebt = { x: e.clientX, y: e.clientY }; return; }
   if (e.button !== 0 && e.button !== 2) return;
-  if (e.button === 0 && (werkzeug === 'blau0' || werkzeug === 'rot1')) {
+  if (e.button === 0 && vortexVon(werkzeug) >= 0) {
     if (!inKarte(maus)) return;
     merke();
-    setzeVortex(k, werkzeug === 'rot1' ? 1 : 0, maus[0] - 1, maus[1] - 1);
+    setzeVortex(k, vortexVon(werkzeug), maus[0] - 1, maus[1] - 1);
     return geaendert();
   }
   merke();
@@ -261,13 +270,6 @@ addEventListener('keydown', (e: KeyboardEvent) => {
 });
 
 // ---------- Leiste ----------
-const WERKZEUGE: [Werkzeug, string, string][] = [
-  ...ZEICHEN.map((z): [Werkzeug, string, string] => [z, NAME_VON[z], `<img alt="" src="data:image/svg+xml,${encodeURIComponent(warenBild(vorkommenWare(KLASSISCH, VORKOMMEN[z]), 26))}">`]),
-  [LOCH, 'Loch', '<i style="background:#030405;border-top:6px solid #4a5663"></i>'],
-  [LEER, 'Radierer', '<i style="border:2px dashed var(--leise)"></i>'],
-  ['blau0', 'Vortex Blau', `<i style="background:${BLAU};border-radius:50%"></i>`],
-  ['rot1', 'Vortex Rot', `<i style="background:${ROT};border-radius:50%"></i>`],
-];
 function knoepfe<T extends string | number>(el: HTMLElement, werte: [T, string][], gewaehlt: () => T, waehle: (w: T) => void) {
   const zeigeWahl = () => [...el.children].forEach((b, i) => {
     b.classList.toggle('an', werte[i][0] === gewaehlt());
@@ -281,7 +283,18 @@ function knoepfe<T extends string | number>(el: HTMLElement, werte: [T, string][
   }));
   zeigeWahl();
 }
-knoepfe($('werkzeug'), WERKZEUGE.map(([w, n, bild]) => [w, `${bild}<span>${n}</span>`]), () => werkzeug, (w) => (werkzeug = w));
+/** die Zeichenwerkzeuge; je Vortex der Karte eines */
+function baueWerkzeuge() {
+  werkzeugeFuer = k.vortex.length;
+  if (vortexVon(werkzeug) >= werkzeugeFuer) werkzeug = 'K';
+  const werte: [Werkzeug, string, string][] = [
+    ...ZEICHEN.map((z): [Werkzeug, string, string] => [z, NAME_VON[z], `<img alt="" src="data:image/svg+xml,${encodeURIComponent(warenBild(vorkommenWare(KLASSISCH, VORKOMMEN[z]), 26))}">`]),
+    [LOCH, 'Loch', '<i style="background:#030405;border-top:6px solid #4a5663"></i>'],
+    [LEER, 'Radierer', '<i style="border:2px dashed var(--leise)"></i>'],
+    ...k.vortex.map((_, p): [Werkzeug, string, string] => [`vortex${p}`, `Vortex ${vortexName(k, p)}`, `<i style="background:${istRot(p) ? ROT : BLAU};border-radius:50%"></i>`]),
+  ];
+  knoepfe($('werkzeug'), werte.map(([w, n, bild]) => [w, `${bild}<span>${n}</span>`]), () => werkzeug, (w) => (werkzeug = w));
+}
 knoepfe($('pinsel'), [1, 3, 5, 7].map((n): [number, string] => [n, String(n)]), () => pinsel, (n) => (pinsel = n));
 
 eingabe('name').addEventListener('input', (e) => { k.name = (e.target as HTMLInputElement).value; geaendert(); });
@@ -303,20 +316,43 @@ $('symmetrie').addEventListener('change', (e) => {
   if (k.symmetrie !== 'keine') meldung('Die Hälfte mit dem blauen Vortex wurde auf die andere übertragen (Strg+Z nimmt es zurück).');
   geaendert();
 });
+$('spieler').addEventListener('change', (e) => {
+  merke();
+  k = mitVortexen(k, +(e.target as HTMLSelectElement).value as Vortexe);
+  meldung('Die Vortexe stehen neu. Strg+Z nimmt es zurück.');
+  geaendert();
+});
 $('auslosen').addEventListener('change', () => { merke(); k.auslosen = eingabe('auslosen').checked; geaendert(); });
 
 let offenerName = k.name; // unter diesem Namen darf ohne Rückfrage überschrieben werden
+const VORLAGEN = [{ ...standardVorlage(), name: 'Standardkarte' }, ...STANDARDKARTEN];
+/** die mitgelieferte Karte, wenn an ihr nichts geändert ist */
+const unveraendert = () => STANDARDKARTEN.find((v) => JSON.stringify(v) === JSON.stringify(k));
+
 function liste() {
-  const karten = ladeKarten();
-  $('gespeichert').replaceChildren(...(karten.length ? karten.map((a) => new Option(a.name, a.name, false, a.name === k.name)) : [new Option('noch keine gespeichert', '')]));
-  $<HTMLButtonElement>('laden').disabled = $<HTMLButtonElement>('loeschen').disabled = !karten.length;
+  const gruppe = (titel: string, eintraege: HTMLOptionElement[]) => {
+    const g = Object.assign(document.createElement('optgroup'), { label: titel });
+    g.append(...eintraege);
+    return g;
+  };
+  const eigene = ladeKarten();
+  $('gespeichert').replaceChildren(
+    ...(eigene.length ? [gruppe('Deine Karten', eigene.map((a) => new Option(a.name, a.name, false, a.name === k.name)))] : []),
+    gruppe('Mitgelieferte', VORLAGEN.map((a) => new Option(a.name, MITGELIEFERT + a.name, false, !eigene.length && a.name === k.name))),
+  );
+  zeigeLoeschen();
 }
+const zeigeLoeschen = () => ($<HTMLButtonElement>('loeschen').disabled = $<HTMLSelectElement>('gespeichert').value.startsWith(MITGELIEFERT));
+$('gespeichert').addEventListener('change', zeigeLoeschen);
 function speichere(): boolean {
   k.name = k.name.trim();
   if (!k.name) { meldung('Gib der Karte zuerst einen Namen.'); eingabe('name').focus(); return false; }
+  // eine geänderte mitgelieferte Karte wird zur eigenen, unter eigenem Namen
+  if (VORLAGEN.some((v) => v.name === k.name)) k.name = `${k.name.slice(0, 32)} (meine)`;
   if (k.name !== offenerName && ladeKarten().some((a) => a.name === k.name) && !confirm(`„${k.name}“ gibt es schon. Überschreiben?`)) return false;
   if (!speichereKarte(k)) { meldung('Der Browser lässt das Speichern nicht zu. Sichere die Karte als Datei.'); return false; }
   offenerName = k.name;
+  eingabe('name').value = k.name;
   geaendert();
   liste();
   meldung(`„${k.name}“ gespeichert.`);
@@ -326,23 +362,24 @@ $('speichern').addEventListener('click', speichere);
 $('spielen').addEventListener('click', () => {
   const fehler = maengel(k);
   if (fehler.length) return void meldung('Noch nicht spielbar, siehe oben.');
-  if (!speichere()) return;
-  waehleKarte(k.name);
+  const mitgeliefert = unveraendert();
+  if (!mitgeliefert && !speichere()) return;
+  waehleKarte(mitgeliefert ? MITGELIEFERT + mitgeliefert.name : k.name, k.vortex.length as Vortexe);
   location.href = './';
 });
 $('laden').addEventListener('click', () => {
-  const a = ladeKarten().find((a) => a.name === $<HTMLSelectElement>('gespeichert').value);
-  if (a) { offenerName = a.name; uebernimm(a); }
+  const wert = $<HTMLSelectElement>('gespeichert').value;
+  const a = wert.startsWith(MITGELIEFERT) ? VORLAGEN.find((v) => MITGELIEFERT + v.name === wert) : ladeKarten().find((v) => v.name === wert);
+  if (a) { offenerName = a.name; uebernimm(kopie(a)); }
 });
 $('loeschen').addEventListener('click', () => {
   const name = $<HTMLSelectElement>('gespeichert').value;
-  if (!name || !confirm(`Karte „${name}“ löschen?`)) return;
+  if (name.startsWith(MITGELIEFERT) || !confirm(`Karte „${name}“ löschen?`)) return;
   loescheKarte(name);
   liste();
   meldung(`„${name}“ gelöscht.`);
 });
-$('neu').addEventListener('click', () => { offenerName = ''; uebernimm(neueKarte('Neue Karte', k.breite, k.hoehe, k.symmetrie)); });
-$('vorlage').addEventListener('click', () => { offenerName = ''; uebernimm(standardVorlage()); });
+$('neu').addEventListener('click', () => { offenerName = ''; uebernimm(neueKarte('Neue Karte', k.breite, k.hoehe, k.symmetrie, k.vortex.length as Vortexe)); });
 $('export').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(k)], { type: 'application/json' }));

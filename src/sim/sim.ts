@@ -4,7 +4,7 @@ import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
 import { lochKarte, vorkommenKarte, vorlageFuer } from './karte';
-import { kartenInhalt, Landkarte } from './landkarte';
+import { kartenInhalt, kartePasst, Landkarte } from './landkarte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, DX, DY, felder, gegen, H, inKarte, richtung, setzeMasse, W } from './raster';
 import { bauverbot } from './regeln';
@@ -80,7 +80,7 @@ export interface Optionen {
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
-  karte?: Landkarte; // eigene Karte aus dem Map-Designer statt der Standardkarte, nur zu zweit
+  karte?: Landkarte; // Karte statt der eingebauten: mit zwei Vortexen zu zweit, mit vier für zwei gegen zwei
   /** Team je Spieler; die Länge ist die Spielerzahl. Ohne Angabe zwei Spieler gegeneinander */
   teams?: readonly number[];
 }
@@ -102,6 +102,7 @@ export class Sim {
   loch: Uint8Array;
   /** linke obere Ecke des Vortex je Seite */
   private readonly lagen: [number, number][];
+  private readonly eigeneKarte: boolean;
   readonly sieg: Sieg;
   bauten = new Map<number, Bau>();
   belegt: Int32Array; // Gebäude-ID je Feld
@@ -133,7 +134,8 @@ export class Sim {
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
-    const karte = n4 === 2 ? opt.karte : undefined;
+    const karte = opt.karte && kartePasst(opt.karte, this.teams) ? opt.karte : undefined;
+    this.eigeneKarte = !!karte;
     const vorlage = vorlageFuer(n4);
     setzeMasse(karte?.breite ?? vorlage.breite, karte?.hoehe ?? vorlage.hoehe);
     this.belegt = new Int32Array(W * H);
@@ -172,8 +174,10 @@ export class Sim {
 
   /** Himmelsrichtung von der eigenen Basis zur gegnerischen; zu dritt und viert dreht sie mit dem Platz */
   front(p: number): number {
-    if (this.spieler > 2) return richtung(KARTE4.vortex.front + p);
-    const dx = this.lagen[1 - p][0] - this.lagen[p][0], dy = this.lagen[1 - p][1] - this.lagen[p][1];
+    if (this.spieler > 2 && !this.eigeneKarte) return richtung(KARTE4.vortex.front + p);
+    // zur Mitte der gegnerischen Vortexe
+    const feinde = this.lagen.filter((_, q) => !this.verbuendet(p, q));
+    const dx = feinde.reduce((n, l) => n + l[0] - this.lagen[p][0], 0), dy = feinde.reduce((n, l) => n + l[1] - this.lagen[p][1], 0);
     return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : dy > 0 ? 1 : 3;
   }
 
