@@ -15,7 +15,7 @@ export const NAMEN: Record<Art, string> = {
 export const ERKLAERUNG: Record<Art, string> = {
   extraktor: 'Fördert, was unter ihm liegt, und gibt es nach vorne ab. Nur auf Vorkommen.',
   band: 'Trägt Waren. Nimmt von hinten und von den Seiten an. Maustaste halten und ziehen, C setzt einen Anker.',
-  verteiler: 'Gibt Waren reihum auf alle wegführenden Bänder. Lässt sich direkt auf ein Band setzen.',
+  verteiler: 'Gibt Waren reihum auf alle wegführenden Bänder und direkt an Maschinen und Verteiler daneben. Lässt sich direkt auf ein Band setzen.',
   untergrund: 'Führt über Bänder und Gebäude hinweg: erst den Anfang, dann das Ende anklicken. Der Anfang nimmt nur von hinten an. Beide Enden lassen sich direkt auf ein Band setzen. Die Länge ist begrenzt und im Vortex ausbaubar.',
   muell: 'Vernichtet alles, von jeder Seite.',
   filter: 'Lässt die gewählte Ware geradeaus durch und schiebt alles andere nach rechts (M: nach links), etwa in einen Müllschlucker. Lässt sich direkt auf ein Band setzen; ein Klick auf einen Filter stellt ihn um.',

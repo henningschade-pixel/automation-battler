@@ -1,6 +1,6 @@
 // Bänder, Verteiler, Untergrund, Filter.
 import { BAND_TICKS, UNTERGRUND_LAENGE } from '../config';
-import { feld, inKarte, nachbar, richtung } from './raster';
+import { feld, inKarte, nachbar, richtung, gegen } from './raster';
 import type { Bau, Befehl, Sim } from './sim';
 
 const istTransport = (b: Bau) => b.art === 'band' || b.art === 'verteiler' || b.art === 'untergrund' || b.art === 'filter';
@@ -57,8 +57,8 @@ export function transportSchritt(s: Sim) {
       const d = verteiler ? (b.rr + glied.k) % 4 : s.ausgang(b, b.ware);
       const f = nachbar(b.felder[0], d);
       const t = f < 0 ? undefined : s.bauten.get(s.belegt[f]);
-      // ein Verteiler beliefert nur wegführende Bänder und Einstiege
-      if (!t || t.p !== b.p || (verteiler && t.art !== 'band' && t.art !== 'untergrund' && t.art !== 'filter')) {
+      // ein Verteiler gibt an alles, was von dieser Seite annimmt; nicht in den Müll und nicht zum Verteiler zurück
+      if (!t || t.p !== b.p || (verteiler && (t.art === 'muell' || (t.art === 'verteiler' && d === gegen(b.her))))) {
         glied.k++;
         continue;
       }
@@ -87,6 +87,7 @@ export function transportSchritt(s: Sim) {
       if (g.art === 'verteiler') g.rr = (richtungZu(g, t) + 1) % 4;
       t.ware = waren[i];
       t.alter = 0;
+      t.her = richtungZu(g, t);
     });
     while (pfad.length > ab) schliesse(true);
   };

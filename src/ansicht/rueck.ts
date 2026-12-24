@@ -1,6 +1,7 @@
 // Rückgängig (Strg+Z): zu jedem Bau- oder Abrissbefehl wird gemerkt, was ihn aufhebt. Ein Schritt ist eine
 // Geste (einmal drücken bis loslassen, einmal Entf). Zurückgenommen wird nur über die normalen Befehle.
 import type { BauBild } from '../protokoll';
+import { felder, W } from '../sim/raster';
 import type { Befehl } from '../sim/sim';
 
 export type Bauen = Extract<Befehl, { t: 'place' | 'dig' | 'remove' }>;
@@ -50,9 +51,15 @@ export class Verlauf {
       if (c.art === 'band' && eigen?.art === 'band') { // nur umgedreht
         if (eigen.dir !== c.dir) gegen.push({ befehl: setzen(eigen) });
       } else if (c.art === 'filter' && eigen?.art === 'filter') gegen.push({ befehl: setzen(eigen) });
-      else if ((c.art === 'verteiler' || c.art === 'filter') && eigen?.art === 'band')
-        gegen.push({ befehl: setzen(eigen) }, { weg: { p: c.p, art: c.art, x: c.x, y: c.y } });
-      else if (!alt) gegen.push({ weg: { p: c.p, art: c.art, x: c.x, y: c.y } });
+      else if (c.art === 'band') { if (!alt) gegen.push({ weg: { p: c.p, art: c.art, x: c.x, y: c.y } }); }
+      else {
+        // Bänder darunter werden ersetzt; steht etwas anderes im Weg, lehnt die Simulation ab
+        const drunter = (felder(c.art, c.x, c.y, c.dir, c.spiegel) ?? []).map((f) => bei(f % W, Math.floor(f / W))).filter((b) => !!b);
+        if (drunter.every((b) => b!.p === c.p && b!.art === 'band')) {
+          for (const b of drunter) gegen.push({ befehl: setzen(b!) });
+          gegen.push({ weg: { p: c.p, art: c.art, x: c.x, y: c.y } });
+        }
+      }
     }
     if (!gegen.length) return;
     if (!this.offen) {

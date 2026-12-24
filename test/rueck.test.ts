@@ -55,3 +55,15 @@ describe('Rückgängig', () => {
     expect(stand()).toHaveLength(1);
   });
 });
+
+describe('Rückgängig über Bänder', () => {
+  it('gibt alle Bänder unter einer Maschine wieder', () => {
+    const { s, v, tu, zurueck, stand } = spiel();
+    baue(s, 'band', 10, 10, 0); baue(s, 'band', 10, 11, 0);
+    const vorher = stand();
+    v.beginne(); tu({ t: 'place', p: 0, art: 'zerschneider', x: 10, y: 10, dir: 0 });
+    expect(stand()).toEqual(['zerschneider 10,10 0']);
+    zurueck();
+    expect(stand()).toEqual(vorher);
+  });
+});
