@@ -36,6 +36,13 @@ export const EFFEKTE: Record<KlangName, Effekt> = {
   },
 };
 
+/** ein Effekt im Klang des Sets */
+export function spieleEffekt(s: KlangSet, name: KlangName, c: BaseAudioContext, z: AudioNode, t: number, stufe: number) {
+  const eigen = s.eigen?.[name];
+  if (eigen) eigen(c, z, t, stufe);
+  else EFFEKTE[name](s, c, z, t, stufe);
+}
+
 /** ein Takt Musik ab der Zeit t */
 export function takt(s: KlangSet, c: BaseAudioContext, ziel: AudioNode, t: number, nr: number, zufall = Math.random) {
   const { akkorde, flaeche, dazu, takt: lang } = s.musik, akkord = akkorde[nr % akkorde.length];
@@ -129,7 +136,7 @@ export class Klaenge {
   spiele({ name, stufe = 1 }: Klang) {
     const c = this.c;
     if (!c || !this.ton.an || c.state !== 'running' || !this.sperre.frei(name, c.currentTime)) return;
-    EFFEKTE[name](this.set, c, this.effekte, c.currentTime + 0.01, stufe);
+    spieleEffekt(this.set, name, c, this.effekte, c.currentTime + 0.01, stufe);
   }
 
   /** wie viele eigene Maschinen gerade arbeiten, 0 in der Pause */

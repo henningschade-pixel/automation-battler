@@ -4,12 +4,13 @@ import { aktiv, DESIGNS, leseDesign, setzeDesign } from '../src/ansicht/design';
 import { readFileSync } from 'node:fs';
 
 describe('Designs', () => {
-  it('es gibt vier Richtungen mit eigenem Namen', () => {
-    expect(DESIGNS.map((d) => d.name)).toEqual(['Spielerisch', 'Natur', 'Hightech', 'Technik']);
-    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(4);
+  it('es gibt vier Richtungen und das schlichte Aussehen von vorher mit eigenem Namen', () => {
+    expect(DESIGNS.map((d) => d.name)).toEqual(['Spielerisch', 'Natur', 'Hightech', 'Technik', 'Simpel']);
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(5);
   });
   it('die gemerkte Wahl gilt, Unbekanntes wird zu Spielerisch', () => {
     expect(leseDesign('natur')).toBe('natur');
+    expect(leseDesign('simpel')).toBe('simpel');
     for (const t of [null, '', 'neon', 'toString']) expect(leseDesign(t)).toBe('spiel');
   });
   it('umschalten wechselt das aktive Design', () => {

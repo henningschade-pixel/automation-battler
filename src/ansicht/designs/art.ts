@@ -2,7 +2,7 @@
 import type { Art } from '../../sim/raster';
 
 export const KACHEL = 64; // Bildpunkte je Feld in den Vorlagen
-export type DesignId = 'spiel' | 'natur' | 'hightech' | 'technik';
+export type DesignId = 'spiel' | 'natur' | 'hightech' | 'technik' | 'simpel';
 export type C = CanvasRenderingContext2D;
 /** Gebäude mit Gehäuse; Band, Müll, Vortex und Brücke zeichnet jedes Design für sich */
 export type Kasten = Exclude<Art, 'band' | 'untergrund' | 'muell' | 'vortex'>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KlangName } from '../src/ansicht/ereignisse';
-import { EFFEKTE, takt } from '../src/ansicht/klang';
+import { spieleEffekt, takt } from '../src/ansicht/klang';
 import { KLANGSETS } from '../src/ansicht/klangsets';
 import { DESIGNS } from '../src/ansicht/design';
 
@@ -26,7 +26,7 @@ function attrappe() {
 const namen: KlangName[] = ['klick', 'bauen', 'posten', 'abriss', 'drehen', 'nein', 'lieferung', 'forschung', 'stufe', 'gewinn', 'verlust', 'alarm', 'warnung', 'sieg', 'niederlage'];
 const klang = (id: keyof typeof KLANGSETS, name: KlangName) => {
   const a = attrappe();
-  EFFEKTE[name](KLANGSETS[id], a.c, a.ziel, 0, 1);
+  spieleEffekt(KLANGSETS[id], name, a.c, a.ziel, 0, 1);
   return a.quellen.join();
 };
 
@@ -34,8 +34,13 @@ describe('Klangsets', () => {
   it('jedes Design hat seines, mit jedem Effekt', () => {
     for (const d of DESIGNS) for (const n of namen) expect(klang(d.id, n), `${d.id} ${n}`).not.toBe('');
   });
+  it('Simpel klingt wie der erste Entwurf', () => {
+    expect(klang('simpel', 'klick')).toBe('triangle 587');
+    expect(klang('simpel', 'lieferung')).toBe('sine 587,sine 1621');
+    expect(klang('simpel', 'forschung')).toBe('triangle 587,triangle 880,triangle 1175');
+  });
   it('jeder Effekt klingt in jedem Design anders', () => {
-    for (const n of namen) expect(new Set(DESIGNS.map((d) => klang(d.id, n))).size, n).toBe(4);
+    for (const n of namen) expect(new Set(DESIGNS.map((d) => klang(d.id, n))).size, n).toBe(5);
   });
   it('jedes Design hat eigene Musik', () => {
     const musik = DESIGNS.map((d) => {
@@ -44,6 +49,6 @@ describe('Klangsets', () => {
       expect(a.quellen.length).toBeGreaterThan(0);
       return a.quellen.join();
     });
-    expect(new Set(musik).size).toBe(4);
+    expect(new Set(musik).size).toBe(5);
   });
 });
