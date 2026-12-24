@@ -96,7 +96,7 @@ export function raten(art: Art, f: Record<Forschung, number>, spiegel = false): 
   const links = (k: number) => SEITE[spiegel ? 1 - k : k];
   const namen = EINGANG_NAMEN[art] ?? [];
   return {
-    ein: namen.map((name, k) => [namen.length > 1 ? `${name}, ${links(k)}` : name, zahl(rate)]),
+    ein: namen.map((name, k) => [namen.length > 1 ? `${name}, ${links(k)}` : name, zahl(rate * (EINGANG_MENGE[art]?.[k] ?? 1))]),
     // der Zerschneider gibt aus beiden Ausgängen ab
     aus: art === 'zerschneider' ? [['links', zahl(rate)], ['rechts', zahl(rate)]] : [['', zahl(rate)]],
     hinweis: [['Für ein volles Band', `${Math.ceil(band / rate)} Stück`]],

@@ -11,8 +11,8 @@ describe('Raten in der Infokarte', () => {
     expect(r('extraktor', { foerderung: 2 }).aus).toEqual([['', '30']]);
   });
   it('Färber und Stapler: jeder Eingang einzeln mit seiner Seite', () => {
-    expect(r('faerber').ein).toEqual([['Form, links', '12'], ['Farbe, rechts', '12']]);
-    expect(r('faerber', {}, true).ein).toEqual([['Form, rechts', '12'], ['Farbe, links', '12']]);
+    expect(r('faerber').ein).toEqual([['Form, links', '12'], ['Farbe, rechts', '24']]);
+    expect(r('faerber', {}, true).ein).toEqual([['Form, rechts', '12'], ['Farbe, links', '24']]);
     expect(r('stapler')).toMatchObject({ ein: [['Unten, links', '15'], ['Oben, rechts', '15']], aus: [['', '15']] });
   });
   it('Zerschneider: ein Input, zwei Outputs; Maschinen folgen nicht dem Fördertempo', () => {
