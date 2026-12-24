@@ -35,7 +35,7 @@ let abweichungGemeldet = false;
 const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
-  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, satz: sim.satz, teams: sim.teams,
+  t: 'karte', breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, satz: sim.satz, teams: sim.teams,
   vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 

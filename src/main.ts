@@ -9,7 +9,7 @@ import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahla
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
 import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
-import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName } from './ansicht/texte';
+import { ERKLAERUNG, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
@@ -353,7 +353,7 @@ function vorschau() {
     nein = verbot(werkzeug, ...a, l.dir, l.spiegel);
   }
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
-  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
+  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
@@ -949,7 +949,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     teams = m.teams;
     lebt = teams.map(() => true);
     karte.farben = farben(teams);
-    karte.setzeKarte(m.vorkommen, m.loch, m.vortex);
+    karte.setzeKarte(m.vorkommen, m.loch, m.vortex, m.tuerme);
     zeigeNamen();
     baueZiele(m.satz);
     if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);

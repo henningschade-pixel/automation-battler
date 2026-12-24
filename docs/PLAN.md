@@ -12,7 +12,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 | Transport | Förderband, Verteiler, Filter, Brücke, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
 | Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
 | Farben | Rot, Grün, Blau als Anstrich einer Form | Mischfarben, Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
-| Front | Ein Gebäude: der Frontposten | Türme, Belagerer, Front-Regler, farbabhängiger Druck |
+| Front | Ein Gebäude: der Frontposten; dazu feste Türme auf der Karte (Henning, 24.12.2026) | baubare Türme, Belagerer, Front-Regler, farbabhängiger Druck |
 | Forschung | Eine Währung: Forschungspunkte | Bezahlen mit bestimmten Steinen, Transport-Limit |
 
 **Regel für Sonnet:** Was in der rechten Spalte steht, wird nicht gebaut und auch nicht vorbereitet.
@@ -94,6 +94,15 @@ Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
 
 Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 23.12.2026, vorher 8), Reichweite 11, Vortex-Druck 5 (vorher 10) mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
+
+### Türme auf der Karte (Henning, 24.12.2026)
+
+- Türme stehen fest auf der Karte, je eine Zone groß, und sind am Anfang neutral. Auf ihnen kann man nicht bauen, ausgebaute Brücken führen darüber.
+- Wem die Zone gehört, dem gehört der Turm. Er drückt selbst nicht und dehnt kein Gebiet aus.
+- Er dämpft den Druck aller Gegner im Umkreis (auch in deren eigenen Zonen). Mehrere Türme zählen an derselben Stelle nicht doppelt.
+- Ein neutraler Turm fällt wie jede Zone. Ein gehaltener wechselt erst, wenn der Gegner die Zone beansprucht **und** die meisten Nachbarzonen hält.
+- Zwei Türme auf der Mittellinie (zu dritt und viert vier, zwischen den Nachbarn). Im Map-Designer setzbar (höchstens 8).
+- Werte (von Claude gesetzt) in `TURM`: Umkreis 18 Felder, es bleiben 70 % des Drucks, 5 von 8 Nachbarzonen.
 
 ### Forschung im Vortex
 
