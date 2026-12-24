@@ -1,10 +1,13 @@
 // Hauptmenü und Anleitung. Zeichnet nur; was ein Klick bewirkt, bestimmt der Aufrufer.
-import { KI_PROFILE, Profil, Sieg, SIEG } from '../config';
+import { KI_PROFILE, Profil, Sieg, SIEG, ZUFALLSRATEN } from '../config';
+import type { EigeneRaten } from '../sim/werte';
 import type { Gegner, Spieler } from '../protokoll';
 import { aktiv, DESIGNS, DesignId } from './design';
 import type { Ton } from './ereignisse';
 
-export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg; zufallsraten: boolean }
+export interface Wahl { blau: Spieler; rot: Gegner; sieg: Sieg; ratenModus: RatenModus; eigeneRaten: EigeneRaten }
+
+export type RatenModus = 'standard' | 'zufall' | 'manuell';
 
 export interface Lage {
   wahl: Wahl;
@@ -22,7 +25,7 @@ export interface Taten {
   umgeschaltet(): void; // Menü geöffnet oder geschlossen
   starte(wahl: Wahl): void;
   waehleSieg(sieg: Sieg): void;
-  waehleZufallsraten(an: boolean): void;
+  waehleRaten(neu: Partial<Pick<Wahl, 'ratenModus' | 'eigeneRaten'>>): void;
   waehleDesign(id: DesignId): void;
   waehleKarte(name: string): void;
   waehleTon(neu: Partial<Ton>): void;
@@ -98,9 +101,25 @@ const siegWahl = ({ art, wert }: Sieg) => {
   return `<h3>Sieg durch</h3>${auswahl('sieg', 'Sieg durch', art, arten)}${wertWahl}`;
 };
 
-/** Spieloption: ausgeschaltet gelten die gewohnten Takte */
-const ratenWahl = (an: boolean) =>
-  `<h3>Raten</h3><label class="schalter"><input type="checkbox" name="zufallsraten" value="an"${an ? ' checked' : ''}><span>Zufällige Raten</span></label><p class="unter erklaert">${an ? 'Jede Partie lost aus, wie schnell die Gebäude fördern und verarbeiten. Gewohnte Aufbauten passen dann nicht mehr.' : 'Aus: die gewohnten Raten.'}</p>`;
+const MODI: [RatenModus, string, string][] = [
+  ['standard', 'Standard', 'Die gewohnten Raten.'],
+  ['zufall', 'Zufällig', 'Jede Partie lost aus, wie schnell die Gebäude fördern und verarbeiten. Gewohnte Aufbauten passen dann nicht mehr.'],
+  ['manuell', 'Manuell', 'Stück je Minute bei Grundtempo, für alle Seiten gleich.'],
+];
+export const leseModus = (text: string | null): RatenModus => MODI.find(([w]) => w === text)?.[0] ?? 'standard';
+
+const RATEN_NAMEN: Record<keyof EigeneRaten, string> = {
+  extraktor: 'Extraktor', zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', farbe: 'Farbe je Form',
+};
+
+/** Spieloption Raten; die einzelnen Werte sieht man nur bei „Manuell“ */
+const ratenWahl = ({ ratenModus, eigeneRaten }: Wahl) => {
+  const zeilen = Object.entries(RATEN_NAMEN).map(([k, name]) => {
+    const art = k as keyof EigeneRaten;
+    return `<div class="rate"><span>${name}</span><div class="werte" role="radiogroup" aria-label="${name}">${ZUFALLSRATEN[art].map((w) => `<label><input type="radio" name="rate-${art}" value="${w}"${w === eigeneRaten[art] ? ' checked' : ''}><span>${w}</span></label>`).join('')}</div></div>`;
+  });
+  return `<h3>Raten</h3>${auswahl('raten', 'Raten', ratenModus, MODI)}${ratenModus === 'manuell' ? `<div class="raten-eigene">${zeilen.join('')}</div>` : ''}`;
+};
 
 /** Namen stammen aus Dateien: nie ungeschützt ins HTML */
 const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -153,7 +172,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
 
   function partie(lage: Lage) {
     const { wahl, laeuft, raum } = lage;
-    const teile = `${kartenWahl(lage)}${siegWahl(wahl.sieg)}${ratenWahl(wahl.zufallsraten)}`;
+    const teile = `${kartenWahl(lage)}${siegWahl(wahl.sieg)}${ratenWahl(wahl)}`;
     if (raum) return `<div><h2>Spieleinstellungen</h2><p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist. Karten für 2 gegen 2 wählst du im Raum.</p></div>${teile}${fuss()}`;
     return `<h2>Neue Partie</h2>
       <h3>Gegner</h3>${auswahl('gegner', 'Gegner', gegnerWahl(lage), gegner)}
@@ -168,7 +187,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ${farbe('rot', 'Rot')}
       ${kartenWahl(lage)}
       ${siegWahl(lage.wahl.sieg)}
-      ${ratenWahl(lage.wahl.zufallsraten)}
+      ${ratenWahl(lage.wahl)}
       ${fuss(knopf('duellStart', 'Duell starten', 'haupt gross'))}`;
   }
 
@@ -219,8 +238,8 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   blatt.addEventListener('change', (e) => {
     const { name, value } = e.target as HTMLInputElement;
     if (name === 'karte') return t.waehleKarte(value);
-    if (name === 'zufallsraten') {
-      t.waehleZufallsraten((e.target as HTMLInputElement).checked);
+    if (name === 'raten' || name.startsWith('rate-')) {
+      t.waehleRaten(name === 'raten' ? { ratenModus: value as RatenModus } : { eigeneRaten: { ...t.lage().wahl.eigeneRaten, [name.slice(5)]: +value } });
       return maleMitFokus(name, value);
     }
     if (name === 'gegner' || name === 'blau' || name === 'rot') angeklickt[name] = value;
@@ -251,9 +270,9 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     if (tat === 'haupt' || tat === 'partie' || tat === 'duell' || tat === 'einstellungen' || tat === 'hilfe') return zeige(tat);
     // die Wahl lesen, bevor das Menü schließt
     const lage = t.lage();
-    const { sieg, zufallsraten } = lage.wahl;
-    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gegnerWahl(lage), sieg, zufallsraten }
-      : tat === 'duellStart' ? { blau: duellWahl('blau', lage), rot: duellWahl('rot', lage), sieg, zufallsraten } : null;
+    const { sieg, ratenModus, eigeneRaten } = lage.wahl;
+    const w: Wahl | null = tat === 'start' ? { blau: 'mensch', rot: gegnerWahl(lage), sieg, ratenModus, eigeneRaten }
+      : tat === 'duellStart' ? { blau: duellWahl('blau', lage), rot: duellWahl('rot', lage), sieg, ratenModus, eigeneRaten } : null;
     zu();
     if (w) t.starte(w);
     else if (tat === 'online') t.online();

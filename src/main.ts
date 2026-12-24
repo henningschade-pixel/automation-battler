@@ -11,7 +11,7 @@ import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
 import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
 import { Klaenge } from './ansicht/klang';
-import { baueMenue, leseSieg, siegSatz, Wahl } from './ansicht/menue';
+import { baueMenue, leseModus, leseSieg, siegSatz, Wahl } from './ansicht/menue';
 import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
@@ -28,7 +28,7 @@ import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/rast
 import { bauverbot } from './sim/regeln';
 import { zoneVon } from './sim/gebiet';
 import { untergrundWeg } from './sim/transport';
-import { STANDARD, Werte } from './sim/werte';
+import { liesRaten, RatenOption, STANDARD, Werte } from './sim/werte';
 
 declare const __BUILD__: string;
 
@@ -832,13 +832,13 @@ function setzeZurueck() {
 function starte() {
   if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
-  const { blau, rot, sieg, zufallsraten } = wahl;
+  const { blau, rot, sieg } = wahl;
   const eigene = lasttest() ? undefined : meineKarte();
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') waehle(null);
   zeigeNamen();
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
-  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene, zufallsraten });
+  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene, raten: ratenOption() });
   setzeTempo(1);
 }
 
@@ -848,23 +848,29 @@ const wahl: Wahl = {
   blau: (localStorage.getItem('neu-blau') as Spieler) || 'mensch',
   rot: (localStorage.getItem('neu-rot') as Gegner) || 'normal',
   sieg: leseSieg(localStorage.getItem('neu-sieg')),
-  zufallsraten: localStorage.getItem('neu-zufallsraten') === '1',
+  ratenModus: leseModus(localStorage.getItem('neu-raten')),
+  eigeneRaten: liesRaten(JSON.parse(localStorage.getItem('neu-eigene-raten') ?? 'null')),
 };
 let siegPartie: Sieg = wahl.sieg; // was in der laufenden Partie gilt
 function waehleSieg(sieg: Sieg) {
   wahl.sieg = sieg;
   localStorage.setItem('neu-sieg', JSON.stringify(sieg));
 }
-function waehleZufallsraten(an: boolean) {
-  wahl.zufallsraten = an;
-  localStorage.setItem('neu-zufallsraten', an ? '1' : '0');
+function waehleRaten(neu: Partial<Pick<Wahl, 'ratenModus' | 'eigeneRaten'>>) {
+  Object.assign(wahl, neu);
+  localStorage.setItem('neu-raten', wahl.ratenModus);
+  localStorage.setItem('neu-eigene-raten', JSON.stringify(wahl.eigeneRaten));
+}
+/** was die Simulation aus der Wahl macht */
+function ratenOption(): RatenOption | undefined {
+  return wahl.ratenModus === 'zufall' ? 'zufall' : wahl.ratenModus === 'manuell' ? wahl.eigeneRaten : undefined;
 }
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
   lage: () => ({ ton, wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
-  waehleZufallsraten,
+  waehleRaten,
   waehleDesign,
   waehleKarte,
   waehleTon,
@@ -996,7 +1002,7 @@ function zeigeLobby(zeigen = false) {
   if (MP.started) { if (!$('online').hidden) raumFenster(); else if (mpFehlende().length) raumFenster(); return; }
   if (!zeigen && !(lobbyOffen && !$('online').hidden)) return;
   menue.zu();
-  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg) + (wahl.zufallsraten ? ' Mit zufälligen Raten.' : ''), toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
+  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg) + ({ standard: '', zufall: ' Mit zufälligen Raten.', manuell: ' Mit eigenen Raten.' })[wahl.ratenModus], toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
   lobbyOffen = true;
 }
 /** neue oder neu aufgebaute Online-Partie */
@@ -1113,7 +1119,7 @@ waehle(null);
 zeigeRichtung();
 mpInit({
   sieg: () => wahl.sieg,
-  zufallsraten: () => wahl.zufallsraten,
+  raten: ratenOption,
   karte: (teams) => { const n = vortexeFuer(teams); return n ? meineKarte(n) : undefined; },
   worker: (m) => worker.postMessage(m),
   status,

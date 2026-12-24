@@ -7,15 +7,15 @@ import type { Landkarte } from './sim/landkarte';
 import type { Art } from './sim/raster';
 import type { Satz } from './sim/satz';
 import type { Befehl } from './sim/sim';
-import type { Werte } from './sim/werte';
+import type { RatenOption, Werte } from './sim/werte';
 
 export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte; zufallsraten?: boolean }
+  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte; raten?: RatenOption }
   // Online-Partie
-  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean; zufallsraten?: boolean }
+  | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean; raten?: RatenOption }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
   | { t: 'fern'; c: unknown; p: number; wer: number } // beim Gastgeber: Befehl eines Gasts
   | { t: 'da'; fehlt: number[] } // beim Gastgeber: Plätze, deren Mensch gerade nicht verbunden ist

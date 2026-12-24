@@ -4,6 +4,7 @@ import type { Sieg } from '../config';
 // need (ab Tick n erneut), desync (Prüfsumme weicht ab → Neuaufbau), bye.
 // Die Partie liegt im Speicher des Browsers, damit sie nach dem Neuladen weitergeht.
 import type { Profil } from '../config';
+import type { RatenOption } from '../sim/werte';
 import type { AnWorker, VonWorker } from '../protokoll';
 import { Landkarte, pruefeKarte } from '../sim/landkarte';
 import type { Eintrag, Rahmen } from './gleichlauf';
@@ -21,7 +22,7 @@ export interface Partie {
   seed: number;
   sieg?: Sieg; // Wahl des Gastgebers
   karte?: Landkarte; // Karte des Gastgebers, ohne die Standardkarte
-  zufallsraten?: boolean; // Wahl des Gastgebers
+  raten?: RatenOption; // Wahl des Gastgebers
   kennung: string; // wer ich bin, auch nach dem Neuladen
   name: string;
   lobby: Lobby; // beim Gast: die zuletzt gemeldete
@@ -58,7 +59,7 @@ export interface Hooks {
   /** gewählte Karte für diese Aufstellung; fehlt sie, gilt die Standardkarte */
   karte?(teams: readonly number[]): Landkarte | undefined;
   /** Spieloption „Zufällige Raten“ */
-  zufallsraten?(): boolean;
+  raten?(): RatenOption | undefined;
 }
 
 const KEY = 'abattler-neu-mp';
@@ -134,16 +135,16 @@ function zumWorker(rolle: 'gastgeber' | 'gast', log: Eintrag[], upTo: number, te
   gen++;
   H.start();
   const m = MP!;
-  H.worker({ t: 'netz', rolle, seed: m.seed, log, upTo, tempo, sieg: m.sieg, karte: m.karte, zufallsraten: m.zufallsraten, wer: m.wer, ich: m.ich, mitglied: mpMitglied(), fehlt: rolle === 'gastgeber' ? fehltAn() : [], zuschauer: m.zuschauer });
+  H.worker({ t: 'netz', rolle, seed: m.seed, log, upTo, tempo, sieg: m.sieg, karte: m.karte, raten: m.raten, wer: m.wer, ich: m.ich, mitglied: mpMitglied(), fehlt: rolle === 'gastgeber' ? fehltAn() : [], zuschauer: m.zuschauer });
 }
 
-export interface Gespeichert { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg; karte?: Landkarte; zufallsraten?: boolean; wer: Aufstellung; ich: number; kennung: string }
+export interface Gespeichert { code: string; host: boolean; seed: number; log: Eintrag[]; upTo: number; sieg?: Sieg; karte?: Landkarte; raten?: RatenOption; wer: Aufstellung; ich: number; kennung: string }
 
 function save() {
   if (!MP?.started) return;
-  const { code, host, seed, log, upTo, sieg, karte, zufallsraten, wer, ich, kennung } = MP;
+  const { code, host, seed, log, upTo, sieg, karte, raten, wer, ich, kennung } = MP;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, karte, zufallsraten, wer, ich, kennung, ts: Date.now(), v: BUILD }));
+    localStorage.setItem(KEY, JSON.stringify({ code, host, seed, log, upTo, sieg, karte, raten, wer, ich, kennung, ts: Date.now(), v: BUILD }));
   } catch { /* Speicher voll oder gesperrt: dann ohne Wiederaufnahme */ }
 }
 export function mpForget() {
@@ -297,7 +298,7 @@ function gastEmpfang(on: Empfang) {
     m.seed = d.seed;
     m.sieg = d.sieg;
     m.karte = pruefeKarte(d.karte) ?? undefined;
-    m.zufallsraten = !!d.zufallsraten;
+    m.raten = d.raten;
     m.wer = d.wer;
     m.ich = d.ich;
     m.upTo = d.upTo;
@@ -341,7 +342,7 @@ export function mpStart(): string | null {
   setzeSitz(fabrikVon(wer, m.kennung));
   m.sieg = H.sieg?.();
   m.karte = H.karte?.(wer.teams);
-  m.zufallsraten = H.zufallsraten?.();
+  m.raten = H.raten?.();
   begin(neuerSeed());
   for (const wen of m.gaeste.keys()) sendStart(wen);
   return null;
@@ -382,7 +383,7 @@ export function mpTeam(team: number) {
 function sendStart(an: string) {
   const m = MP!, k = m.gaeste.get(an);
   if (!k) return;
-  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, karte: m.karte, zufallsraten: m.zufallsraten, wer: m.wer, ich: fabrikVon(m.wer, k), log: m.log, upTo: m.upTo, tempo: m.tempo }, an);
+  emit('start', { v: BUILD, seed: m.seed, sieg: m.sieg, karte: m.karte, raten: m.raten, wer: m.wer, ich: fabrikVon(m.wer, k), log: m.log, upTo: m.upTo, tempo: m.tempo }, an);
 }
 function sendFrom(from: number, an: string) {
   const m = MP!;
@@ -430,7 +431,7 @@ export function mpRestart() {
   if (!MP?.host || !MP.started) return;
   MP.sieg = H.sieg?.();
   MP.karte = H.karte?.(MP.wer.teams);
-  MP.zufallsraten = H.zufallsraten?.();
+  MP.raten = H.raten?.();
   begin(neuerSeed());
   for (const wen of MP.gaeste.keys()) sendStart(wen);
 }
@@ -506,7 +507,7 @@ export async function mpResume() {
   if (!sv.host) return mpJoin(sv.code);
   H.status(raum(sv.code), '<p>Partie wird fortgesetzt …</p>', [abbrechen]);
   if (!(await open(sv.code, true))) return;
-  Object.assign(MP!, { sieg: sv.sieg, karte: pruefeKarte(sv.karte) ?? undefined, zufallsraten: !!sv.zufallsraten, wer: sv.wer });
+  Object.assign(MP!, { sieg: sv.sieg, karte: pruefeKarte(sv.karte) ?? undefined, raten: sv.raten, wer: sv.wer });
   setzeSitz(fabrikVon(sv.wer, sv.kennung));
   begin(sv.seed, sv.log, sv.upTo, 0); // fortgesetzte Partie startet angehalten
   H.status(raum(sv.code), `<p>Die Partie ist wiederhergestellt und angehalten. Deine Mitspieler verbinden sich von selbst wieder oder geben den Code erneut ein.</p><p class="code">${sv.code.toUpperCase()}</p>`, [{ text: 'Weiter', wichtig: true, tu: () => H.status(null) }]);

@@ -9,6 +9,7 @@ import { istMaschine, lage } from './sim/lage';
 import type { Landkarte } from './sim/landkarte';
 import { H, nachbar, W } from './sim/raster';
 import { Sim } from './sim/sim';
+import type { RatenOption } from './sim/werte';
 
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
 const PROBE = 10 * TICKS_PRO_SEKUNDE; // Abstand der Punkte im Gebietsverlauf
@@ -71,18 +72,18 @@ function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   rest = 0;
   ich = m.ich;
   mitglied = m.mitglied;
-  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte, m.wer, m.zufallsraten) : null;
-  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte, m.wer, m.zufallsraten) : null;
+  gast = m.rolle === 'gast' ? new Gast(m.seed, m.log, m.upTo, m.sieg, m.karte, m.wer, m.raten) : null;
+  gastgeber = m.rolle === 'gastgeber' ? new Gastgeber(m.seed, m.log, m.upTo, proben, m.sieg, m.karte, m.wer, m.raten) : null;
   sim = (gast ?? gastgeber)!.sim;
   meldeKarte();
 }
 
-function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg, karte?: Landkarte, zufallsraten?: boolean) {
+function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sieg, karte?: Landkarte, raten?: RatenOption) {
   gast = gastgeber = null;
   ich = 0;
   frisch();
   // der Lasttest ist eine Werkbank ohne Gebiet und Gegner
-  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg, karte, zufallsraten });
+  sim = new Sim(seed, last ? { frei: true } : { uebung: rot === 'uebung', wechselnd: true, sieg, karte, raten });
   zuschauen = !last && blau !== 'mensch';
   kis = [];
   if (zuschauen) kis.push(new KI(0, blau as Profil));
@@ -186,7 +187,7 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.zufallsraten);
+  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.raten);
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') fehlt = m.fehlt;
