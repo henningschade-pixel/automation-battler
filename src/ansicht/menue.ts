@@ -60,12 +60,13 @@ export function leseSieg(text: string | null): Sieg {
 }
 
 const TASTEN: [string[], string][] = [
-  [['1–0', 'Q'], 'Gebäude wählen'],
+  [['1–0'], 'Gebäude wählen'],
   [['R'], 'drehen'],
   [['M'], 'spiegeln'],
   [['Maus halten'], 'links baut Feld für Feld; rechts wählt Werkzeug oder Auswahl ab, sonst reißt es ab'],
   [['X'], 'Abreißen-Werkzeug'],
   [['C'], 'beim Bandziehen: Anker setzen (Rücktaste nimmt ihn zurück)'],
+  [['E', 'Q'], 'beim Bandziehen: Band anheben (E) und wieder absenken (Q), eine Brücke'],
   [['Umschalt'], 'links ziehen wählt mehrere oder nimmt dazu (C kopiert, Entf löscht), rechts ziehen nimmt aus der Auswahl; ohne Auswahl reißt es das Rechteck ab'],
   [['Strg', 'Z'], 'Bauen und Abreißen rückgängig'],
   [['V'], 'Auswahl-Werkzeug'],
@@ -134,7 +135,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
         <p>${siegSatz(sieg)}</p>
         <p>Mit mehreren Spielern scheidet aus, wessen Vortex fällt. Es gewinnt, wer als Letzter steht, oder das Team mit dem meisten Gebiet. Verbündete drücken gemeinsam und dürfen beieinander bauen.</p>
-        <p>Die dunklen Löcher in der Karte lassen sich nicht bebauen. Hinüber kommst du erst mit einer ausgebauten Brücke, außen herum geht es immer.</p>
+        <p>Die dunklen Löcher in der Karte lassen sich nicht bebauen. Hinüber kommst du erst mit einer ausgebauten Brücke (beim Bandziehen E und Q).</p>
         <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>`,
       formen: laeuft ? `<p class="unter">So entstehen die Zielformen dieser Partie:</p><ol class="rezepte">${rezepte()}</ol>` : '<p>Jede Partie lost neue Zielformen aus. Die Bauschritte findest du im Spiel hier oder mit einem Klick auf eine Zielform oben links.</p>',
       tasten: `<dl class="tasten">${TASTEN.map(([k, text]) => `<dt>${k.map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${text}</dd>`).join('')}</dl>`,

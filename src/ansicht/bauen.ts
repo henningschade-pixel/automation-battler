@@ -68,3 +68,31 @@ export function zulauf(dir: number, liefert: (richtungDerWare: number) => boolea
 /** Seiten, von denen Ware zusätzlich einmündet (Laufrichtung der Ware); der Zulauf z selbst ist schon gezeichnet */
 export const muendungen = (dir: number, z: number, liefert: (richtungDerWare: number) => boolean): number[] =>
   [(dir + 1) % 4, (dir + 3) % 4].filter((d) => d !== z && liefert(d));
+
+/** angehobenes Stück eines Zugs: E setzt an, Q setzt ab; ohne ab reicht es bis zum Ende des Zugs */
+export interface Hub { an: [number, number]; ab: [number, number] | null }
+export interface Bruecke { x0: number; y0: number; x1: number; y1: number; dir: number; einDir: number }
+
+/** Ein Zug mit angehobenen Stücken: am Boden Bänder, dazwischen je eine Brücke */
+export function planeZug(weg: [number, number][], hube: Hub[], dirEinzeln: number, bei: Belegung): { stuecke: Stueck[]; bruecken: Bruecke[] } {
+  const stuecke: Stueck[] = [], bruecken: Bruecke[] = [];
+  const richtung = (i: number) => nach(weg[i + 1][0] - weg[i][0], weg[i + 1][1] - weg[i][1]);
+  const stelle = ([x, y]: [number, number], ab: number) => weg.findIndex((f, i) => i >= ab && f[0] === x && f[1] === y);
+  let von = 0; // hier beginnt das nächste Stück am Boden
+  const boden = (bis: number, vorn: boolean, hinten: boolean) => {
+    const teil = weg.slice(von, bis + 1), schaechte = [vorn && teil[0], hinten && teil[teil.length - 1]];
+    stuecke.push(...planeBaender(teil, dirEinzeln, bei).filter((s) => !schaechte.some((f) => f && f[0] === s.x && f[1] === s.y)));
+  };
+  for (const h of hube) {
+    const a = stelle(h.an, bruecken.length ? von + 1 : 0), e = a < 0 ? -1 : h.ab ? stelle(h.ab, a + 1) : weg.length - 1;
+    if (a < 0 || e <= a) continue;
+    boden(a, bruecken.length > 0, true);
+    bruecken.push({
+      x0: weg[a][0], y0: weg[a][1], x1: weg[e][0], y1: weg[e][1],
+      einDir: richtung(a > 0 ? a - 1 : a), dir: richtung(e < weg.length - 1 ? e : e - 1),
+    });
+    von = e;
+  }
+  boden(weg.length - 1, bruecken.length > 0, false);
+  return { stuecke, bruecken };
+}

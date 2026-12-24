@@ -45,7 +45,11 @@ export class Verlauf {
         const [ein, aus] = b.einstieg ? [b, o] : [o, b];
         gegen.push({ befehl: { t: 'dig', p: b.p, x0: ein.x, y0: ein.y, x1: aus.x, y1: aus.y, dir: aus.dir, einDir: ein.dir } });
       }
-    } else if (c.t === 'dig') gegen.push({ weg: { p: c.p, art: 'untergrund', x: c.x0, y: c.y0 } });
+    } else if (c.t === 'dig') {
+      // die Schächte ersetzen eigene Bänder: die kommen beim Zurücknehmen wieder
+      for (const b of [bei(c.x0, c.y0), bei(c.x1, c.y1)]) if (b?.p === c.p && b.art === 'band') gegen.push({ befehl: setzen(b) });
+      gegen.push({ weg: { p: c.p, art: 'untergrund', x: c.x0, y: c.y0 } });
+    }
     else {
       const alt = bei(c.x, c.y), eigen = alt?.p === c.p ? alt : undefined;
       if (c.art === 'band' && eigen?.art === 'band') { // nur umgedreht

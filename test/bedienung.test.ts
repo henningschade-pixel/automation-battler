@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drehe, kopiere, spiegle, kombiniere, strecke, waehleAus } from '../src/ansicht/auswahl';
-import { muendungen, planeBaender, wegUeber, kurveVon } from '../src/ansicht/bauen';
+import { muendungen, planeBaender, planeZug, wegUeber, kurveVon } from '../src/ansicht/bauen';
 import { lageText } from '../src/ansicht/texte';
 import type { BauBild } from '../src/protokoll';
 import { code, parse } from '../src/sim/formen';
@@ -172,5 +172,34 @@ describe('Auswahl mit Umschalt', () => {
     expect([...kombiniere(bisher, [2, 3], 'dazu')]).toEqual([1, 2, 3]);
     expect([...kombiniere(bisher, [2, 3], 'weg')]).toEqual([1]);
     expect([...kombiniere(bisher, [3], 'neu')]).toEqual([3]);
+  });
+});
+
+describe('Band anheben und absenken (E und Q)', () => {
+  const weg: [number, number][] = [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]];
+  const nichts = () => undefined;
+
+  it('legt am Boden Bänder und dazwischen eine Brücke', () => {
+    const p = planeZug(weg, [{ an: [2, 1], ab: [4, 1] }], 0, nichts);
+    expect(p.stuecke.map((s) => s.x)).toEqual([1, 5, 6]);
+    expect(p.bruecken).toEqual([{ x0: 2, y0: 1, x1: 4, y1: 1, dir: 0, einDir: 0 }]);
+  });
+
+  it('senkt am Ende des Zugs von selbst ab', () => {
+    const p = planeZug(weg, [{ an: [4, 1], ab: null }], 0, nichts);
+    expect(p.stuecke.map((s) => s.x)).toEqual([1, 2, 3]);
+    expect(p.bruecken[0]).toMatchObject({ x0: 4, x1: 6, dir: 0 });
+  });
+
+  it('kann mehrmals anheben, auch direkt am Anfang, und über ein Band hinweg', () => {
+    const quer = (x: number) => (x === 3 ? { art: 'band', dir: 1 } : undefined);
+    const p = planeZug(weg, [{ an: [1, 1], ab: [2, 1] }, { an: [2, 1], ab: [4, 1] }], 0, quer);
+    expect(p.bruecken.map((b) => [b.x0, b.x1])).toEqual([[1, 2]]); // ein Schacht kann nicht beides sein
+    const q = planeZug(weg, [{ an: [2, 1], ab: [4, 1] }], 0, quer);
+    expect(q.stuecke.every((s) => s.ok)).toBe(true);
+  });
+
+  it('übergeht ein Anheben, das nicht mehr auf dem Weg liegt', () => {
+    expect(planeZug(weg, [{ an: [9, 9], ab: null }], 0, nichts).bruecken).toEqual([]);
   });
 });
