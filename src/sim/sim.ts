@@ -3,7 +3,7 @@ import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TIC
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
-import { lochKarte, vorkommenKarte, vorlageFuer } from './karte';
+import { lochKarte, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
 import { kartenInhalt, kartePasst, Landkarte } from './landkarte';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, DX, DY, felder, gegen, H, inKarte, richtung, setzeMasse, W } from './raster';
@@ -100,6 +100,8 @@ export class Sim {
   tick = 0;
   vorkommen: number[];
   loch: Uint8Array;
+  /** linke obere Ecke je Turm; seine Felder sind wie ein Loch nicht bebaubar */
+  readonly tuerme: readonly (readonly [number, number])[];
   /** linke obere Ecke des Vortex je Seite */
   private readonly lagen: [number, number][];
   private readonly eigeneKarte: boolean;
@@ -151,6 +153,9 @@ export class Sim {
     this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);
     const inhalt = karte && kartenInhalt(karte, this.satz);
     this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte(n4);
+    this.tuerme = opt.ohneVorkommen ? [] : karte ? karte.tuerme ?? [] : turmLagen(n4);
+    const n3 = GEBIET.zone;
+    for (const [x, y] of this.tuerme) for (let j = 0; j < n3; j++) for (let i = 0; i < n3; i++) this.loch[(y + j) * W + x + i] = 1;
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
     for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);

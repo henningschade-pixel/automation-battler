@@ -57,6 +57,12 @@ describe('neue Standardkarten', () => {
           for (const [a, b] of bilder) if (k.felder[b * k.breite + a] !== c) throw new Error(`ungleich bei ${x},${y}`);
         }
     });
+    it('hat schwächende Türme, für alle Plätze gleich weit', () => {
+      const t = k.tuerme!;
+      expect(t.length).toBe(k.vortex.length);
+      const nah = k.vortex.map(([vx, vy]) => Math.min(...t.map(([x, y]) => (x - vx) ** 2 + (y - vy) ** 2)));
+      expect(new Set(nah).size).toBe(1);
+    });
     it('hat Gräben, die erst eine ausgebaute Brücke überwindet', () => {
       expect(k.felder).toContain('#');
     });

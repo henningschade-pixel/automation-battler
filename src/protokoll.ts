@@ -76,7 +76,7 @@ export interface Auswertung {
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[] }
+  | { t: 'karte'; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[] }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';

@@ -1,7 +1,7 @@
 // Die mitgelieferten Karten, im Format des Map-Designers. Beschrieben ist je der Teil des ersten blauen Vortex,
 // der Rest entsteht durch die Symmetrie. Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter
-// draußen, Stern und Grün klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken.
-import { gegenstuecke, Landkarte, LOCH, neueKarte, setzeVortex, Symmetrie, Zeichen } from './landkarte';
+// draußen, Stern und Grün klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken. Dazu schwächende Türme zwischen den Seiten.
+import { gegenstuecke, Landkarte, LOCH, neueKarte, setzeTurm, setzeVortex, Symmetrie, Zeichen } from './landkarte';
 
 interface Stift {
   /** rundes Vorkommen, Radius wie in KARTE: 4 ≈ 30 Extraktoren, 2,5 ≈ 13, 2 ≈ 10, 1 ≈ 4 */
@@ -9,6 +9,8 @@ interface Stift {
   loch(x: number, y: number, breit: number, hoch: number): void;
   /** Ringgraben um (x, y), innen ragt bis |dx|, |dy| <= innen */
   insel(x: number, y: number, innen: number, breit: number): void;
+  /** neutraler Turm, linke obere Ecke auf dem Zonenraster */
+  turm(x: number, y: number): void;
 }
 
 function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie, vortexe: 2 | 4, vortex: [number, number], male: (s: Stift) => void): Landkarte {
@@ -21,7 +23,9 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
   const loch = (x: number, y: number, b: number, h: number) => {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + b; i++) setze(i, j, LOCH);
   };
+  const tuerme: [number, number][] = [];
   male({
+    turm: (x, y) => tuerme.push([x, y]),
     vorkommen(z, x, y, r) {
       for (let j = Math.ceil(y - r); j <= y + r; j++)
         for (let i = Math.ceil(x - r); i <= x + r; i++) if ((i - x) ** 2 + (j - y) ** 2 <= r * r) setze(i, j, z);
@@ -36,6 +40,7 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
     },
   });
   k.felder = felder.join('');
+  for (const [x, y] of tuerme) setzeTurm(k, x, y);
   return k;
 }
 
@@ -51,6 +56,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.loch(34, 24, 2, 24);
     s.vorkommen('r', 32, 61, 2.5);
     s.insel(32, 61, 6, 2);
+    s.turm(57, 9);
   }),
   // ein Fluss teilt die Karte, hinüber führen zwei Furten: oder man baut Brücken
   baue('Der Graben', 192, 108, 'dreh', 2, [21, 51], (s) => {
@@ -66,6 +72,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(40, 90, 8, 2);
     s.vorkommen('b', 72, 16, 2.5);
     s.insel(72, 16, 8, 3);
+    s.turm(87, 18);
   }),
   // lange Gräben teilen drei Bahnen: außen Rot und Blau, in der Mitte Stern und Grün
   baue('Drei Bahnen', 168, 108, 'dreh', 2, [18, 51], (s) => {
@@ -81,6 +88,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(66, 12, 5, 2);
     s.vorkommen('r', 80, 94, 2);
     s.insel(80, 94, 5, 3);
+    s.turm(81, 39);
   }),
   // Stern und Grün liegen reichlich in einer ummauerten Mitte mit Zugang von oben und unten
   baue('Die Festung', 192, 120, 'dreh', 2, [24, 57], (s) => {
@@ -97,6 +105,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(82, 14, 6, 2);
     s.vorkommen('r', 36, 102, 2.5);
     s.insel(36, 102, 6, 3);
+    s.turm(93, 48); // innerhalb der Mauern
   }),
   // zwei gegen zwei: die Verbündeten teilen sich die Vorkommen an ihrer gemeinsamen Flanke
   baue('Flanken (2 gegen 2)', 192, 144, 'kreuz', 4, [21, 33], (s) => {
@@ -112,6 +121,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(82, 11, 5, 2);
     s.vorkommen('r', 22, 63, 2);
     s.insel(22, 63, 5, 3);
+    s.turm(81, 45);
   }),
   // zwei gegen zwei um eine Insel in der Mitte: an Land liegt wenig Stern und Grün, auf der Insel viel
   baue('Mittelinsel (2 gegen 2)', 216, 156, 'kreuz', 4, [21, 36], (s) => {
@@ -128,5 +138,6 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.loch(82, 61, 3, 9);
     s.vorkommen('b', 90, 14, 2.5);
     s.insel(90, 14, 6, 3);
+    s.turm(96, 27);
   }),
 ];

@@ -12,7 +12,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 | Transport | Förderband, Verteiler, Filter, Brücke, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
 | Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
 | Farben | Rot, Grün, Blau als Anstrich einer Form | Mischfarben, Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
-| Front | Ein Gebäude: der Frontposten | Türme, Belagerer, Front-Regler, farbabhängiger Druck |
+| Front | Ein Gebäude: der Frontposten; dazu feste Türme auf der Karte (Henning, 24.12.2026) | baubare Türme, Belagerer, Front-Regler, farbabhängiger Druck |
 | Forschung | Eine Währung: Forschungspunkte | Bezahlen mit bestimmten Steinen, Transport-Limit |
 
 **Regel für Sonnet:** Was in der rechten Spalte steht, wird nicht gebaut und auch nicht vorbereitet.
@@ -95,6 +95,15 @@ Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von
 
 Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 23.12.2026, vorher 8), Reichweite 11, Vortex-Druck 5 (vorher 10) mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
 
+### Türme auf der Karte (Henning, 24.12.2026)
+
+- Türme stehen fest auf der Karte, je eine Zone groß, und sind am Anfang neutral. Auf ihnen kann man nicht bauen, ausgebaute Brücken führen darüber.
+- Wem die Zone gehört, dem gehört der Turm. Er drückt selbst nicht und dehnt kein Gebiet aus.
+- Er dämpft den Druck aller Gegner im Umkreis (auch in deren eigenen Zonen). Mehrere Türme zählen an derselben Stelle nicht doppelt.
+- Ein neutraler Turm fällt wie jede Zone. Ein gehaltener wechselt erst, wenn der Gegner die Zone beansprucht **und** die meisten Nachbarzonen hält.
+- Zwei Türme auf der Mittellinie (zu dritt und viert vier, zwischen den Nachbarn). Im Map-Designer setzbar (höchstens 8).
+- Werte (von Claude gesetzt) in `TURM`: Umkreis 18 Felder, es bleiben 70 % des Drucks, 5 von 8 Nachbarzonen.
+
 ### Forschung im Vortex
 
 Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Jeder Pfad hat wie die Formen fünf Stufen, also Start und vier Käufe (Henning, 24.12.2026). Alle Kosten sind Startwerte für das spätere Balancing.
@@ -131,7 +140,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 **Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in allen Startgebieten.
 
-**Neue Standardkarten (Henning, 24.12.2026):** hauptsächlich eins gegen eins, einige für zwei gegen zwei mit eigenen Fabriken; im Map-Designer abrufbar und beim Start wählbar. Sie liegen in `src/sim/vorlagen.ts` im Format des Map-Designers: „Kurzes Duell“, „Der Graben“, „Drei Bahnen“, „Die Festung“ sowie „Flanken“ und „Mittelinsel“ (2 gegen 2). Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter draußen, Stern und Grün klein und weit vorn (Spätspiel), dazu Gräben für die Brücken-Ausbauten.
+**Neue Standardkarten (Henning, 24.12.2026):** hauptsächlich eins gegen eins, einige für zwei gegen zwei mit eigenen Fabriken; im Map-Designer abrufbar und beim Start wählbar. Sie liegen in `src/sim/vorlagen.ts` im Format des Map-Designers: „Kurzes Duell“, „Der Graben“, „Drei Bahnen“, „Die Festung“ sowie „Flanken“ und „Mittelinsel“ (2 gegen 2). Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter draußen, Stern und Grün klein und weit vorn (Spätspiel), dazu Gräben für die Brücken-Ausbauten und je Spieler ein schwächender Turm zwischen den Seiten.
 
 **Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
