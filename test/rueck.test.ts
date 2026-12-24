@@ -67,3 +67,15 @@ describe('Rückgängig über Bänder', () => {
     expect(stand()).toEqual(vorher);
   });
 });
+
+describe('Rückgängig nach einer Brücke', () => {
+  it('gibt die Bänder unter den Schächten wieder', () => {
+    const { s, v, tu, zurueck, stand } = spiel();
+    baue(s, 'band', 10, 10, 0); baue(s, 'band', 12, 10, 0);
+    const vorher = stand();
+    v.beginne(); tu({ t: 'dig', p: 0, x0: 10, y0: 10, x1: 12, y1: 10, dir: 0 });
+    expect(stand()).toHaveLength(2);
+    zurueck();
+    expect(stand()).toEqual(vorher);
+  });
+});

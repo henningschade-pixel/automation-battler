@@ -4,7 +4,7 @@ import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
-import { Anker, kurveVon, planeBaender, wegUeber, zulauf } from './ansicht/bauen';
+import { Anker, Hub, kurveVon, planeZug, wegUeber, zulauf } from './ansicht/bauen';
 import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -42,7 +42,7 @@ let lebt = [true, true];
 type Werkzeug = Art | 'abriss' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
-  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', 'Q', 'Filter'], ['untergrund', '4', 'Brücke'], ['muell', '5', 'Müll']],
+  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['filter', '4', 'Filter'], ['muell', '5', 'Müll']],
   [['zerschneider', '6', 'Zerschneider'], ['rotor', '7', 'Rotor'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
   [['posten', '0', 'Frontposten']],
   [['auswahl', 'V', 'Auswahl'], ['abriss', 'X', 'Abreißen'], ['sperre', 'L', 'Sperren']],
@@ -58,13 +58,12 @@ let werkzeug: Werkzeug = null;
 let dir = 0;
 let maus: [number, number] | null = null; // Feld unter der Maus
 // laufender Bandzug: Start und weitere Anker; xZuerst gilt für das Stück ab dem letzten Anker
-let zug: { anker: Anker[]; xZuerst: boolean | null } | null = null;
+let zug: { anker: Anker[]; xZuerst: boolean | null; hube: Hub[] } | null = null;
 let spiegel = false; // neue Maschinen mit dem zweiten Feld links
 let filterWahl = 0; // was neue Filter durchlassen, 0 = Zielformen
 let rahmen: [number, number] | null = null; // Ecke, an der das Auswahlrechteck begonnen hat
 let auswahl = new Set<number>();
 let vorlage: Vorlage | null = null; // Kopie an der Maus
-let einstieg: [number, number] | null = null; // gesetzter, noch nicht gegrabener Untergrund-Einstieg
 let abreissen = false;
 let bauen = false; // linke Taste gehalten: auf jedem neuen Feld wird gebaut
 let wahlart: Wahlart = 'neu'; // was das laufende Rechteck mit der Auswahl macht
@@ -153,13 +152,26 @@ function abriss(x: number, y: number) {
 const imRechteck = (bis: [number, number]) =>
   waehleAus([...karte.bauten.values()], raeumen!, bis, ich).filter((b) => !b.felder.some(fremdGesperrt));
 function baue(x: number, y: number) {
-  if (werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band' && werkzeug !== 'untergrund'
+  if (werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
     && darf(werkzeug, ...anker(werkzeug, x, y), dir)) setze(werkzeug, ...anker(werkzeug, x, y));
 }
 const bandPlan = () => {
-  if (!zug || !maus) return [];
-  return planeBaender(wegUeber(zug.anker, maus, zug.xZuerst ?? true), dir, bei);
+  if (!zug || !maus) return { stuecke: [], bruecken: [] };
+  return planeZug(wegUeber(zug.anker, maus, zug.xZuerst ?? true), zug.hube, dir, bei);
 };
+/** E: das Band ab der Maus anheben. Q: es dort wieder absenken */
+function hebe(an: boolean) {
+  if (!zug) return toast('Band ziehen und dabei E drücken: es hebt ab. Q setzt es wieder auf.');
+  if (!maus || !inKarte(...maus)) return;
+  const offen = zug.hube.find((h) => !h.ab);
+  if (an) {
+    if (!maxLaenge()) return toast('Brücken erst erforschen: Brückenlänge im Vortex.');
+    if (!offen) zug.hube.push({ an: [...maus], ab: null });
+  } else if (offen && (offen.an[0] !== maus[0] || offen.an[1] !== maus[1])) offen.ab = [...maus];
+  else return;
+  setzeAnker();
+  vorschau();
+}
 /** Anker an der Maus: der Zug führt ab hier in einem neuen Winkel weiter */
 function setzeAnker() {
   if (!zug || !maus || !inKarte(...maus)) return;
@@ -173,13 +185,17 @@ function setzeAnker() {
 function nimmAnker(): boolean {
   if (!zug || zug.anker.length < 2) return false;
   zug.anker.pop();
+  // Anheben und Absenken hängen an Ankern: mit dem Anker fallen auch sie
+  const da = (f: [number, number]) => zug!.anker.some((a) => a.x === f[0] && a.y === f[1]);
+  zug.hube = zug.hube.filter((h) => da(h.an));
+  for (const h of zug.hube) if (h.ab && !da(h.ab)) h.ab = null;
   zug.xZuerst = zug.anker[zug.anker.length - 1].xZuerst;
   vorschau();
   return true;
 }
 /** Die geplanten Bänder als Vorschau, schon mit ihren Ecken */
 function bandGeister(): Geist[] {
-  const plan = bandPlan();
+  const plan = bandPlan().stuecke;
   return plan.map((s, i): Geist => {
     const vor = plan[i - 1];
     const zu = vor?.ok ? vor.dir : zulauf(s.dir, (d) => karte.liefert(feld(s.x, s.y), d));
@@ -192,11 +208,10 @@ const gesperrtUnten = () => {
   for (const b of karte.bauten.values()) if (b.art === 'untergrund') { belegt.add(b.felder[0]); b.weg.forEach((f) => belegt.add(f)); }
   return belegt;
 };
-const grabung = (x: number, y: number) => (einstieg ? tunnelWeg(einstieg, [x, y]) : null);
 function tunnelWeg(von: [number, number], nach: [number, number]) {
   if (!inKarte(...von) || !inKarte(...nach)) return null;
   const gesperrt = gesperrtUnten(), a = feld(...von), e = feld(...nach);
-  if (a === e || fest(e) || gesperrt.has(e) || gesperrt.has(a) || fest(a) || !eigen(a) || !eigen(e)) return null;
+  if (a === e || karte.loch[a] || karte.loch[e] || fest(e) || gesperrt.has(e) || gesperrt.has(a) || fest(a) || !eigen(a) || !eigen(e)) return null;
   return untergrundWeg((f) => gesperrt.has(f), a, e, maxLaenge());
 }
 
@@ -290,7 +305,7 @@ function vorschau() {
   const b = maus ? bei(...maus) : undefined;
   const v = maus && inKarte(...maus) ? karte.vorkommen[feld(...maus)] : 0;
   let nein: string | null = null;
-  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'untergrund' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
+  if (maus && werkzeug && werkzeug !== 'abriss' && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && !zug) nein = verbot(werkzeug, ...anker(werkzeug, ...maus), dir);
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
   $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
@@ -306,15 +321,16 @@ function vorschau() {
     const markiert = [...ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
     return karte.vorschau([], [], null, null, markiert, rahmen && [...rahmen, x, y]);
   }
-  if (werkzeug === 'band' && zug) return karte.vorschau(bandGeister(), zug.anker.slice(1).map((a) => feld(a.x, a.y)));
-  if (werkzeug === 'untergrund') {
-    if (!einstieg) return karte.vorschau([{ art: 'untergrund', x, y, dir: b?.art === 'band' ? b.dir : dir, ok: !inKarte(x, y) || !fest(feld(x, y)), einstieg: true }]);
-    const weg = grabung(x, y);
-    $('hinweis').textContent = weg ? `Überspringt ${felderWort(weg.length)} (höchstens ${maxLaenge()}).` : `Hier geht kein Brückenende: höchstens ${felderWort(maxLaenge())} dazwischen (mehr im Vortex erforschen).`;
-    return karte.vorschau(
-      [{ art: 'untergrund', x: einstieg[0], y: einstieg[1], dir, ok: true, einstieg: true }, { art: 'untergrund', x, y, dir, ok: !!weg, einstieg: false }],
-      weg ?? [],
-    );
+  if (werkzeug === 'band' && zug) {
+    const geister = bandGeister(), unten: number[] = [];
+    for (const b of bandPlan().bruecken) {
+      const wege = tunnelWeg([b.x0, b.y0], [b.x1, b.y1]);
+      geister.push({ art: 'untergrund', x: b.x0, y: b.y0, dir: b.einDir, ok: !!wege, einstieg: true }, { art: 'untergrund', x: b.x1, y: b.y1, dir: b.dir, ok: !!wege, einstieg: false });
+      unten.push(...(wege ?? []));
+      $('hinweis').textContent = wege ? `Angehoben über ${felderWort(wege.length)} (höchstens ${maxLaenge()}). Q senkt ab.`
+        : `Hier geht keine Brücke: höchstens ${felderWort(maxLaenge())} dazwischen (mehr im Vortex erforschen).`;
+    }
+    return karte.vorschau(geister, [...zug.anker.slice(1).map((a) => feld(a.x, a.y)), ...unten]);
   }
   const [ax, ay] = anker(werkzeug, x, y);
   const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : dir;
@@ -323,7 +339,7 @@ function vorschau() {
 
 function waehle(w: Werkzeug) {
   werkzeug = w === werkzeug ? null : w;
-  zug = einstieg = rahmen = raeumen = vorlage = null;
+  zug = rahmen = raeumen = vorlage = null;
   auswahl = new Set();
   zeigeAktionen();
   $('filterwahl').hidden = werkzeug !== 'filter';
@@ -341,13 +357,6 @@ function feldVon(e: PointerEvent): [number, number] {
   return [Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T)];
 }
 
-/** Brücke vom gesetzten Einstieg bis hierhin graben, wenn das geht */
-function grabe(x: number, y: number) {
-  if (!einstieg || (einstieg[0] === x && einstieg[1] === y) || !grabung(x, y)) return;
-  befehl({ t: 'dig', p: ich, x0: einstieg[0], y0: einstieg[1], x1: x, y1: y, dir });
-  einstieg = null;
-}
-
 function zeiger() {
   const c = karte.app.canvas;
   c.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -357,7 +366,7 @@ function zeiger() {
     maus = feldVon(e);
     const [x, y] = maus;
     if (e.button === 2) {
-      if (zug || einstieg) zug = einstieg = null;
+      if (zug) zug = null;
       else if (e.shiftKey && auswahl.size) rahmen = [x, y], wahlart = 'weg';
       // ist etwas gewählt (Kopie, Gebäude oder Werkzeug), wählt rechts nur ab
       else if (vorlage || auswahl.size) { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
@@ -380,11 +389,8 @@ function zeiger() {
       const ziel = bei(x, y);
       if (e.button === 0 && ziel?.art === 'vortex' && ziel.p === ich) $('forschung').hidden = false;
     } else if (werkzeug === 'abriss') abreissen = true, abriss(x, y);
-    else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null };
-    else if (werkzeug === 'untergrund') {
-      if (!einstieg) { if (inKarte(x, y) && !fest(feld(x, y))) einstieg = [x, y]; }
-      else grabe(x, y);
-    } else bauen = true, baue(x, y);
+    else if (werkzeug === 'band') zug = { anker: [{ x, y, xZuerst: true }], xZuerst: null, hube: [] };
+    else bauen = true, baue(x, y);
     vorschau();
   });
   c.addEventListener('pointermove', (e) => {
@@ -414,7 +420,11 @@ function zeiger() {
   const ende = (e: PointerEvent) => {
     if (zug) {
       maus = feldVon(e);
-      for (const s of bandPlan()) if (s.ok) befehl({ t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir });
+      const { stuecke, bruecken } = bandPlan();
+      for (const s of stuecke) if (s.ok) befehl({ t: 'place', p: ich, art: 'band', x: s.x, y: s.y, dir: s.dir });
+      for (const b of bruecken)
+        if (tunnelWeg([b.x0, b.y0], [b.x1, b.y1])) befehl({ t: 'dig', p: ich, ...b });
+        else toast('Eine Brücke ging hier nicht und fehlt: zu weit, belegt oder nicht dein Gebiet.');
       zug = null;
     }
     if (rahmen && werkzeug === 'sperre') {
@@ -433,8 +443,6 @@ function zeiger() {
       for (const b of imRechteck(feldVon(e))) befehl({ t: 'remove', p: ich, x: b.x, y: b.y });
       raeumen = null;
     }
-    // Brücke in einem Zug: am Einstieg drücken, am Ausstieg loslassen
-    if (werkzeug === 'untergrund' && einstieg && e.button === 0) grabe(...feldVon(e));
     abreissen = bauen = false;
     schieben = null;
     vorschau();
@@ -476,6 +484,7 @@ function taste(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
+  if (werkzeug === 'band' && (k === 'e' || k === 'q')) return hebe(k === 'e');
   if (zug && k === 'backspace') { e.preventDefault(); nimmAnker(); return; }
   if (auswahl.size && k === 'c') return kopiereAuswahl();
   if (auswahl.size && (k === 'delete' || k === 'backspace' || k === 'x')) { e.preventDefault(); return loescheAuswahl(); }
@@ -495,11 +504,11 @@ function taste(e: KeyboardEvent) {
 
 /** Esc: erst alles Offene abwählen, ist nichts offen, ins Menü */
 function abbrechen() {
-  const offen = werkzeug || zug || einstieg || vorlage || auswahl.size || infoId || !$('forschung').hidden || !$('rezeptkarte').hidden;
+  const offen = werkzeug || zug || vorlage || auswahl.size || infoId || !$('forschung').hidden || !$('rezeptkarte').hidden;
   if (!offen) return oeffneMenue();
   $('forschung').hidden = true;
   zeigeRezept(-1);
-  if (zug || einstieg) zug = einstieg = null;
+  if (zug) zug = null;
   else if (vorlage || auswahl.size) { vorlage = null; auswahl = new Set(); zeigeAuswahl(); }
   else waehle(null);
   infoId = 0;
@@ -570,7 +579,7 @@ function zeigeForschung() {
   $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
-    k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe || (art === 'untergrund' && !stand.forschung.tunnel)));
+    k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${1 + stand.forschung.posten}`;
   }
   if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
@@ -682,7 +691,7 @@ function setzeZurueck() {
   infoId = 0;
   zeigeInfo(null);
   verlauf.leere();
-  zug = einstieg = rahmen = vorlage = null;
+  zug = rahmen = vorlage = null;
   auswahl = new Set();
   zeigeAktionen();
   beendet = false;
