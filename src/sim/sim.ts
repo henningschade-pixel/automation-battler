@@ -130,10 +130,10 @@ export class Sim {
   readonly satz: Satz;
   readonly werte: Werte;
   private readonly ziele: number[];
-  /** je Stufe eine; leer, wenn die Partie ohne läuft */
-  readonly missionen: (Mission | null)[];
+  /** je Stufe die möglichen Formen; leer, wenn die Partie ohne läuft */
+  readonly missionen: Mission[][];
+  readonly gestartet: Mission[] = []; // in der Reihenfolge ihres Beginns
   auftrag: Auftrag | null = null; // die laufende
-  missionNr = 0; // so viele haben schon begonnen
   wartetBis: number = MISSION.erste; // Tick, ab dem die nächste beginnen darf
   gewonnen = [-1, -1, -1, -1, -1]; // Siegerteam je Mission
   boost = [0, 0, 0, 0]; // je Team: Tick, bis zu dem es schneller ist
@@ -416,10 +416,10 @@ export class Sim {
       case 'vortex': {
         if (!this.istEingang(b, f, d)) return false;
         const stufe = this.zaehlt(p, ware);
-        const nr = this.auftrag?.nr;
+        const mission = this.auftrag?.stufe;
         if (!stufe) { // eine Missionsform bringt die Punkte ihrer Stufe, zählt aber nicht als Zielform
           if (!missionLiefern(this, p, ware)) return altlast(this, ware);
-          this.seiten[p].punkte += STUFEN[nr!].wert;
+          this.seiten[p].punkte += STUFEN[mission! - 1].wert;
           return true;
         }
         this.seiten[p].punkte += STUFEN[stufe - 1].wert;
@@ -507,9 +507,9 @@ export class Sim {
     add(this.sieger);
     this.boost.forEach(add);
     this.gewonnen.forEach(add);
-    add(this.missionNr);
+    add(this.gestartet.length);
     add(this.wartetBis);
-    if (this.auftrag) { add(this.auftrag.nr); add(this.auftrag.ware); add(this.auftrag.bis); liste(this.auftrag.stand); }
+    if (this.auftrag) { add(this.auftrag.nr); add(this.auftrag.stufe); add(this.auftrag.ware); add(this.auftrag.bis); liste(this.auftrag.stand); }
     return h >>> 0;
   }
 }

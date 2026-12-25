@@ -241,11 +241,13 @@ export const UEBUNG = [
 ] as const;
 
 /**
- * Missionen (Henning, 25.12.2026): fünf befristete Wettrennen um Formen außerhalb der Stufenfolge, Stufe 1 bis 5.
+ * Missionen (Henning, 25.12.2026): fünf befristete Wettrennen um Formen außerhalb der Stufenfolge. Die Stufe einer
+ * Mission ist beim Start die niedrigste, die ein Spieler erforscht hat.
  * erste: Ticks bis zur ersten; laufzeit: so lange ist eine offen; pause: Ticks bis zur nächsten, nachdem eine
- * verfallen ist oder der Boost des Siegers endet (Henning: nie während des Boosts); stueck: je Mission an den Vortex; boost: Prozent schneller für Extraktoren, Bänder und Maschinen des Siegerteams, dauer: so lange
+ * verfallen ist oder der Boost des Siegers endet (Henning: nie während des Boosts); stueck: je Stufe 1 bis 5 an den Vortex, so dass der Aufwand ähnlich bleibt; boost: Prozent schneller für Extraktoren, Bänder und Maschinen des Siegerteams, dauer: so lange
  */
 export const MISSION = {
+  anzahl: 5,
   erste: 4 * 60 * TICKS_PRO_SEKUNDE,
   laufzeit: 7 * 60 * TICKS_PRO_SEKUNDE,
   pause: 60 * TICKS_PRO_SEKUNDE,

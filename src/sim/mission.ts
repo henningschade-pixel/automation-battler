@@ -1,5 +1,5 @@
 // Missionen: befristete Wettrennen um Formen außerhalb der Stufenfolge (Henning, 25.12.2026). Fünf nacheinander,
-// Stufe 1 bis 5, für alle Seiten dieselben. Wer im Team zuerst genug davon an den Vortex liefert, ist eine Zeit lang
+// auf der niedrigsten erforschten Stufe, für alle Seiten dieselben. Wer im Team zuerst genug davon an den Vortex liefert, ist eine Zeit lang
 // schneller.
 import { MISSION } from '../config';
 import { abStufe, planDerStufe } from './bauplan';
@@ -9,6 +9,7 @@ import { FOLGEN, malt, Satz, Schritt, stufenWaren } from './satz';
 import type { Sim } from './sim';
 
 export interface Mission {
+  stufe: number; // 1..5
   /** wie die Stufe dieser Nummer, nur mit anderem letzten Schritt: daraus folgen Bauschritte und Grundriss */
   satz: Satz;
   ware: number;
@@ -17,6 +18,7 @@ export interface Mission {
 /** die laufende Mission */
 export interface Auftrag {
   nr: number; // 0..4
+  stufe: number;
   ware: number;
   bis: number; // Tick, ab dem sie verfallen ist
   stand: number[]; // gelieferte Stück je Team 0..3
@@ -28,10 +30,10 @@ const gleich = (a: Schritt, b: Schritt) => a.bau === b.bau && a.form === b.form;
 const EINFACH: Schritt[] = (['halb', 'viertel', 'anstrich'] as const).flatMap((bau) => ([0, 1] as const).map((form) => ({ bau, form })));
 
 /**
- * Je Stufe eine Form, die aus der Vorstufe der Partie mit einem anderen Schritt entsteht: so baut man sie mit
+ * Je Stufe die Formen, die aus der Vorstufe der Partie mit einem anderen Schritt entsteht: so baut man sie mit
  * denselben Geräten wie die Stufe selbst, und keine verlangt eines, das dort noch nicht frei ist (Henning).
  */
-export function zieheMissionen(seed: number, satz: Satz): (Mission | null)[] {
+export function zieheMissionen(seed: number, satz: Satz): Mission[][] {
   const zufall = rng(seed ^ 0x3155);
   const ab = abStufe(satz);
   const stufen = stufenWaren(satz).map(canon);
@@ -52,15 +54,26 @@ export function zieheMissionen(seed: number, satz: Satz): (Mission | null)[] {
         const ware = stufenWaren(neu)[i];
         if (!ware || ROH.includes(ware) || stufen.includes(canon(ware))) continue;
         if (planDerStufe(neu, i + 1).teile.some((t) => (ab[t.art] ?? 1) > i + 1)) continue;
-        wahl.push({ satz: neu, ware });
+        // Drehungen zählen an Vortex und Front als dieselbe Form
+        if (!wahl.some((m) => canon(m.ware) === canon(ware))) wahl.push({ stufe: i + 1, satz: neu, ware });
       }
       if (wahl.length) break;
     }
-    return wahl.length ? wahl[Math.floor(zufall() * wahl.length)] : null;
+    // gemischt: Missionen derselben Stufe fragen nacheinander verschiedene Formen
+    for (let k = wahl.length - 1; k > 0; k--) {
+      const j = Math.floor(zufall() * (k + 1));
+      [wahl[k], wahl[j]] = [wahl[j], wahl[k]];
+    }
+    return wahl;
   });
 }
 
-export const missionZiel = (nr: number) => MISSION.stueck[nr];
+export const missionZiel = (stufe: number) => MISSION.stueck[stufe - 1];
+
+/** die niedrigste erforschte Stufe; der Übungsgegner forscht nicht und zählt nicht mit */
+export function missionStufe(s: Sim): number {
+  return Math.min(...s.teams.map((_, p) => p).filter((p) => s.lebt[p] && !(s.uebung && p === 1)).map((p) => s.stufe(p)));
+}
 
 /** einmal je Tick: verfallene Missionen schließen, nach der Pause die nächste öffnen */
 export function missionSchritt(s: Sim) {
@@ -69,9 +82,12 @@ export function missionSchritt(s: Sim) {
     s.auftrag = null;
     s.wartetBis = s.tick + MISSION.pause;
   }
-  if (s.auftrag || s.tick < s.wartetBis || s.missionNr >= s.missionen.length) return;
-  const nr = s.missionNr++, m = s.missionen[nr];
-  if (m) s.auftrag = { nr, ware: m.ware, bis: s.tick + MISSION.laufzeit, stand: [0, 0, 0, 0] };
+  const nr = s.gestartet.length;
+  if (s.auftrag || s.tick < s.wartetBis || nr >= MISSION.anzahl) return;
+  const stufe = missionStufe(s), liste = s.missionen[stufe - 1];
+  const m = liste[s.gestartet.filter((q) => q.stufe === stufe).length % liste.length];
+  s.gestartet.push(m);
+  s.auftrag = { nr, stufe, ware: m.ware, bis: s.tick + MISSION.laufzeit, stand: [0, 0, 0, 0] };
 }
 
 /**
@@ -80,7 +96,7 @@ export function missionSchritt(s: Sim) {
  */
 export function altlast(s: Sim, ware: number): boolean {
   const c = canon(ware);
-  return s.missionen.some((m, nr) => !!m && nr < s.missionNr && s.auftrag?.nr !== nr && canon(m.ware) === c);
+  return s.gestartet.some((m, nr) => s.auftrag?.nr !== nr && canon(m.ware) === c);
 }
 
 /** Lieferung an den Vortex von Spieler p: false, wenn die Ware zu keiner laufenden Mission gehört */
@@ -88,7 +104,7 @@ export function missionLiefern(s: Sim, p: number, ware: number): boolean {
   const a = s.auftrag;
   if (!a || canon(ware) !== canon(a.ware)) return false;
   const team = s.teams[p];
-  if (++a.stand[team] >= missionZiel(a.nr)) {
+  if (++a.stand[team] >= missionZiel(a.stufe)) {
     s.gewonnen[a.nr] = team;
     s.boost[team] = s.tick + MISSION.dauer;
     s.wartetBis = s.boost[team] + MISSION.pause;
