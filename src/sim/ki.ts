@@ -27,6 +27,8 @@ const ware = (s: Sim, stufe: number, zutat: Zutat, satz: Satz = s.satz) =>
     : vorkommenWare(satz, (['kreis', 'quadrat', 'stern'] as const)[satz.schritte[stufe - 1].form!]);
 /** der Grundriss der Stufe in dieser Partie */
 const planFuer = (s: Sim, stufe: number) => planDerStufe(s.satz, stufe);
+interface Anker { f: number; zutat: Zutat }
+const abstand = (f: number, x: number, y: number) => Math.abs((f % W) - x) + Math.abs(Math.floor(f / W) - y);
 const ALLE = TICKS_PRO_SEKUNDE; // ein Zug je Sekunde
 const AUFGEBEN = 30 * TICKS_PRO_SEKUNDE; // so lange darf etwas auf verlorenem Gebiet fehlen
 const STILLSTAND = 150 * TICKS_PRO_SEKUNDE; // so lange ohne Zug: dann wird Platz geschaffen
@@ -52,6 +54,7 @@ export class KI {
     this.zuwenigPunkte(s);
     if (!this.mission(s) && !this.baueAus(s)) this.stelleUm(s);
     if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
+    this.weichen(s);
     if (`${s.stand},${s.seiten[this.p].punkte}` !== vorher && s.stand) {
       this.laengstePause = Math.max(this.laengstePause, s.tick - this.zuletzt);
       this.zuletzt = s.tick;
@@ -229,8 +232,9 @@ export class KI {
       for (const dir of [heim, (heim + 1) % 4, (heim + 3) % 4, (heim + 2) % 4]) {
         const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir }], fehltSeit: 0 };
         if (!this.baue(s, posten.befehle)) break;
-        const { f, d } = postenEingaenge(x, y, dir)[0]; // die KI beliefert die Rückseite
-        const weg = this.weg(s, this.ausgaenge(m), new Set([f]), undefined, -1, new Map([[f, d]]));
+        // von der Seite her, die am kürzesten erreicht ist: nur die Rückseite zu nehmen hieß oft, um den Posten herum
+        const ein = new Map(postenEingaenge(x, y, dir).map((e) => [e.f, e.d]));
+        const weg = this.weg(s, this.ausgaenge(m), new Set(ein.keys()), undefined, -1, ein);
         if (weg && this.baue(s, weg.befehle)) {
           l.abnehmer.push({ art: 'posten', befehle: weg.befehle, fehltSeit: 0, posten });
           return true;
@@ -341,6 +345,39 @@ export class KI {
         }
   }
 
+  /**
+   * Der Ausgang eines Moduls ist nur dann ein Verteiler, wenn dort wirklich mehrere Wege beginnen;
+   * bei einem einzigen ist er ein einfaches Band dorthin.
+   */
+  private weichen(s: Sim) {
+    const module = [...this.linien.flatMap((l) => l.module), ...(this.extra ? [this.extra.modul] : [])];
+    const wege: Gruppe[] = [
+      ...this.linien.flatMap((l) => [...l.abnehmer, ...l.module.flatMap((m) => m.zuleitungen)]),
+      ...(this.extra ? [this.extra.weg, ...this.extra.modul.zuleitungen] : []),
+    ];
+    for (const m of module) {
+      const x = m.x + m.plan.ausgang.x, y = m.y + m.plan.ausgang.y, aus = feld(x, y);
+      const c = m.befehle.find((q): q is Extract<Befehl, { t: 'place' }> => q.t === 'place' && q.x === x && q.y === y);
+      if (!c || !this.steht(s, c)) continue;
+      const ziele = wege.flatMap((g) => {
+        const a = g.befehle[0];
+        if (!a) return [];
+        const f = a.t === 'place' ? feld(a.x, a.y) : feld(a.x0, a.y0);
+        const d = [0, 1, 2, 3].find((d) => nachbar(aus, d) === f);
+        return d === undefined ? [] : [d];
+      });
+      if (!ziele.length) continue;
+      const art = ziele.length > 1 ? 'verteiler' : 'band';
+      const dir = art === 'band' ? ziele[0] : c.dir;
+      if (c.art === art && c.dir === dir) continue;
+      const neu = { ...c, art, dir } as const;
+      if (c.art === 'verteiler') s.anwenden({ t: 'remove', p: this.p, x, y });
+      s.anwenden(neu);
+      if (this.steht(s, neu)) m.befehle[m.befehle.indexOf(c)] = neu;
+      else s.anwenden(c);
+    }
+  }
+
   /** Weg (und Posten) abreißen, samt allem, was seitlich in ihn mündet */
   private entferne(s: Sim, l: Linie, a: Abnehmer) {
     const i = l.abnehmer.indexOf(a);
@@ -391,6 +428,11 @@ export class KI {
   /** Felder, in die schon ein Gebäude hineinliefert, und Plätze vor noch freien Eingängen */
   private belegtVorne(s: Sim): Set<number> {
     const out = new Set<number>();
+    // am Ausgang eines Moduls bleibt Platz für die nächste Abzweigung, auch solange er nur ein Band ist
+    for (const m of this.linien.flatMap((l) => l.module)) {
+      const aus = feld(m.x + m.plan.ausgang.x, m.y + m.plan.ausgang.y);
+      for (let d = 0; d < 4; d++) out.add(nachbar(aus, d));
+    }
     for (const b of s.bauten.values()) {
       if (b.art === 'vortex' || b.art === 'posten' || b.art === 'muell') continue;
       if (b.art === 'untergrund' && b.einstieg) continue;
@@ -442,14 +484,14 @@ export class KI {
     const basis = planDerStufe(satz, stufe);
     if (basis.teile.some((q) => (AB_STUFE[q.art] ?? 1) > s.stufe(this.p))) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
-    const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
+    const anker: Anker[] = vor ? [{ f: feld(vor.x, vor.y), zutat: 'vorstufe' }] : [];
     const rate = planRate(basis, s.werte), band = jeMinute('extraktor', s.werte), traegt = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[s.seiten[this.p].forschung.band];
     // so breit, dass die Vorstufe den Block füllt (aufgerundet)
     let hoechstens = vor ? Math.ceil((vor.breite * planRate(vor.plan, s.werte)) / rate) : Infinity;
     for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
       const q = this.quellen(s, ware(s, stufe, e.zutat, satz));
       if (!q.length) return null;
-      anker.push(q[0]);
+      anker.push({ f: q[0], zutat: e.zutat });
       hoechstens = Math.min(hoechstens, Math.floor((q.length * band) / rate) || 1);
     }
     const sperre = this.belegtVorne(s);
@@ -472,14 +514,19 @@ export class KI {
     return null;
   }
 
-  private setzeBlock(s: Sim, stufe: number, satz: Satz, vor: Modul | null, block: Bauplan, breite: number, anker: number[], sperre: Set<number>): Modul | null {
+  private setzeBlock(s: Sim, stufe: number, satz: Satz, vor: Modul | null, block: Bauplan, breite: number, anker: Anker[], sperre: Set<number>): Modul | null {
     const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
     for (let n = 0; n < 4; n++) {
       const plan = gedreht(block, n);
       for (let y = 1; y + plan.hoch < H; y += 2)
         for (let x = 1; x + plan.breit < W; x += 2) {
           let wert = 0;
-          for (const a of anker) wert += Math.abs((a % W) - x - (plan.breit >> 1)) + Math.abs(Math.floor(a / W) - y - (plan.hoch >> 1));
+          // gemessen wird am Feld vor dem Eingang, nicht an der Mitte: sonst liegt der Block oft mit dem Rücken
+          // zur Quelle, und die Zubänder laufen in Schlaufen um ihn herum
+          for (const a of anker) {
+            const e = plan.eingaenge.find((e) => e.zutat === a.zutat)!;
+            wert += abstand(a.f, x + e.x - 2 * DX[e.dir], y + e.y - 2 * DY[e.dir]);
+          }
           plaetze.push({ x, y, n, plan, wert });
         }
     }
@@ -585,11 +632,18 @@ export class KI {
     // Eingänge nehmen nur aus einer Richtung, Bänder nicht von vorn
     const passt = (f: number, d: number) => (nur.get(f) ?? d) === d && !(quer?.has(f) && d === gegen(quer.get(f)!));
     const sperre = this.belegtVorne(s);
-    // vor den Vortex-Eingängen baut kein Band vorbei, sonst ist der Eingang für immer zugestellt
-    this.gassen(s, sperre, ziel);
+    // Direkt vor einem freien Vortex-Eingang läuft kein Band vorbei. Weiter draußen ungern, aber lieber quer durch als
+    // außen herum: eine Schlaufe um die Gasse stellt den Eingang genauso zu
+    const gasse = new Set<number>();
+    for (const e of s.eingaenge(s.vortex(this.p)))
+      if (!ziel.has(e.f)) {
+        let f = nachbar(e.f, gegen(e.d));
+        sperre.add(f);
+        for (let k = 1; k < 6; k++) gasse.add((f = nachbar(f, gegen(e.d))));
+      }
     // Bänder direkt um ein Vorkommen mauern es ein: lieber mit etwas Abstand
     const rand = this.vorkommenRand(s);
-    const eng = (f: number) => (rand[f] && !(ernte && s.vorkommen[f]) ? 5 : 0);
+    const eng = (f: number) => SCHRITT * ((rand[f] && !(ernte && s.vorkommen[f]) ? 5 : 0) + (gasse.has(f) ? 3 : 0));
     /** je weiter innen ein Extraktor sitzt, desto lieber: der Rand bleibt für die nächsten */
     const aussen = (q: number) => {
       let n = 8;
@@ -624,7 +678,7 @@ export class KI {
       const z = a.f * 4 + a.d;
       if (!start.has(z)) {
         start.set(z, a);
-        lege(z, a.quelle === undefined ? 0 : 2 * aussen(a.quelle), -1);
+        lege(z, a.quelle === undefined ? 0 : SCHRITT * 2 * aussen(a.quelle), -1);
       }
     }
     for (let k = 0; k < eimer.length; k++)
@@ -636,7 +690,8 @@ export class KI {
           if (e === gegen(d)) continue;
           const f = nachbar(c, e);
           if (ziel.has(f) && e !== verboten && passt(f, e)) return this.zurueck(s, z, e, 0, von, sprung, start, f);
-          if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + e, k + 1 + eng(f), z);
+          // bei gleicher Länge der Weg mit weniger Kurven: sonst laufen die Bänder in Treppen
+          if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + e, k + SCHRITT + (e === d ? 0 : 1) + eng(f), z);
         }
         // unter einem Hindernis durch: Einstieg hier (nicht über einem fremden Weg), Ausstieg weiter vorn
         // Nur ein echtes Hindernis rechtfertigt sie, nie bloß der Aufschlag am Vorkommen
@@ -651,7 +706,7 @@ export class KI {
           }
           const f = nachbar(x, d);
           if (ziel.has(f) && d !== verboten && passt(f, d)) return this.zurueck(s, z, d, weit, von, sprung, start, f);
-          if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + d, k + weit + 4 + eng(f), z, weit);
+          if (f >= 0 && offenes(f) && !sperre.has(f)) lege(f * 4 + d, k + SCHRITT * (weit + 4) + eng(f), z, weit);
         }
       }
     return null;
@@ -750,5 +805,7 @@ export class KI {
   }
 }
 
+/** Kosten eines Felds Band; eine Kurve kostet ein Viertel davon */
+const SCHRITT = 4;
 interface Start { f: number; d: number; quelle?: number }
 interface Weg { befehle: Setzen[]; quelle?: number; startDir: number; ende: number }
