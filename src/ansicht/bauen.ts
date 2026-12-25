@@ -124,7 +124,8 @@ export function richteWeg(
   const frei = weg.filter(([x, y]) => (bei(x, y)?.art ?? 'band') === 'band');
   if (frei.length < 2) return weg;
   const anfang = frei[0], ende = frei[frei.length - 1];
-  if (bei(...anfang) || quelle(...anfang) || quelle(...ende) !== 'ausgang') return weg;
+  // ein Zug in ein bestehendes Band mündet dort ein und bleibt, wie er gezogen wurde
+  if (bei(...anfang) || bei(...ende) || quelle(...anfang) || quelle(...ende) !== 'ausgang') return weg;
   return [...weg].reverse();
 }
 

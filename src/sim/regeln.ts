@@ -8,7 +8,7 @@ export interface Lageplan {
   eigen: (f: number) => boolean;
   vorkommen: (f: number) => number;
   stufe: number; // höchste erforschte Stufe
-  ab?: Partial<Record<Art, number>>; // ab welcher Stufe es ein Gebäude gibt, je Partie (bauplan.ts, abStufe)
+  ab?: Partial<Record<Art, number>>; // ab welcher Stufe es ein Gebäude gibt, je Partie (config AB_STUFE)
   posten: number; // eigene Frontposten
   postenMax: number;
 }

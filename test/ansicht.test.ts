@@ -1,6 +1,8 @@
+import { AB_STUFE } from '../src/config';
 import { describe, expect, it } from 'vitest';
 import { planeBaender, strecke, zulauf } from '../src/ansicht/bauen';
-import { lageText } from '../src/ansicht/texte';
+import { FORSCHUNGEN, lageText } from '../src/ansicht/texte';
+import { KLASSISCH } from '../src/sim/satz';
 import type { InfoBild } from '../src/protokoll';
 import { parse } from '../src/sim/formen';
 
@@ -39,6 +41,13 @@ describe('Infokarte erklärt, warum eine Maschine steht', () => {
     [{ art: 'faerber' as const, ein: [parse('CuCu----'), 0] }, 'Es fehlt: Farbe am rechten Eingang.'],
     [{ aus: [parse('CuCuRuRu'), 0] }, 'Ausgang voll: CuCuRuRu wartet. Davor muss ein Band oder eine passende Maschine sein.'],
     [{ laeuft: true }, 'arbeitet'],
-    [{ art: 'band' as const, ware: parse('CuCuCuCu'), wartet: true }, 'Stau: CuCuCuCu kommt nicht weiter (Vortex und Frontposten nehmen diese Form nicht an).'],
+    [{ art: 'band' as const, ware: parse('SuSuSuSu'), wartet: true }, 'Stau: SuSuSuSu kommt nicht weiter (Vortex und Frontposten nehmen diese Form nicht an).'],
   ])('%o', (teil, text) => expect(lageText(info(teil)).text).toBe(text));
+});
+
+describe('Forschung: nächste Stufe', () => {
+  const stufe = FORSCHUNGEN.find((f) => f.was === 'stufe')!;
+  it('nennt die Geräte, die mit der Stufe frei werden', () => {
+    expect([0, 1, 2, 3, 4].map((n) => stufe.wirkung(n))).toEqual(['Zerschneider, Rotor und Form 2', 'Stapler und Form 3', 'Färber und Form 4', 'Mischer und Form 5', 'alle Stufen frei']);
+  });
 });

@@ -2,10 +2,10 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
-import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
+import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -22,7 +22,6 @@ import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorke
 import { parse } from './sim/formen';
 import { gewaehlteKarte, meineKarte, waehlbar, waehleKarte } from './karten';
 import { vortexeFuer } from './sim/landkarte';
-import { abStufe } from './sim/bauplan';
 import { KLASSISCH, Satz, stufenFarbe, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
@@ -48,8 +47,9 @@ let lebt = [true, true];
 type Werkzeug = Art | 'leeren' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
-  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['rotor', '4', 'Rotor'], ['muell', '5', 'Müll']],
-  [['zerschneider', '6', 'Zerschneider'], ['filter', '7', 'Filter'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['mischer', 'G', 'Mischer']],
+  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['rotor', '4', 'Rotor'], ['filter', '5', 'Filter'], ['muell', '6', 'Müll']],
+  // die Verarbeitung in der Reihenfolge, in der die Stufen sie meist brauchen (Henning)
+  [['zerschneider', '7', 'Zerschneider'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['mischer', 'G', 'Mischer']],
   [['posten', '0', 'Frontposten']],
   [['auswahl', 'V', 'Auswahl'], ['leeren', 'X', 'Waren weg'], ['sperre', 'L', 'Sperren']],
 ];
@@ -183,7 +183,7 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     vorkommen: (f) => karte.vorkommen[f],
     loch: (f) => !lasttest() && !!karte.loch[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
-    ab: abStufe(satz),
+    ab: AB_STUFE,
     posten: stand.posten - (umzug ? [...umzug.ids].filter((id) => karte.bauten.get(id)?.art === 'posten').length : 0),
     postenMax: POSTEN_MAX[stand.forschung.posten],
   });
@@ -221,6 +221,24 @@ const imRechteck = (bis: [number, number]) =>
 function leere(x: number, y: number) {
   const b = bei(x, y);
   if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) sende({ t: 'befehl', c: { t: 'leeren', p: ich, x, y } });
+}
+/** X bei einer Auswahl: ihre Waren wegnehmen, die Gebäude bleiben ausgewählt */
+function leereAuswahl() {
+  for (const b of gewaehlt()) leere(b.x, b.y);
+}
+/** Doppelklick auf ein Band: alles wählen, was auf diesen Punkt zuläuft; mit dem X-Werkzeug gleich leeren */
+function waehleKette(x: number, y: number, dazu: boolean) {
+  const b = bei(x, y);
+  if (!b || b.p !== ich || (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'leeren') || vorlage) return;
+  const ids = zulaufKette(b, karte.belegt, karte.bauten).filter((id) => !karte.bauten.get(id)!.felder.some(fremdGesperrt));
+  if (!ids.length) return;
+  if (werkzeug === 'leeren') {
+    for (const id of ids) leere(karte.bauten.get(id)!.x, karte.bauten.get(id)!.y);
+    return;
+  }
+  if (werkzeug !== 'auswahl') waehle('auswahl');
+  auswahl = kombiniere(auswahl, ids, dazu ? 'dazu' : 'neu');
+  zeigeAuswahl();
 }
 function baue(x: number, y: number) {
   if (werkzeug === 'leeren') return leere(x, y);
@@ -381,7 +399,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl')
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -425,7 +443,7 @@ function spiegeln() {
 function zeigeAktionen() {
   const baut = !!werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre';
   $('drehen').hidden = $('spiegeln').hidden = !baut && !vorlage;
-  $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+  $('kopieren').hidden = $('loeschen').hidden = $('leeren').hidden = !auswahl.size;
   $('aktionen').hidden = !baut && !vorlage && !auswahl.size;
 }
 
@@ -434,7 +452,7 @@ function ruhehinweis() {
   if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
-  if (!habe.has('zerschneider')) return 'Führe das Band (Taste 2) in einen Zerschneider (Taste 6). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.';
+  if (!habe.has('band')) return 'Führe ein Band (Taste 2) vom Extraktor zu einem grünen Eingang des Vortex. Wie jede Stufe entsteht, zeigt ein Klick auf die Zielform oben links.';
   return 'Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
 }
 
@@ -601,6 +619,10 @@ function zeiger() {
   };
   c.addEventListener('pointerup', ende);
   c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = umzug = null; abreissen = bauen = false; schieben = null; });
+  c.addEventListener('dblclick', (e) => {
+    const r = c.getBoundingClientRect(), w = karte.welt;
+    waehleKette(Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T), e.shiftKey);
+  });
   c.addEventListener('pointerleave', () => { if (!zug && !rahmen && !raeumen && !umzug) { maus = null; vorschau(); } });
   c.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -641,6 +663,7 @@ function taste(e: KeyboardEvent) {
   if (zug && k === 'backspace') { e.preventDefault(); nimmAnker(); return; }
   if (auswahl.size && k === 'c') return kopiereAuswahl();
   if (auswahl.size && (k === 'delete' || k === 'backspace')) { e.preventDefault(); return loescheAuswahl(); }
+  if (auswahl.size && k === 'x') return leereAuswahl();
   const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
   if (w) { if (w[0] !== 'sperre' || geteilt()) waehle(w[0]); }
   else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
@@ -734,7 +757,7 @@ function zeigeForschung() {
   $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
-    k.classList.toggle('gesperrt', !lasttest() && ((abStufe(satz)[art] ?? 1) > stand.stufe));
+    k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${POSTEN_MAX[stand.forschung.posten]}`;
   }
   if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
@@ -834,7 +857,7 @@ function baueZiele(neu: Satz) {
 
 /** an den Knöpfen steht, ab welcher Stufe es das Gebäude in dieser Partie gibt */
 function zeigeAb() {
-  const ab = abStufe(satz);
+  const ab = AB_STUFE;
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const n = ab[k.dataset.w as Art] ?? 1;
     if (n > 1) k.dataset.ab = `Stufe ${n}`;
@@ -844,7 +867,8 @@ function zeigeAb() {
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix, ...(missionsWare ? [missionsWare] : [])];
+  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, satz.mix, ...(missionsWare ? [missionsWare] : [])]
+    .filter((w, i, alle) => alle.indexOf(w) === i); // Stufe 1 ist eine Grundform: nur einmal zeigen
   const mission = missionsWare;
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
   $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')
@@ -900,6 +924,7 @@ function baueLeisten() {
   $('spiegeln').addEventListener('click', spiegeln);
   $('kopieren').addEventListener('click', kopiereAuswahl);
   $('loeschen').addEventListener('click', loescheAuswahl);
+  $('leeren').addEventListener('click', leereAuswahl);
   $('ganz').addEventListener('click', () => einpassen(true));
   $('tonknopf').addEventListener('click', () => waehleTon({ an: !ton.an }));
   zeigeTon();
@@ -1168,7 +1193,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     karte.setzeBauten(m.liste, ich);
     bautenNeu = true;
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
-    $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+    $('kopieren').hidden = $('loeschen').hidden = $('leeren').hidden = !auswahl.size;
     vorschau();
   }
   else if (m.t === 'stand') {

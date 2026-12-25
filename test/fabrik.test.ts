@@ -21,9 +21,9 @@ describe('Fabrik und Vortex', () => {
   it('lässt andere Formen auf dem Band stehen', () => {
     const s = leer();
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 12, y: 28, dir: 2 });
-    s.bei(12, 28)!.ware = parse('CuCuCuCu');
+    s.bei(12, 28)!.ware = parse('SuSuSuSu');
     lauf(s, 100);
-    expect([code(s.bei(12, 28)!.ware), s.seiten[0].punkte]).toEqual(['CuCuCuCu', 0]);
+    expect([code(s.bei(12, 28)!.ware), s.seiten[0].punkte]).toEqual(['SuSuSuSu', 0]);
   });
 });
 

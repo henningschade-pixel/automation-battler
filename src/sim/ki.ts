@@ -1,8 +1,8 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX } from '../config';
 import { postenEingaenge, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
-import { grundfarben, malt, Satz, vorkommenWare } from './satz';
+import { grundfarben, Satz, vorkommenWare } from './satz';
 import { turmZone } from './gebiet';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
@@ -61,9 +61,7 @@ export class KI {
   // ---------- Forschung ----------
   private forsche(s: Sim) {
     const reihe: readonly Forschung[] = KI_PROFILE[this.profil].reihenfolge;
-    // färbt schon Stufe 1, kreuzen sich von Anfang an Zubänder: dann kommt die Brücke zuerst
-    const frueh = malt(s.satz.schritte[0]) ? (['tunnel', ...reihe.filter((w, i) => w !== 'tunnel' || i !== reihe.indexOf('tunnel'))] as const) : reihe;
-    const liste = frueh.filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
+    const liste = reihe.filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
       const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
@@ -75,17 +73,6 @@ export class KI {
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
     this.forschung++;
-    // mit der ersten Brücke passen mehrere Maschinen nebeneinander: die schmalen Anfangslinien weichen
-    if (was === 'tunnel' && malt(s.satz.schritte[0])) this.reisseSchmale(s);
-  }
-
-  private reisseSchmale(s: Sim) {
-    for (const l of this.linien.filter((l) => l.module.length === 1 && l.module[0].breite === 1)) {
-      for (const x of [...l.abnehmer]) this.entferne(s, l, x);
-      this.reisseModul(s, l.module[0]);
-      this.linien.splice(this.linien.indexOf(l), 1);
-    }
-    this.gesperrt.clear();
   }
 
   // ---------- Missionen ----------
@@ -453,7 +440,7 @@ export class KI {
   private baueModul(s: Sim, stufe: number, vor: Modul | null, satz: Satz = s.satz): Modul | null {
     if (stufe > 1 && !vor) return null;
     const basis = planDerStufe(satz, stufe);
-    if (basis.teile.some((q) => (s.abStufe[q.art] ?? 1) > s.stufe(this.p))) return null;
+    if (basis.teile.some((q) => (AB_STUFE[q.art] ?? 1) > s.stufe(this.p))) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
     const rate = planRate(basis, s.werte), band = jeMinute('extraktor', s.werte), traegt = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[s.seiten[this.p].forschung.band];
@@ -472,8 +459,8 @@ export class KI {
     for (const breite of KI_BREITEN) {
       // auch der Eingang mit dem größten Bedarf muss auf ein Band passen
       if (breite > hoechstens || (breite > 1 && breite * rate * groessterBedarf(basis, s.werte) > traegt)) continue;
-      // nebeneinander kreuzen sich die Zubänder und brauchen Brücken. Färbt schon Stufe 1, gibt es die noch nicht:
-      // dann erst einmal ein einzelner Grundriss
+      // nebeneinander kreuzen sich die Zubänder und brauchen Brücken. Ohne erforschte Brücke
+      // erst einmal ein einzelner Grundriss
       const ohneBruecken = !s.seiten[this.p].forschung.tunnel && basis.eingaenge.length > 1;
       if (ohneBruecken && breite > 1) continue;
       const m = this.setzeBlock(s, stufe, satz, vor, ohneBruecken ? basis : parallel(basis, breite), breite, anker, sperre);

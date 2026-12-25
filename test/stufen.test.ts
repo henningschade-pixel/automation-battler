@@ -6,11 +6,11 @@ import { stufeVon } from '../src/sim/stufen';
 describe('die fünf Stufen', () => {
   it('stehen wie im Plan in der Konfiguration', () => {
     expect(STUFEN.map((s) => [s.form, s.wert])).toEqual([
-      ['CuCu----', 1],
-      ['CuCuRuRu', 2],
-      ['CrCrRrRr', 4],
-      ['CrCrRrRr:--CvCv--', 8],
-      ['CrCrRrRr:--CvCv--:SySySySy', 16],
+      ['CuCuCuCu', 1],
+      ['CuCu----', 2],
+      ['CuCuRuRu', 4],
+      ['CrCrRrRr', 8],
+      ['CrCrRrRr:SySySySy', 16],
     ]);
   });
 
@@ -21,7 +21,7 @@ describe('die fünf Stufen', () => {
     });
   });
 
-  it.each(['CuCuCuCu', 'RuRu----', 'CbCbRbRb', 'CrCrRrRr:Cv----Cv', 'CrCrRrRr:--CvCv--:SuSuSuSu'])(
+  it.each(['RuRuRuRu', 'RuRu----', 'CbCbRbRb', 'CrCrRrRr:Cv----Cv', 'CrCrRrRr:--CvCv--:SuSuSuSu'])(
     'nimmt %s nicht an', (form) => expect(stufeVon(parse(form))).toBe(0));
 
   it('nimmt weder leer noch Farbe an', () => {
@@ -30,11 +30,10 @@ describe('die fünf Stufen', () => {
 
   it('jede Stufe entsteht aus der vorigen mit den Maschinen des Spiels', () => {
     const kreis = parse('CuCuCuCu'), quadrat = parse('RuRuRuRu'), stern = parse('SuSuSuSu');
-    const s1 = cut(kreis)[0];
-    const s2 = stack(s1, cut(quadrat)[1]);
-    const s3 = paint(s2, FARBE.rot);
-    const s4 = stack(s3, rotate(paint(cut(kreis)[0], FARBE.violett)));
+    const s2 = cut(kreis)[0];
+    const s3 = stack(s2, cut(quadrat)[1]);
+    const s4 = paint(s3, FARBE.rot);
     const s5 = stack(s4, paint(stern, FARBE.gelb));
-    expect([s1, s2, s3, s4, s5].map(code)).toEqual(STUFEN.map((s) => s.form));
+    expect([kreis, s2, s3, s4, s5].map(code)).toEqual(STUFEN.map((s) => s.form));
   });
 });

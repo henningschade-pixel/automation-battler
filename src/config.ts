@@ -14,15 +14,15 @@ export const MISCHUNGEN = [
 ] as const;
 
 /**
- * Die fünf Zielformen. Jede enthält die vorige vollständig. Stufe n steht an Index n - 1.
+ * Die fünf Zielformen. Jede entsteht aus der vorigen (ab Stufe 3 enthält sie diese vollständig). Stufe n steht an Index n - 1.
  * wert: Forschungspunkte im Vortex und zugleich Druckfaktor am Frontposten, beides gleich (Henning).
  */
 export const STUFEN = [
-  { form: 'CuCu----', wert: 1 },
-  { form: 'CuCuRuRu', wert: 2 },
-  { form: 'CrCrRrRr', wert: 4 },
-  { form: 'CrCrRrRr:--CvCv--', wert: 8 },
-  { form: 'CrCrRrRr:--CvCv--:SySySySy', wert: 16 },
+  { form: 'CuCuCuCu', wert: 1 },
+  { form: 'CuCu----', wert: 2 },
+  { form: 'CuCuRuRu', wert: 4 },
+  { form: 'CrCrRrRr', wert: 8 },
+  { form: 'CrCrRrRr:SySySySy', wert: 16 },
 ] as const;
 
 export const TICKS_PRO_SEKUNDE = 20;
@@ -218,14 +218,8 @@ export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
  * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 braucht es einen zweiten Eingang.
  */
 export const FRONTPOSTEN_TAKT = [60, 40, 28, 20, 15] as const;
-/**
- * ab dieser Stufe darf das Gebäude gebaut werden. Stapler und Färber richten sich nach der Partie
- * (sim/bauplan.ts, abStufe): sie kommen mit der ersten Stufe, die sie braucht; hier stehen die Werte des festen Satzes
- */
-export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3, mischer: 4 };
-/** Kommt die Farbe in einer Partie schon in Stufe 1 oder 2, liegt ein Vorkommen davon (radius 2 = 13 Felder) im Startgebiet: radius in Feldern, abstand: Wunschabstand zur Vortex-Mitte */
-export const STARTFARBE = { radius: 2, abstand: 15, bisStufe: 2 } as const;
-
+/** Je Stufe ein neues Gerät (Henning): ab welcher Stufe es gebaut werden kann */
+export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { zerschneider: 2, rotor: 2, stapler: 3, faerber: 4, mischer: 5 };
 /**
  * Übungsgegner: feste Frontposten, die nach Zeitplan dazukommen und stärker werden.
  * Lagen wie für Seite 0 angegeben und um 180° gedreht. Ein Posten entsteht nur auf Gebiet, das dem Gegner gehört.
