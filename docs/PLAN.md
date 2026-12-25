@@ -31,7 +31,7 @@ Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist le
 
 ### Die fünf Stufen
 
-Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
+Jede Stufe entsteht aus der vorigen (ab Stufe 3 enthält sie diese vollständig). Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
 
 **Jede Partie lost Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`; Henning, 23.12.2026), für beide Seiten dieselben. Regeln seit dem 25.12.2026 (Henning):
 
