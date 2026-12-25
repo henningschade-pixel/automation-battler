@@ -38,14 +38,14 @@ Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird desh
 | Stufe | Form | Neuer Schritt | Rohstoff je Stück | Wert (Druckfaktor und Forschungspunkte) |
 |---|---|---|---|---|
 | 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 |
-| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 3 |
-| 3 | `CrCrRrRr` | rot färben | 2 | 6 |
-| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 10 |
-| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 15 |
+| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 |
+| 3 | `CrCrRrRr` | rot färben | 2 | 4 |
+| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 8 |
+| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 16 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
 - Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der blaue Halbkreis quer über der Naht.
-- Am Vortex und am Frontposten ist jede Form gleich viel wert: 1, 3, 6, 10, 15 (Henning, 24.12.2026); der Gegner techt mit auf und hält dagegen.
+- Am Vortex und am Frontposten ist jede Form gleich viel wert und verdoppelt sich je Stufe: 1, 2, 4, 8, 16 (Henning, 25.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
 ### Gebäude
