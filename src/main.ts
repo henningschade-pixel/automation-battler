@@ -745,27 +745,24 @@ const uhr = (ticks: number) => { const s = Math.ceil(ticks / 20); return `${Math
 let missionText = '';
 let laufend = -1; // Nummer der angezeigten Mission
 let sieger: number[] = []; // zuletzt gesehene Gewinner
-/** Tafel unter der Frontanzeige: laufende oder nächste Mission und wer gerade schneller ist */
+/** Tafel links unter den Zielformen: laufende Mission und wer gerade schneller ist */
 function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
   const el = $('mission');
   el.hidden = !missionen.length;
   if (el.hidden) return;
   const liste = teamListe(), farbe = (t: number) => karte.farben.team[t].farbe;
-  const a = m.auftrag, naechste = Math.floor((m.tick - MISSION.erste + MISSION.abstand - 1) / MISSION.abstand);
-  const nr = Math.max(0, naechste);
+  const a = m.auftrag;
   const boost = liste.filter((t) => m.boost[t] > 0).map((t) => ({ t, rest: uhr(m.boost[t]) }));
   const bild = a ? missionen[a.nr]!.ware : 0;
-  const titel = a ? `Mission ${a.nr + 1} · ${uhr(a.rest)}`
-    : nr < missionen.length && missionen[nr] ? `Mission ${nr + 1} in ${uhr(MISSION.erste + nr * MISSION.abstand - m.tick)}`
-      : 'Keine weitere Mission';
   // die Namen kommen von den Mitspielern: nur als Text einsetzen
   const zeilen = [
     ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.nr]}`, klasse: '' })) : []),
     ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % Tempo ${rest}`, klasse: 'boost' })),
   ];
   const preis = `Wer zuerst fertig ist, ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller.`;
-  const html = `${bild ? warenBild(bild, 34) : ''}<div><b>${titel}</b><div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
+  const html = `${bild ? warenBild(bild, 34) : ''}<div>${a ? `<b>Mission ${a.nr + 1} · ${uhr(a.rest)}</b>` : ''}<div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
   const texte = zeilen.map((z) => z.text(teamName(z.t)));
+  el.hidden = !a && !boost.length; // zwischen zwei Missionen steht hier nichts (Henning: kein Countdown)
   if (html + texte !== missionText) {
     missionText = html + texte;
     el.innerHTML = html;
