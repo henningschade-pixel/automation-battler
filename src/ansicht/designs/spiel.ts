@@ -2,7 +2,7 @@
 import { bandPfad, Design, dreieck, kreis, lage, mische, rr, winkel, wuerfel } from './art';
 
 const TINTE = '#2b2140';
-const TON = { extraktor: '#ffb020', verteiler: '#2f8fe0', filter: '#14b88f', zerschneider: '#a94fe0', rotor: '#12b5c9', stapler: '#ee7126', faerber: '#ef3f8b', posten: '#3f6ee8' };
+const TON = { extraktor: '#ffb020', verteiler: '#2f8fe0', filter: '#14b88f', zerschneider: '#a94fe0', rotor: '#12b5c9', stapler: '#ee7126', faerber: '#ef3f8b', mischer: '#d9c21f', posten: '#3f6ee8' };
 
 export const SPIEL: Design = {
   id: 'spiel', name: 'Spielerisch', wiederholt: 16, hintergrund: 0xa9d98a, toent: true, akzent: (f) => f,

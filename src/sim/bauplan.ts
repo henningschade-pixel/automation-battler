@@ -2,12 +2,13 @@
 // zusammen. Eingänge sind Bandstummel, der Ausgang ist ein Verteiler, von dem die KI zu den Abnehmern weiterbaut.
 import { AB_STUFE, TICKS_PRO_SEKUNDE } from '../config';
 import type { Art } from './raster';
+import { malt, Satz } from './satz';
 import type { Bauart } from './satz';
 import { STANDARD, Werte } from './werte';
 
 export interface Teil { art: Art; x: number; y: number; dir: number; spiegel?: boolean }
-/** vorstufe: die Ware der vorigen Stufe; form und farbe: was der Schritt der Partie verlangt */
-export type Zutat = 'vorstufe' | 'form' | 'farbe';
+/** vorstufe: die Ware der vorigen Stufe; form und farbe: was der Schritt der Partie verlangt; farbe2: die zweite Grundfarbe für den Mischer */
+export type Zutat = 'vorstufe' | 'form' | 'farbe' | 'farbe2';
 export interface Bruecke { x0: number; y0: number; x1: number; y1: number; dir: number }
 export interface Bauplan {
   breit: number;
@@ -32,14 +33,15 @@ function haelfte(seite: 'ost' | 'west' | 'sued', farbig: boolean): Bauplan {
   const x = farbig ? 2 : 1; // Spalte des Zerschneiders
   const ende = x + (seite === 'sued' ? 3 : 2); // Spalte des Staplers
   const teile = [t('zerschneider', x, zeile, 0, w), t('muell', x + 1, 2), band(x + 1, 1), t('stapler', ende, 0), t('verteiler', ende + 1, 0), band(0, zeile)];
+  // die Farbe kommt immer in der untersten Zeile an: dort hängt ab Stufe 4 der Mischer (mitMischer)
   for (let i = 0; i < ende; i++) teile.push(band(i, 0));
   if (seite === 'sued') teile.push(t('rotor', x + 2, 1));
   const eingaenge = [ein(0, 'vorstufe'), ein(zeile, 'form')];
   if (farbig) {
-    teile.push(t('faerber', 1, zeile, 0, w), band(0, w ? 1 : 2));
-    eingaenge.push(ein(w ? 1 : 2, 'farbe'));
+    teile.push(t('faerber', 1, zeile), band(0, zeile + 1));
+    eingaenge.push(ein(zeile + 1, 'farbe'));
   }
-  return { breit: ende + 2, hoch: 3, teile, bruecken: [], eingaenge, ausgang: { x: ende + 1, y: 0 } };
+  return { breit: ende + 2, hoch: farbig && w ? 4 : 3, teile, bruecken: [], eingaenge, ausgang: { x: ende + 1, y: 0 } };
 }
 
 /** n Rotoren ab Spalte x in der Zeile der Form, mindestens ein Feld; liefert die Spalte dahinter */
@@ -88,6 +90,13 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
     eingaenge: [ein(0, 'form')],
     ausgang: { x: 4, y: 0 },
   },
+  anstrich: {
+    breit: 3, hoch: 2,
+    bruecken: [],
+    teile: [band(0, 0), band(0, 1), t('faerber', 1, 0), t('verteiler', 2, 0)],
+    eingaenge: [ein(0, 'form'), ein(1, 'farbe')],
+    ausgang: { x: 2, y: 0 },
+  },
   faerben: {
     breit: 3, hoch: 2,
     bruecken: [],
@@ -120,15 +129,50 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
 /** Stück je Minute bei Grundtempo */
 export const jeMinute = (art: Art, w: Werte = STANDARD) => (60 * TICKS_PRO_SEKUNDE) / w.takt[art];
 /** So viel liefert ein Grundriss je Minute: seine langsamste Maschine bestimmt */
-export const planRate = (p: Bauplan, w: Werte = STANDARD) => Math.min(...p.teile.filter((q) => w.takt[q.art] > 0).map((q) => jeMinute(q.art, w)));
+// der Mischer muss so viel liefern, wie der Färber je Form schluckt
+export const planRate = (p: Bauplan, w: Werte = STANDARD) =>
+  Math.min(...p.teile.filter((q) => w.takt[q.art] > 0).map((q) => jeMinute(q.art, w) / (q.art === 'mischer' ? w.menge.faerber![1] : 1)));
 
 /** Stücke einer Zutat je Stück Ausstoß: Farbe geht in den Färber, und der braucht mehrere */
 export const bedarf = (p: Bauplan, zutat: Zutat, w: Werte = STANDARD) =>
-  zutat === 'farbe' && p.teile.some((q) => q.art === 'faerber') ? w.menge.faerber![1] : 1;
+  (zutat === 'farbe' || zutat === 'farbe2') && p.teile.some((q) => q.art === 'faerber') ? w.menge.faerber![1] : 1;
 export const groessterBedarf = (p: Bauplan, w: Werte = STANDARD) => Math.max(...p.eingaenge.map((e) => bedarf(p, e.zutat, w)));
 
-/** Stufe, ab der alle Teile des Plans erforscht sind */
-export const planAb = (p: Bauplan) => Math.max(1, ...p.teile.map((q) => AB_STUFE[q.art] ?? 1));
+/**
+ * Ab Stufe 4 wird die Farbe gemischt: ein Mischer vor dem Farbeingang. Der liegt in jedem Grundriss in der untersten
+ * Zeile, darunter ist also Platz für das zweite Feld und den zweiten Eingang.
+ */
+export function mitMischer(p: Bauplan): Bauplan {
+  const y = p.eingaenge.find((e) => e.zutat === 'farbe')!.y, k = 2;
+  return {
+    breit: p.breit + k,
+    hoch: Math.max(p.hoch, y + 2),
+    teile: [
+      ...p.teile.map((q) => ({ ...q, x: q.x + k })),
+      ...p.eingaenge.filter((e) => e.y !== y).flatMap((e) => [band(0, e.y), band(1, e.y)]),
+      band(0, y), band(0, y + 1), t('mischer', 1, y),
+    ],
+    bruecken: p.bruecken,
+    eingaenge: [...p.eingaenge, ein(y + 1, 'farbe2')],
+    ausgang: { x: p.ausgang.x + k, y: p.ausgang.y },
+  };
+}
+
+/** der Grundriss eines Schritts auf dieser Stufe */
+export const planDerStufe = ({ schritte }: Satz, stufe: number): Bauplan => {
+  const p = BAUPLAENE[schritte[stufe - 1].bau];
+  return stufe > 3 ? mitMischer(p) : p;
+};
+
+/** Stapler und Färber gibt es, sobald eine Stufe der Partie sie braucht */
+export function abStufe(satz: Satz): Partial<Record<Art, number>> {
+  const erste = (braucht: (i: number) => boolean) => satz.schritte.findIndex((_, i) => braucht(i)) + 1;
+  return {
+    ...AB_STUFE,
+    stapler: erste((i) => BAUPLAENE[satz.schritte[i].bau].teile.some((q) => q.art === 'stapler')),
+    faerber: erste((i) => malt(satz.schritte[i])),
+  };
+}
 
 /**
  * k gleiche Grundrisse untereinander. Jede Zutat kommt auf einem eigenen senkrechten Band von oben, ein Verteiler

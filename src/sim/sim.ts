@@ -1,14 +1,15 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, STARTFARBE, MAX_SPIELER, KARTE4, POSTEN_MAX } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
-import { lochKarte, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
-import { kartenInhalt, kartePasst, Landkarte } from './landkarte';
+import { drehbilder, lochKarte, startFarbe, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
+import { gegenstuecke, kartenInhalt, kartePasst, Landkarte } from './landkarte';
+import { abStufe } from './bauplan';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, DX, DY, felder, gegen, H, inKarte, richtung, setzeMasse, W } from './raster';
 import { bauverbot } from './regeln';
-import { KLASSISCH, Satz, stufenWaren, zieheSatz } from './satz';
+import { KLASSISCH, malt, Satz, stufenWaren, zieheSatz } from './satz';
 import { stufeVon } from './stufen';
 import { graben, transportSchritt, tunnelAusgeben } from './transport';
 import { RatenOption, Werte, werteFuer } from './werte';
@@ -127,6 +128,8 @@ export class Sim {
   readonly satz: Satz;
   readonly werte: Werte;
   private readonly ziele: number[];
+  /** ab welcher Stufe es welches Gebäude gibt */
+  readonly abStufe: Partial<Record<Art, number>>;
 
   constructor(seed = 1, opt: Optionen = {}) {
     this.frei = !!opt.frei;
@@ -149,18 +152,32 @@ export class Sim {
     this.sperre = new Uint8Array(W * H);
     this.gebiet = new Gebiet();
     // ohne Auslosen ist auf einer eigenen Karte ein gemalter Kreis auch ein Kreis, Rot auch Rot
-    const gezogen = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
-    this.satz = karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] } : gezogen;
-    this.ziele = stufenWaren(this.satz);
+    const satzVon = (ohneFarbStart: boolean): Satz => {
+      const gezogen = opt.wechselnd ? zieheSatz(seed, ohneFarbStart) : KLASSISCH;
+      return karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] } : gezogen;
+    };
+    this.satz = satzVon(false);
     this.sieg = gueltig(opt.sieg);
     const n = GEBAEUDE.vortex.breit;
     this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);
-    const inhalt = karte && kartenInhalt(karte, this.satz);
+    let inhalt = karte && kartenInhalt(karte, this.satz);
     this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte(n4);
     this.tuerme = opt.ohneVorkommen ? [] : karte ? karte.tuerme ?? [] : turmLagen(n4);
     const n3 = GEBIET.zone;
     for (const [x, y] of this.tuerme) for (let j = 0; j < n3; j++) for (let i = 0; i < n3; i++) this.loch[(y + j) * W + x + i] = 1;
-    this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
+    const belege = () => (opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4));
+    this.vorkommen = belege();
+    if (!opt.ohneVorkommen && this.satz.schritte.slice(0, STARTFARBE.bisStufe).some(malt)) {
+      const bilder = (x: number, y: number): [number, number][] => (karte ? [[x, y], ...gegenstuecke(karte, x, y)] : drehbilder(n4, x, y));
+      // Platz 0 zuerst: die anderen bekommen ihr Vorkommen durch die Symmetrie
+      if (!startFarbe(this.vorkommen, this.loch, this.lagen, this.satz.farben[0], bilder)) {
+        this.satz = satzVon(true);
+        inhalt = karte && kartenInhalt(karte, this.satz);
+        this.vorkommen = belege();
+      }
+    }
+    this.ziele = stufenWaren(this.satz);
+    this.abStufe = abStufe(this.satz);
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
     for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);
   }
@@ -252,6 +269,7 @@ export class Sim {
       vorkommen: (f) => this.vorkommen[f],
       loch: (f) => !!this.loch[f],
       stufe: this.stufe(p),
+      ab: this.abStufe,
       posten: art === 'posten' ? this.posten(p) : 0,
       postenMax: POSTEN_MAX[this.seiten[p].forschung.posten],
     }) === null;

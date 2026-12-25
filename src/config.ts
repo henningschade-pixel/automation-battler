@@ -1,7 +1,17 @@
 // Alle Spielwerte des neuen Spiels. Außerhalb dieser Datei stehen keine Zahlen zum Spielgleichgewicht.
 
-/** Farben als Ware (1..3) und als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts */
-export const FARBE = { ohne: 0, rot: 1, gruen: 2, blau: 3 } as const;
+/**
+ * Farben als Ware und, außer Grün, als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts.
+ * Rot, Blau und Grün sind Grundfarben aus Vorkommen, die anderen kommen aus dem Mischer (Henning, 25.12.2026).
+ * Grün allein färbt nicht: es wird immer gemischt.
+ */
+export const FARBE = { ohne: 0, rot: 1, blau: 2, violett: 3, gelb: 4, tuerkis: 5, gruen: 6 } as const;
+/** Mischer: diese zwei Grundfarben ergeben die dritte Zahl; zweimal dieselbe Farbe bleibt, wie sie ist */
+export const MISCHUNGEN = [
+  [FARBE.rot, FARBE.blau, FARBE.violett],
+  [FARBE.rot, FARBE.gruen, FARBE.gelb],
+  [FARBE.blau, FARBE.gruen, FARBE.tuerkis],
+] as const;
 
 /**
  * Die fünf Zielformen. Jede enthält die vorige vollständig. Stufe n steht an Index n - 1.
@@ -11,8 +21,8 @@ export const STUFEN = [
   { form: 'CuCu----', wert: 1 },
   { form: 'CuCuRuRu', wert: 2 },
   { form: 'CrCrRrRr', wert: 4 },
-  { form: 'CrCrRrRr:--CbCb--', wert: 8 },
-  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', wert: 16 },
+  { form: 'CrCrRrRr:--CvCv--', wert: 8 },
+  { form: 'CrCrRrRr:--CvCv--:SySySySy', wert: 16 },
 ] as const;
 
 export const TICKS_PRO_SEKUNDE = 20;
@@ -29,7 +39,7 @@ export const FOERDER_PLUS = 25;
  * Maschinen sind langsamer als das Band (60 je Minute) und verschieden schnell. Henning: unten passen die Raten
  * einfach (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge).
  * Je Minute, und wie viele ein volles Band braucht: Extraktor 30 (2), Zerschneider 15 (4), Rotor 30 (2),
- * Stapler 10 (6), Färber 10 (6).
+ * Stapler 10 (6), Färber 10 (6), Mischer 30 (2).
  */
 export const GEBAEUDE = {
   extraktor: { breit: 1, takt: 40 },
@@ -43,7 +53,8 @@ export const GEBAEUDE = {
   faerber: { breit: 2, takt: 120 },
   vortex: { breit: 3, takt: 0 },
   posten: { breit: 3, takt: 0 },
-  filter: { breit: 1, takt: 0 }, // neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
+  filter: { breit: 1, takt: 0 },
+  mischer: { breit: 2, takt: 40 }, // 30/min: einer versorgt anderthalb Färber (3:2). Neue Gebäude hinten anhängen: die Reihenfolge geht in die Prüfsumme ein
 } as const;
 
 /**
@@ -57,6 +68,7 @@ export const ZUFALLSRATEN = {
   rotor: [15, 20, 30],
   stapler: [10, 15, 20],
   faerber: [10, 15],
+  mischer: [20, 30],
   farbe: [1, 2, 3],
 } as const;
 
@@ -206,8 +218,13 @@ export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
  * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 begrenzt es.
  */
 export const FRONTPOSTEN_TAKT = [60, 40, 28, 20, 15] as const;
-/** ab dieser Stufe darf das Gebäude gebaut werden */
-export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3 };
+/**
+ * ab dieser Stufe darf das Gebäude gebaut werden. Stapler und Färber richten sich nach der Partie
+ * (sim/bauplan.ts, abStufe): sie kommen mit der ersten Stufe, die sie braucht; hier stehen die Werte des festen Satzes
+ */
+export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { stapler: 2, faerber: 3, mischer: 4 };
+/** Kommt die Farbe in einer Partie schon in Stufe 1 oder 2, liegt ein Vorkommen davon (radius 2 = 13 Felder) im Startgebiet: radius in Feldern, abstand: Wunschabstand zur Vortex-Mitte */
+export const STARTFARBE = { radius: 2, abstand: 15, bisStufe: 2 } as const;
 
 /**
  * Übungsgegner: feste Frontposten, die nach Zeitplan dazukommen und stärker werden.

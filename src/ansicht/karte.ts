@@ -1,8 +1,9 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { FRONTPOSTEN, POSTEN_RINGE, GEBIET, TURM } from '../config';
+import { FRONTPOSTEN, POSTEN_RINGE, GEBAEUDE, GEBIET, TURM } from '../config';
 import type { BauBild, Lage } from '../protokoll';
-import { DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
+import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
+import { istFarbe } from '../sim/formen';
 import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
 import { aktiv } from './design';
@@ -151,7 +152,7 @@ export class Karte {
     vorkommen.forEach((w, f) => {
       if (!w) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
-      const ton = w < 4 ? FARBTOENE[w] : '#c3cad3';
+      const ton = istFarbe(w) ? FARBTOENE[w] : '#c3cad3';
       const feldBild = new Sprite(this.textur(`vorkommen${ton}`, () => vorkommenBild(ton)));
       feldBild.position.set(x, y);
       feldBild.scale.set(MASS);
@@ -374,8 +375,8 @@ export class Karte {
     const q = nachbar(f, (d + 2) % 4);
     const b = q < 0 ? undefined : this.belegt.get(q);
     if (!b || b.art === 'muell' || b.art === 'vortex' || b.art === 'posten') return false;
-    // Stapler und Färber geben nur am ersten Feld aus
-    if ((b.art === 'stapler' || b.art === 'faerber') && b.felder[0] !== q) return false;
+    // Stapler, Färber und Mischer geben nur am ersten Feld aus
+    if ((b.art === 'stapler' || b.art === 'faerber' || b.art === 'mischer') && b.felder[0] !== q) return false;
     if (b.art === 'verteiler') return true;
     if (b.art === 'untergrund') return !b.einstieg && b.dir === d;
     if (b.art === 'filter' && d === (b.dir + (b.spiegel ? 3 : 1)) % 4) return true;
@@ -477,7 +478,7 @@ export class Karte {
       });
     for (const f of weg) g.circle(((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, 5).fill({ color: 0x3aa0ff, alpha: 0.9 });
     for (const q of geister) {
-      const breit = q.art === 'zerschneider' || q.art === 'stapler' || q.art === 'faerber' ? 2 : 1;
+      const breit = GEBAEUDE[q.art as Art].breit === 2 ? 2 : 1;
       const felder: number[] = [];
       if (q.art === 'posten') {
         for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (inKarte(q.x + i, q.y + j)) felder.push(feld(q.x + i, q.y + j));

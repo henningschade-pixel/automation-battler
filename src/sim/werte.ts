@@ -15,7 +15,7 @@ export const STANDARD: Werte = {
   menge: EINGANG_MENGE,
 };
 
-const ARTEN = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const;
+const ARTEN = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber', 'mischer'] as const;
 /** je Art Stück je Minute, farbe: Stücke Farbe je Form im Färber */
 export type EigeneRaten = Record<keyof typeof ZUFALLSRATEN, number>;
 /** Spieloption; ohne Angabe gelten die Standardraten */

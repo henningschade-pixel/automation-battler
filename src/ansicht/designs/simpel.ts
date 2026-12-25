@@ -1,7 +1,7 @@
 // Simpel: das nüchterne Aussehen von vor den Designs.
 import { Design, kreis, rr } from './art';
 
-const TOENE = { extraktor: '#7a6a4f', verteiler: '#4d6b8a', filter: '#3f6b63', zerschneider: '#7a5a8a', rotor: '#46787a', stapler: '#8a6b45', faerber: '#8a4d68', posten: '#31506e' };
+const TOENE = { extraktor: '#7a6a4f', verteiler: '#4d6b8a', filter: '#3f6b63', zerschneider: '#7a5a8a', rotor: '#46787a', stapler: '#8a6b45', faerber: '#8a4d68', mischer: '#8a7d3f', posten: '#31506e' };
 const RAND = '#d7dde4', TINTE = '#0b0e12';
 
 export const SIMPEL: Design = {

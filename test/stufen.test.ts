@@ -9,8 +9,8 @@ describe('die fünf Stufen', () => {
       ['CuCu----', 1],
       ['CuCuRuRu', 2],
       ['CrCrRrRr', 4],
-      ['CrCrRrRr:--CbCb--', 8],
-      ['CrCrRrRr:--CbCb--:SgSgSgSg', 16],
+      ['CrCrRrRr:--CvCv--', 8],
+      ['CrCrRrRr:--CvCv--:SySySySy', 16],
     ]);
   });
 
@@ -21,7 +21,7 @@ describe('die fünf Stufen', () => {
     });
   });
 
-  it.each(['CuCuCuCu', 'RuRu----', 'CgCgRgRg', 'CrCrRrRr:Cb----Cb', 'CrCrRrRr:--CbCb--:SuSuSuSu'])(
+  it.each(['CuCuCuCu', 'RuRu----', 'CbCbRbRb', 'CrCrRrRr:Cv----Cv', 'CrCrRrRr:--CvCv--:SuSuSuSu'])(
     'nimmt %s nicht an', (form) => expect(stufeVon(parse(form))).toBe(0));
 
   it('nimmt weder leer noch Farbe an', () => {
@@ -33,8 +33,8 @@ describe('die fünf Stufen', () => {
     const s1 = cut(kreis)[0];
     const s2 = stack(s1, cut(quadrat)[1]);
     const s3 = paint(s2, FARBE.rot);
-    const s4 = stack(s3, rotate(paint(cut(kreis)[0], FARBE.blau)));
-    const s5 = stack(s4, paint(stern, FARBE.gruen));
+    const s4 = stack(s3, rotate(paint(cut(kreis)[0], FARBE.violett)));
+    const s5 = stack(s4, paint(stern, FARBE.gelb));
     expect([s1, s2, s3, s4, s5].map(code)).toEqual(STUFEN.map((s) => s.form));
   });
 });

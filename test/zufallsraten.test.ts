@@ -93,13 +93,15 @@ describe('Zufällige Raten', () => {
         s.schritt();
         if (s.tick % 2000 === 0) await new Promise((r) => setTimeout(r));
       }
-      expect(s.seiten[1].geliefert[1], `Startwert ${seed}`).toBeGreaterThan(0);
+      // geliefert zählt nur den Vortex; die Linie der Stufe 2 darf auch zuerst an einen Frontposten gehen
+      expect(s.seiten[1].geliefert[0], `Startwert ${seed}`).toBeGreaterThan(0);
+      expect(ki.linien.some((l) => l.module.length >= 2), `Startwert ${seed}`).toBe(true);
     }
   });
 });
 
 describe('Eigene Raten', () => {
-  const eigene = { extraktor: 20, zerschneider: 30, rotor: 15, stapler: 20, faerber: 15, farbe: 3 };
+  const eigene = { extraktor: 20, zerschneider: 30, rotor: 15, stapler: 20, faerber: 15, mischer: 30, farbe: 3 };
   it('Simulation und Infokarte nehmen die eingestellten Werte', () => {
     const s = new Sim(3, { wechselnd: true, raten: eigene });
     for (const art of MASCHINEN) expect(jeMinute(art, s.werte)).toBe(eigene[art]);

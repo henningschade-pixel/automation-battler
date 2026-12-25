@@ -10,8 +10,8 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 |---|---|---|
 | Raster | Quadrate, vier Richtungen | Sechsecke |
 | Transport | Förderband, Verteiler, Filter, Brücke, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
-| Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
-| Farben | Rot, Grün, Blau als Anstrich einer Form | Mischfarben, Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
+| Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber, Mischer | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
+| Farben | Grundfarben Rot, Blau, Grün; gemischt Violett, Gelb, Türkis (Henning, 25.12.2026) | Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
 | Front | Ein Gebäude: der Frontposten; dazu feste Türme auf der Karte (Henning, 24.12.2026) | baubare Türme, Belagerer, Front-Regler, farbabhängiger Druck |
 | Forschung | Eine Währung: Forschungspunkte | Bezahlen mit bestimmten Steinen, Transport-Limit |
 
@@ -24,7 +24,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist leer oder trägt einen Typ und eine Farbe. Die Schreibweise folgt dem [Shapez-2-Wiki](https://shapez2.wiki.gg/wiki/Shapes#Shape_Gravity_Rules): Ebenen von unten nach oben, durch `:` getrennt, die Viertel im Uhrzeigersinn ab oben rechts.
 
 - Typen: `C` Kreis, `R` Quadrat, `S` Stern
-- Farben: `u` ungefärbt, `r` Rot, `g` Grün, `b` Blau
+- Anstriche: `u` ungefärbt, `r` Rot, `b` Blau, `v` Violett, `y` Gelb, `c` Türkis. Grün färbt nicht allein, es wird immer gemischt.
 - Leeres Viertel: `--`
 
 `CuCuRuRu` ist also rechts ein halber Kreis und links ein halbes Quadrat. Shapez 2 erlaubt vier Ebenen, hier reichen drei.
@@ -33,24 +33,32 @@ Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist le
 
 Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird deshalb verlängert und nicht abgerissen.
 
-**Seit dem 23.12.2026 (Henning) lost jede Partie Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`), für beide Seiten dieselben. Stufe 1 ist zerschneiden oder vierteln, Stufe 2 stapelt ein Stück einer Basisform, Stufe 3 und 4 färben oder stapeln ein gefärbtes Stück, Stufe 5 nimmt die Form aus der Kartenmitte mit der dritten Farbe. Die Tabelle unten ist der feste Satz für Tests und Etappe-0-Werte; Der Wert gilt je Stufe für jeden Satz.
+**Jede Partie lost Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`; Henning, 23.12.2026), für beide Seiten dieselben. Regeln seit dem 25.12.2026 (Henning):
+
+- Jede Stufe bringt genau einen Schritt dazu. Ob zuerst die Form oder die Farbe kommt, ist offen, auch schon auf Stufe 1 (Hälfte, Viertel oder ganze Form gefärbt). Ein gefärbtes Stück wird erst gestapelt, wenn das Färben schon da ist.
+- Stufe 1 bis 3 gehen nur mit Vorräten nahe der eigenen Basis. Färbt Stufe 1 oder 2, liegt ein Vorkommen der nahen Farbe schon im Startgebiet.
+- Stufe 4 mischt Violett (Rot und Blau, eines davon an der Mittellinie).
+- Stufe 5 nimmt den Stern aus der Kartenmitte in Gelb oder Türkis (Grün mit Rot oder Blau).
+- Stapler und Färber gibt es ab der ersten Stufe, die sie braucht, den Mischer ab Stufe 4. Keine Zielform verlangt ein Gerät, das auf ihrer Stufe noch nicht frei ist.
+
+Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jeden Satz.
 
 | Stufe | Form | Neuer Schritt | Rohstoff je Stück | Wert (Druckfaktor und Forschungspunkte) |
 |---|---|---|---|---|
 | 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 |
 | 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 |
 | 3 | `CrCrRrRr` | rot färben | 2 | 4 |
-| 4 | `CrCrRrRr:--CbCb--` | halben blauen Kreis drehen und als zweite Ebene stapeln | 3 | 8 |
-| 5 | `CrCrRrRr:--CbCb--:SgSgSgSg` | ganzen grünen Stern als dritte Ebene stapeln | 5 | 16 |
+| 4 | `CrCrRrRr:--CvCv--` | halben violetten Kreis drehen und als zweite Ebene stapeln | 3 | 8 |
+| 5 | `CrCrRrRr:--CvCv--:SySySySy` | ganzen gelben Stern als dritte Ebene stapeln | 5 | 16 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
-- Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der blaue Halbkreis quer über der Naht.
+- Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der violette Halbkreis quer über der Naht.
 - Am Vortex und am Frontposten ist jede Form gleich viel wert und verdoppelt sich je Stufe: 1, 2, 4, 8, 16 (Henning, 25.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
 ### Gebäude
 
-Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links“ und „rechts“ gelten in Blickrichtung. Zerschneider, Stapler und Färber sind zwei Felder breit und ein Feld tief.
+Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links“ und „rechts“ gelten in Blickrichtung. Zerschneider, Stapler, Färber und Mischer sind zwei Felder breit und ein Feld tief.
 
 | Gebäude | Felder | Eingang | Ausgang | Takt |
 |---|---|---|---|---|
@@ -64,6 +72,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 2 s (30/min) |
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 6 s (10/min) |
 | Färber | 2×1 | hinten links: Form, hinten rechts: Farbe (2 je Form) | vorne links | 6 s (10/min) |
+| Mischer | 2×1 | hinten links und rechts: je eine Grundfarbe | vorne links: die Mischfarbe (zweimal dieselbe bleibt) | 2 s (30/min) |
 | Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
 | Vortex | 3×3 | 4, je Seite einer in der Mitte (Henning, 23.12.2026) | keiner | sofort |
 
@@ -110,9 +119,9 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
-| Stufe 2 | Stapler, Form 2 | 50 |
-| Stufe 3 | Färber, Form 3 | 150 |
-| Stufe 4 | Form 4 | 400 |
+| Stufe 2 | Form 2 | 50 |
+| Stufe 3 | Form 3 | 150 |
+| Stufe 4 | Mischer, Form 4 | 400 |
 | Stufe 5 | Form 5 | 800 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 25, 50, 200, 600 |
 | Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 75, 345, 525, 2.000 |
@@ -121,7 +130,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 100, 250, 500, 1.000 |
 | Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 100, 250, 500, 1.000 |
 
-Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
+Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile; Stapler und Färber richten sich nach den Zielformen der Partie. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
 
 ### Karte
 
@@ -205,78 +214,7 @@ Das neue Spiel liegt bis zum Umstieg im Ordner `neu/` und ist unter `/automation
 
 ### Rechnen mit Formen
 
-Eine Form ist eine einzige Zahl. Dadurch braucht es keine Tabelle, die zwischen Worker, Anzeige und Mitspieler abgeglichen werden muss. Der folgende Code ist geprüft und kann so nach `formen.ts` übernommen werden.
-
-```ts
-// Ware: 0 = nichts, 1..3 = Farbe r, g, b, ab 4 = Form.
-// Form: Ebene 0 + Ebene 1 * 2^16 + Ebene 2 * 2^32. Ebene: vier Viertel zu je 4 Bit.
-// Viertel: Typ << 2 | Farbe (Typ 1 C, 2 R, 3 S; Farbe 0 u, 1 r, 2 g, 3 b).
-const TYPES = '-CRS', COLORS = 'urgb', MAX_LAYERS = 3;
-const quarter = (layer: number, i: number) => (layer >> (4 * i)) & 15;
-
-export function toLayers(n: number): number[] {
-  const out: number[] = [];
-  for (; n > 0; n = Math.floor(n / 65536)) out.push(n % 65536);
-  return out;
-}
-export const fromLayers = (ls: number[]) => ls.reduceRight((a, l) => a * 65536 + l, 0);
-
-export const parse = (s: string) =>
-  fromLayers(s.split(':').map((part) => {
-    let l = 0;
-    for (let i = 0; i < 4; i++) {
-      const t = TYPES.indexOf(part[2 * i]);
-      if (t > 0) l |= ((t << 2) | COLORS.indexOf(part[2 * i + 1])) << (4 * i);
-    }
-    return l;
-  }));
-export const code = (n: number) =>
-  toLayers(n).map((l) => [0, 1, 2, 3].map((i) => {
-    const v = quarter(l, i);
-    return v ? TYPES[v >> 2] + COLORS[v & 3] : '--';
-  }).join('')).join(':');
-
-/** Schwerkraft: waagrecht verbundene Viertel fallen gemeinsam, von unten nach oben. */
-function settle(layers: number[]): number[] {
-  const out: number[] = [];
-  for (const l of layers) {
-    const seen = new Set<number>();
-    for (let i = 0; i < 4; i++) {
-      if (!quarter(l, i) || seen.has(i)) continue;
-      const group = [i];
-      seen.add(i);
-      for (let k = 0; k < group.length; k++)
-        for (const j of [(group[k] + 1) % 4, (group[k] + 3) % 4])
-          if (quarter(l, j) && !seen.has(j)) { seen.add(j); group.push(j); }
-      let h = out.length;
-      while (h > 0 && group.every((j) => !quarter(out[h - 1], j))) h--;
-      let bits = 0;
-      for (const j of group) bits |= quarter(l, j) << (4 * j);
-      out[h] = (out[h] ?? 0) | bits;
-    }
-  }
-  return out;
-}
-
-export const rotate = (n: number) => fromLayers(toLayers(n).map((l) => ((l << 4) | (l >> 12)) & 0xffff));
-/** [Osthälfte, Westhälfte]; 0 = leer */
-export const cut = (n: number) => [0x00ff, 0xff00].map((m) => fromLayers(settle(toLayers(n).map((l) => l & m))));
-export const stack = (bottom: number, top: number) =>
-  fromLayers(settle([...toLayers(bottom), ...toLayers(top)]).slice(0, MAX_LAYERS));
-export function paint(n: number, color: number) {
-  const ls = toLayers(n), l = ls[ls.length - 1];
-  let bits = 0;
-  for (let i = 0; i < 4; i++) if (quarter(l, i)) bits |= ((quarter(l, i) & 12) | color) << (4 * i);
-  ls[ls.length - 1] = bits;
-  return fromLayers(ls);
-}
-/** Kleinster Wert aller vier Drehungen: zum Vergleich an Front und Vortex */
-export function canon(n: number) {
-  let best = n;
-  for (let i = 0; i < 3; i++) { n = rotate(n); if (n < best) best = n; }
-  return best;
-}
-```
+Eine Form ist eine einzige Zahl. Dadurch braucht es keine Tabelle, die zwischen Worker, Anzeige und Mitspieler abgeglichen werden muss. Gerechnet wird in `src/sim/formen.ts`. Seit dem 25.12.2026 (Mischfarben) ist jedes Viertel als Ware eine Ziffer zur Basis 19 (leer oder 3 Typen × 6 Anstriche), damit drei Ebenen unter 2^53 bleiben; Waren 1 bis 6 sind Farben, ab 8 Formen.
 
 Drei Fallen dabei:
 
@@ -296,10 +234,10 @@ Diese Ergebnisse sind mit dem Code nachgerechnet und gehören als Tests ins Repo
 | `stack(CuCu----, RuRu----)` | `CuCu----:RuRu----` |
 | `stack(Cu------, Ru--Ru--)` | `Cu--Ru--:Ru------` |
 | `stack(Cu------, RuRu----)` | `Cu------:RuRu----` |
-| `paint(CrCrRrRr:--CbCb--, g)` | `CrCrRrRr:--CgCg--` |
-| `stack(CrCrRrRr:--CbCb--:SgSgSgSg, CuCuCuCu)` | unverändert, vierte Ebene verfällt |
+| `paint(CrCrRrRr:--CvCv--, y)` | `CrCrRrRr:--CyCy--` |
+| `stack(CrCrRrRr:--CvCv--:SySySySy, CuCuCuCu)` | unverändert, vierte Ebene verfällt |
 | `canon(CuCuRuRu) === canon(RuRuCuCu)` | wahr |
-| `canon(CrCrRrRr:--CbCb--) === canon(CrCrRrRr:Cb----Cb)` | falsch |
+| `canon(CrCrRrRr:--CvCv--) === canon(CrCrRrRr:Cv----Cv)` | falsch |
 
 ## Etappen
 

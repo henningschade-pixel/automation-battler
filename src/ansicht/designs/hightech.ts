@@ -2,7 +2,7 @@
 import { C, Design, dreieck, kreis, lage, mische, rr, strahl, winkel, wuerfel } from './art';
 
 const NEON = '#39ff88';
-const TON = { extraktor: '#e0b020', verteiler: '#2f8fe0', filter: '#14c8a0', zerschneider: '#b25cff', rotor: '#19c8e0', stapler: '#ff8a30', faerber: '#ff4fa0', posten: '#3f7ce8' };
+const TON = { extraktor: '#e0b020', verteiler: '#2f8fe0', filter: '#14c8a0', zerschneider: '#b25cff', rotor: '#19c8e0', stapler: '#ff8a30', faerber: '#ff4fa0', mischer: '#e8d21f', posten: '#3f7ce8' };
 
 function leuchte(c: C, farbe: string, weite: number, male: () => void) {
   c.save();

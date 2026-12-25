@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { BAUPLAENE, bedarf, gedreht, groessterBedarf, jeMinute, parallel, planAb, planRate } from '../src/sim/bauplan';
+import { abStufe, BAUPLAENE, Bauplan, bedarf, gedreht, groessterBedarf, jeMinute, mitMischer, parallel, planRate, Zutat } from '../src/sim/bauplan';
 import { code, parse } from '../src/sim/formen';
 import { DX, DY, gegen } from '../src/sim/raster';
-import { farbStelle, FOLGEN, KLASSISCH, Schritt, stufenWaren, Typ } from '../src/sim/satz';
+import { FOLGEN, grundfarben, KLASSISCH, Schritt, stufenWaren, Typ } from '../src/sim/satz';
+import { FARBE } from '../src/config';
 import { baue, lauf, leer, quelle } from './hilfen';
 
 const FORMEN: [Typ, Typ, Typ] = ['C', 'R', 'S'];
-const FARBEN: [number, number, number] = [1, 3, 2];
+const SATZ = { formen: FORMEN, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] as [number, number, number], mix: FARBE.gelb };
+/** der Grundriss, wie ihn die KI auf dieser Stufe baut: ab 4 mit Mischer */
+const planVon = (q: Schritt, stufe: number) => (stufe > 3 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]);
+const zutat = (z: Zutat, q: Schritt, vor: number, stufe: number) =>
+  z === 'vorstufe' ? vor : z === 'form' ? parse(`${FORMEN[q.form!]}u`.repeat(4)) : grundfarben(SATZ, stufe)[z === 'farbe' ? 0 : 1];
 
 /** Baut den Grundriss eines Schritts mit Quellen vor jedem Eingang und gibt zurück, was hinten herauskommt */
 function liefert(schritt: Schritt, vor: number, stufe: number, n: number) {
-  const s = leer(), p = gedreht(BAUPLAENE[schritt.bau], n), ax = 30, ay = 20;
+  const s = leer(), p = gedreht(planVon(schritt, stufe), n), ax = 30, ay = 20;
   for (const q of p.teile) s.anwenden({ t: 'place', p: 0, art: q.art, x: ax + q.x, y: ay + q.y, dir: q.dir, spiegel: q.spiegel });
   for (const e of p.eingaenge) {
-    const ware = e.zutat === 'vorstufe' ? vor : e.zutat === 'form' ? parse(`${FORMEN[schritt.form!]}u`.repeat(4)) : FARBEN[farbStelle(stufe)];
+    const ware = zutat(e.zutat, schritt, vor, stufe);
     quelle(s, ware, ax + e.x - DX[n], ay + e.y - DY[n], n);
   }
   const x = ax + p.ausgang.x + DX[n], y = ay + p.ausgang.y + DY[n];
@@ -26,7 +31,7 @@ function liefert(schritt: Schritt, vor: number, stufe: number, n: number) {
 const faelle = new Map<string, [schritt: Schritt, vor: number, stufe: number, ziel: number]>();
 const vorstufen = new Map<string, number>();
 for (const schritte of FOLGEN) {
-  const waren = stufenWaren({ formen: FORMEN, farben: FARBEN, schritte });
+  const waren = stufenWaren({ ...SATZ, schritte });
   schritte.forEach((q, i) => {
     const was = `${i + 1} ${q.bau} ${q.form ?? ''}`, name = `${was} auf ${i ? code(waren[i - 1]) : '-'}`;
     // je Schritt bis zu vier verschiedene Vorstufen: alle Folgen wären zehntausende
@@ -38,13 +43,13 @@ for (const schritte of FOLGEN) {
 
 /** k Maschinen nebeneinander mit genug Quellen je Zuband (höchstens ein volles Band): Stück je Minute und Ware am Ausgang */
 function block(schritt: Schritt, vor: number, stufe: number, k: number, n: number) {
-  const s = leer(), p = gedreht(parallel(BAUPLAENE[schritt.bau], k), n), ax = 30, ay = 20;
+  const s = leer(), p = gedreht(parallel(planVon(schritt, stufe), k), n), ax = 30, ay = 20;
   for (const q of p.teile) s.anwenden({ t: 'place', p: 0, art: q.art, x: ax + q.x, y: ay + q.y, dir: q.dir, spiegel: q.spiegel });
   for (const q of p.bruecken) s.anwenden({ t: 'dig', p: 0, x0: ax + q.x0, y0: ay + q.y0, x1: ax + q.x1, y1: ay + q.y1, dir: q.dir });
-  const plan = BAUPLAENE[schritt.bau];
+  const plan = planVon(schritt, stufe);
   for (const e of p.eingaenge) {
     const quellen = Math.min(60 / jeMinute('extraktor'), Math.ceil((k * planRate(plan) * bedarf(plan, e.zutat)) / jeMinute('extraktor')));
-    const ware = e.zutat === 'vorstufe' ? vor : e.zutat === 'form' ? parse(`${FORMEN[schritt.form!]}u`.repeat(4)) : FARBEN[farbStelle(stufe)];
+    const ware = zutat(e.zutat, schritt, vor, stufe);
     const seite = (e.dir + 1) % 4; // die Quellen stehen quer an einem Zulauf hinter dem Stummel
     for (let i = 1; i <= quellen; i++) {
       const x = ax + e.x - i * DX[e.dir], y = ay + e.y - i * DY[e.dir];
@@ -66,7 +71,7 @@ function block(schritt: Schritt, vor: number, stufe: number, k: number, n: numbe
 }
 
 /** was ein Block je Minute höchstens liefert: die Maschinen, begrenzt durch das Band am größten Bedarf */
-const hoechstens = (q: Schritt, k: number) => Math.min(60 / groessterBedarf(BAUPLAENE[q.bau]), k * planRate(BAUPLAENE[q.bau]));
+const hoechstens = (q: Schritt, k: number, stufe: number) => Math.min(60 / groessterBedarf(planVon(q, stufe)), k * planRate(planVon(q, stufe)));
 
 describe('Baupläne', () => {
   it.each([1, 2, 4])('%i Maschinen nebeneinander liefern so viel Mal so viel', { timeout: 120000 }, (k) => {
@@ -74,7 +79,7 @@ describe('Baupläne', () => {
     KLASSISCH.schritte.forEach((q, i) => {
       const r = block(q, waren[i - 1] ?? 0, i + 1, k, 0);
       expect(code(r.ware), `Stufe ${i + 1}`).toBe(code(waren[i]));
-      expect(Math.abs(r.jeMinute - hoechstens(q, k)), `Stufe ${i + 1}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.jeMinute - hoechstens(q, k, i + 1)), `Stufe ${i + 1}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
     });
   });
 
@@ -83,13 +88,13 @@ describe('Baupläne', () => {
       const [q, vor, stufe, ziel] = [...faelle.values()].find(([q]) => q.bau === bau)!;
       const r = block(q, vor, stufe, k, 0);
       expect(code(r.ware), bau).toBe(code(ziel));
-      expect(Math.abs(r.jeMinute - hoechstens(q, k)), `${bau}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.jeMinute - hoechstens(q, k, stufe)), `${bau}: ${r.jeMinute}`).toBeLessThanOrEqual(1);
     }
   });
 
   it.each([1, 2, 3])('stehen auch %i-mal gedreht nebeneinander', { timeout: 120000 }, (n) => {
     const waren = stufenWaren(KLASSISCH);
-    KLASSISCH.schritte.forEach((q, i) => expect(Math.abs(block(q, waren[i - 1] ?? 0, i + 1, 4, n).jeMinute - hoechstens(q, 4))).toBeLessThanOrEqual(2));
+    KLASSISCH.schritte.forEach((q, i) => expect(Math.abs(block(q, waren[i - 1] ?? 0, i + 1, 4, n).jeMinute - hoechstens(q, 4, i + 1))).toBeLessThanOrEqual(2));
   });
 
   it('liefern für jeden vorkommenden Schritt die berechnete Form', { timeout: 120000 }, () => {
@@ -99,11 +104,15 @@ describe('Baupläne', () => {
   it.each([0, 1, 2, 3])('liefern auch %i-mal gedreht', (n) => {
     const waren = stufenWaren(KLASSISCH);
     KLASSISCH.schritte.forEach((q, i) => expect(code(liefert(q, waren[i - 1] ?? 0, i + 1, n))).toBe(code(waren[i])));
-    for (const [q, vor, stufe, ziel] of [...faelle.values()].filter(([q]) => ['viertel', 'ost', 'west', 'sued', 'westFarbig'].includes(q.bau)).filter((_, i) => i % 9 === 0))
+    for (const [q, vor, stufe, ziel] of [...faelle.values()].filter(([q]) => ['viertel', 'anstrich', 'ost', 'west', 'sued', 'westFarbig'].includes(q.bau)).filter((_, i) => i % 9 === 0))
       expect(code(liefert(q, vor, stufe, n))).toBe(code(ziel));
   });
 
   it('kommen ohne Maschinen aus, die erst später erforscht werden', () => {
-    for (const [name, [q, , stufe]] of faelle) expect(planAb(BAUPLAENE[q.bau]), name).toBeLessThanOrEqual(stufe);
+    for (const schritte of FOLGEN) {
+      const ab = abStufe({ ...SATZ, schritte });
+      schritte.forEach((q, i) => BAUPLAENE[q.bau] && (i > 3 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]).teile
+        .forEach((t) => (ab[t.art] ?? 1) > i + 1 && expect.fail(`${t.art} erst ab ${ab[t.art]}, gebraucht auf ${i + 1}`)));
+    }
   });
 });

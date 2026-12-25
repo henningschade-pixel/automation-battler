@@ -2,7 +2,7 @@
 import { C, Design, dreieck, kreis, lage, mische, rr, strahl, verlauf, winkel, wuerfel, zahnrad } from './art';
 
 const RUSS = '#14171a';
-const TON = { extraktor: '#8a6d2f', verteiler: '#3d6484', filter: '#39705f', zerschneider: '#66487a', rotor: '#34727a', stapler: '#8f5a2c', faerber: '#873f5c', posten: '#3f5f88' };
+const TON = { extraktor: '#8a6d2f', verteiler: '#3d6484', filter: '#39705f', zerschneider: '#66487a', rotor: '#34727a', stapler: '#8f5a2c', faerber: '#873f5c', mischer: '#7d7428', posten: '#3f5f88' };
 const stahl = (c: C, y0: number, y1: number) => verlauf(c, y0, y1, '#e3e8ec', '#8d979f', '#aab3ba', '#5f686f');
 const niete = (c: C, x: number, y: number, r = 3) => { kreis(c, x, y + 1, r, '#00000070'); kreis(c, x, y, r, '#c9d0d6'); kreis(c, x - r / 3, y - r / 3, r / 3, '#ffffff'); };
 

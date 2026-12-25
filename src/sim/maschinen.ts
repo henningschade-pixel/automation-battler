@@ -1,12 +1,13 @@
 // Extraktor, Zerschneider, Rotor, Stapler, Färber.
-import { FOERDER_PLUS, MASCHINEN_PLUS } from '../config';
-import { cut, paint, rotate, stack } from './formen';
+import { FARBE, FOERDER_PLUS, MASCHINEN_PLUS } from '../config';
+import { cut, istFarbe, istForm, paint, rotate, stack } from './formen';
+import { mische } from './satz';
 import { nachbar } from './raster';
 import type { Bau, Sim } from './sim';
 import type { Werte } from './werte';
 
-const istForm = (w: number) => w >= 4;
-const istFarbe = (w: number) => w >= 1 && w <= 3;
+const istAnstrich = (w: number) => istFarbe(w) && w !== FARBE.gruen;
+const istGrundfarbe = (w: number) => w === FARBE.rot || w === FARBE.blau || w === FARBE.gruen;
 
 type Maschine = {
   eingaenge: ((ware: number) => boolean)[]; // je Eingang (links, rechts): passt die Ware?
@@ -17,7 +18,8 @@ const MASCHINEN: Partial<Record<Bau['art'], Maschine>> = {
   zerschneider: { eingaenge: [istForm], ergebnis: ([w]) => cut(w) }, // links Osthälfte, rechts Westhälfte
   rotor: { eingaenge: [istForm], ergebnis: ([w]) => [rotate(w)] },
   stapler: { eingaenge: [istForm, istForm], ergebnis: ([unten, oben]) => [stack(unten, oben)] },
-  faerber: { eingaenge: [istForm, istFarbe], ergebnis: ([form, farbe]) => [paint(form, farbe)] },
+  faerber: { eingaenge: [istForm, istAnstrich], ergebnis: ([form, farbe]) => [paint(form, farbe)] },
+  mischer: { eingaenge: [istGrundfarbe, istGrundfarbe], ergebnis: ([a, b]) => [mische(a, b)] },
 };
 
 /** Eingang: nur von hinten, je Feld ein Platz */
