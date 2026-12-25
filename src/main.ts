@@ -48,8 +48,9 @@ let lebt = [true, true];
 type Werkzeug = Art | 'leeren' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
-  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['rotor', '4', 'Rotor'], ['muell', '5', 'Müll']],
-  [['zerschneider', '6', 'Zerschneider'], ['filter', '7', 'Filter'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['mischer', 'G', 'Mischer']],
+  [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['rotor', '4', 'Rotor'], ['filter', '5', 'Filter'], ['muell', '6', 'Müll']],
+  // die Verarbeitung in der Reihenfolge, in der die Stufen sie meist brauchen (Henning)
+  [['zerschneider', '7', 'Zerschneider'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['mischer', 'G', 'Mischer']],
   [['posten', '0', 'Frontposten']],
   [['auswahl', 'V', 'Auswahl'], ['leeren', 'X', 'Waren weg'], ['sperre', 'L', 'Sperren']],
 ];
@@ -433,7 +434,9 @@ function ruhehinweis() {
   if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
-  if (!habe.has('zerschneider')) return 'Führe das Band (Taste 2) in einen Zerschneider (Taste 6). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.';
+  // je Partie beginnt Stufe 1 mit Zerschneiden oder mit Färben
+  const [erste, taste] = satz.schritte[0].bau === 'anstrich' ? (['faerber', 9] as const) : (['zerschneider', 7] as const);
+  if (!habe.has(erste)) return `Führe das Band (Taste 2) in einen ${NAMEN[erste]} (Taste ${taste}). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.`;
   return 'Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
 }
 
