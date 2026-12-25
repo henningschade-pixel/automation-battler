@@ -8,6 +8,7 @@ import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
 import { aktiv } from './design';
 import { bandBild, bauBild, bodenBild, eingangBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
+import { drehe, Drehung, neueDrehung } from './dreher';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
 
@@ -60,7 +61,8 @@ export class Karte {
   farben = farben([0, 1]);
   private gebaeude = new Container();
   // Bewegung nur fürs Auge: drehende Lagen der Vortexe, pulsierende Kreise der Frontposten
-  private dreher: { s: Sprite; dreh: number }[] = [];
+  private dreher: { s: Sprite; dreh: number; lauf: Drehung }[] = [];
+  private laeufe = new Map<string, Drehung>(); // Stand je Kreis, damit ein Neuaufbau nichts springen lässt
   private ringe: { s: Sprite; i: number }[] = [];
   private warenEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
@@ -120,6 +122,7 @@ export class Karte {
     this.vorkommen = vorkommen;
     this.loch = loch;
     this.vortex = vortex;
+    this.laeufe.clear();
     // bis zum ersten Abbild der neuen Partie nichts von der alten zeigen
     this.herr = [];
     this.landStand = '';
@@ -308,7 +311,11 @@ export class Karte {
       const s = new Sprite(this.textur(`vortex${farbe}:${i}`, () => bild));
       this.lege(s, 'vortex', b.felder, b.dir);
       this.gebaeude.addChild(s);
-      if (dreh) this.dreher.push({ s, dreh });
+      if (!dreh) return;
+      let lauf = this.laeufe.get(`${b.id}:${i}`);
+      if (!lauf) this.laeufe.set(`${b.id}:${i}`, (lauf = neueDrehung(dreh)));
+      s.rotation = lauf.winkel;
+      this.dreher.push({ s, dreh, lauf });
     });
   }
 
@@ -325,7 +332,11 @@ export class Karte {
 
   private bewege() {
     const t = performance.now() / 1000;
-    for (const { s, dreh } of this.dreher) s.rotation = t * dreh;
+    const dt = Math.min(0.1, this.app.ticker.deltaMS / 1000);
+    for (const { s, dreh, lauf } of this.dreher) {
+      drehe(lauf, dreh, dt);
+      s.rotation = lauf.winkel;
+    }
     // die Welle läuft von innen nach außen: der äußere Kreis folgt dem inneren
     for (const { s, i } of this.ringe) {
       const w = Math.sin(t * 3.5 - i * 1.6);
