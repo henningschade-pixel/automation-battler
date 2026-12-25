@@ -6,7 +6,7 @@ import { feld, nachbar, gegen } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 import { leer } from './hilfen';
 
-const ZIEL = parse('CuCu----');
+const ZIEL = parse('CuCuCuCu');
 
 /** von welchen der 12 Randfelder aus nimmt das Gebäude an? */
 function offene(s: Sim, id: number) {

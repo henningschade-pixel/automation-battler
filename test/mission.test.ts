@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BAND_TICKS, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
-import { abStufe, planDerStufe } from '../src/sim/bauplan';
+import { AB_STUFE, BAND_TICKS, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { planDerStufe } from '../src/sim/bauplan';
 import { canon, code } from '../src/sim/formen';
 import { KI } from '../src/sim/ki';
 import { zieheMissionen } from '../src/sim/mission';
@@ -14,12 +14,12 @@ const bis = (s: Sim, tick: number) => { while (s.tick < tick) s.schritt(); };
 describe('Missionen', () => {
   it('jede Stufe hat eine Form außerhalb der Stufenfolge, baubar mit den Geräten dieser Stufe', { timeout: 60000 }, () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const satz = zieheSatz(seed), ab = abStufe(satz), stufen = stufenWaren(satz).map(canon);
+      const satz = zieheSatz(seed), stufen = stufenWaren(satz).map(canon);
       zieheMissionen(seed, satz).forEach((m, i) => {
         expect(m, `Start ${seed}, Stufe ${i + 1}`).not.toBeNull();
         expect(stufen).not.toContain(canon(m!.ware));
         expect(code(stufenWaren(m!.satz)[i])).toBe(code(m!.ware));
-        for (const t of planDerStufe(m!.satz, i + 1).teile) expect(ab[t.art] ?? 1).toBeLessThanOrEqual(i + 1);
+        for (const t of planDerStufe(m!.satz, i + 1).teile) expect(AB_STUFE[t.art] ?? 1).toBeLessThanOrEqual(i + 1);
       });
     }
   });

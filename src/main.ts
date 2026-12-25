@@ -2,7 +2,7 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
+import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
@@ -22,7 +22,6 @@ import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorke
 import { parse } from './sim/formen';
 import { gewaehlteKarte, meineKarte, waehlbar, waehleKarte } from './karten';
 import { vortexeFuer } from './sim/landkarte';
-import { abStufe } from './sim/bauplan';
 import { KLASSISCH, Satz, stufenFarbe, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
@@ -183,7 +182,7 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     vorkommen: (f) => karte.vorkommen[f],
     loch: (f) => !lasttest() && !!karte.loch[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
-    ab: abStufe(satz),
+    ab: AB_STUFE,
     posten: stand.posten - (umzug ? [...umzug.ids].filter((id) => karte.bauten.get(id)?.art === 'posten').length : 0),
     postenMax: POSTEN_MAX[stand.forschung.posten],
   });
@@ -452,9 +451,7 @@ function ruhehinweis() {
   if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
-  // je Partie beginnt Stufe 1 mit Zerschneiden oder mit Färben
-  const [erste, taste] = satz.schritte[0].bau === 'anstrich' ? (['faerber', 9] as const) : (['zerschneider', 7] as const);
-  if (!habe.has(erste)) return `Führe das Band (Taste 2) in einen ${NAMEN[erste]} (Taste ${taste}). Wie Stufe 1 entsteht, zeigt ein Klick auf die Zielform oben links.`;
+  if (!habe.has('band')) return 'Führe ein Band (Taste 2) vom Extraktor zu einem grünen Eingang des Vortex. Wie jede Stufe entsteht, zeigt ein Klick auf die Zielform oben links.';
   return 'Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
 }
 
@@ -749,7 +746,7 @@ function zeigeForschung() {
   $('guthaben').textContent = String(Math.floor(stand.punkte));
   for (const { was, wirkung } of FORSCHUNGEN) {
     const n = stand.forschung[was], kosten = FORSCHUNG[was][n];
-    $(`w-${was}`).textContent = wirkung(n, abStufe(satz));
+    $(`w-${was}`).textContent = wirkung(n);
     $(`s-${was}`).innerHTML = FORSCHUNG[was].map((_, i) => `<i class="${i < n ? 'voll' : ''}"></i>`).join('');
     const k = $(`k-${was}`) as HTMLButtonElement;
     k.textContent = kosten === undefined ? 'fertig' : `${kosten} Punkte`;
@@ -759,7 +756,7 @@ function zeigeForschung() {
   $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
-    k.classList.toggle('gesperrt', !lasttest() && ((abStufe(satz)[art] ?? 1) > stand.stufe));
+    k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${POSTEN_MAX[stand.forschung.posten]}`;
   }
   if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
@@ -858,7 +855,7 @@ function baueZiele(neu: Satz) {
 
 /** an den Knöpfen steht, ab welcher Stufe es das Gebäude in dieser Partie gibt */
 function zeigeAb() {
-  const ab = abStufe(satz);
+  const ab = AB_STUFE;
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const n = ab[k.dataset.w as Art] ?? 1;
     if (n > 1) k.dataset.ab = `Stufe ${n}`;
@@ -868,7 +865,8 @@ function zeigeAb() {
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix, ...(missionen[laufend] ? [missionen[laufend]!.ware] : [])];
+  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, satz.mix, ...(missionen[laufend] ? [missionen[laufend]!.ware] : [])]
+    .filter((w, i, alle) => alle.indexOf(w) === i); // Stufe 1 ist eine Grundform: nur einmal zeigen
   const mission = missionen[laufend]?.ware;
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
   $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')

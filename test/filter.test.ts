@@ -5,7 +5,7 @@ import { parse, rotate } from '../src/sim/formen';
 import { Sim } from '../src/sim/sim';
 import { baue, lauf, leer } from './hilfen';
 
-const KREIS = parse('CuCuCuCu'), ZIEL = parse('CuCu----');
+const KREIS = parse('SuSuSuSu'), ZIEL = parse('CuCu----'), ZIEL1 = parse('CuCuCuCu');
 
 /** Filter bei (10,10) nach Osten, dahinter geradeaus und rechts (Süden) je ein Band; spiegel: Norden */
 function aufbau(filter: number, spiegel = false) {
@@ -31,8 +31,8 @@ describe('Filter', () => {
 
   it('ohne Auswahl lässt er die Zielformen durch, die gerade zählen', () => {
     const a = aufbau(0);
-    a.gib(ZIEL);
-    expect(a.gerade.ware).toBe(ZIEL);
+    a.gib(ZIEL1); // ohne Forschung zählt nur Stufe 1, der rohe Kreis
+    expect(a.gerade.ware).toBe(ZIEL1);
     const b = aufbau(0);
     b.gib(KREIS);
     expect(b.rechts.ware).toBe(KREIS);
