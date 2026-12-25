@@ -10,7 +10,7 @@ describe('die fünf Stufen', () => {
       ['CuCu----', 2],
       ['CuCuRuRu', 4],
       ['CrCrRrRr', 8],
-      ['CrCrRrRr:SySySySy', 16],
+      ['CrCrRrRr:SoSoSoSo', 16],
     ]);
   });
 
@@ -33,7 +33,7 @@ describe('die fünf Stufen', () => {
     const s2 = cut(kreis)[0];
     const s3 = stack(s2, cut(quadrat)[1]);
     const s4 = paint(s3, FARBE.rot);
-    const s5 = stack(s4, paint(stern, FARBE.gelb));
+    const s5 = stack(s4, paint(stern, FARBE.orange));
     expect([kreis, s2, s3, s4, s5].map(code)).toEqual(STUFEN.map((s) => s.form));
   });
 });

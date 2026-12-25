@@ -7,13 +7,13 @@ Object.assign(GEBIET, { startRadius: 11 });
 const v = (ware: string, x: number, y: number, r: number) => ({ ware, x, y, r });
 Object.assign(KARTE, {
   breite: 96, hoehe: 60, vortex: { x: 9, y: 27 },
-  vorkommen: [v('CuCuCuCu', 4, 22, 2.3), v('RuRuRuRu', 4, 34, 2.3), v('rot', 31, 14, 2.5), v('blau', 43, 10, 2.5), v('SuSuSuSu', 44, 26, 2.3), v('gruen', 44, 34, 2.3)],
+  vorkommen: [v('CuCuCuCu', 4, 22, 2.3), v('RuRuRuRu', 4, 34, 2.3), v('rot', 31, 14, 2.5), v('blau', 43, 10, 2.5), v('SuSuSuSu', 44, 26, 2.3), v('gelb', 44, 34, 2.3)],
   loecher: [{ x: 28, y: 20, b: 2, h: 20 }, { x: 36, y: 3, b: 2, h: 15 }],
   tuerme: [],
 });
 Object.assign(KARTE4, {
   breite: 96, hoehe: 96, vortex: { x: 15, y: 18, front: 0 },
-  vorkommen: [v('CuCuCuCu', 8, 15, 2.3), v('RuRuRuRu', 14, 8, 2.3), v('rot', 34, 10, 2.5), v('blau', 44, 24, 2.5), v('SuSuSuSu', 40, 40, 2.3), v('gruen', 43, 35, 2.3)],
+  vorkommen: [v('CuCuCuCu', 8, 15, 2.3), v('RuRuRuRu', 14, 8, 2.3), v('rot', 34, 10, 2.5), v('blau', 44, 24, 2.5), v('SuSuSuSu', 40, 40, 2.3), v('gelb', 43, 35, 2.3)],
   loecher: [{ x: 27, y: 27, b: 2, h: 12 }, { x: 29, y: 27, b: 10, h: 2 }],
   tuerme: [],
 });

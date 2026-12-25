@@ -11,9 +11,9 @@ export type Punkt = [x: number, y: number];
 
 /** ein Zeichen je Feld */
 export const LEER = '.', LOCH = '#';
-export const VORKOMMEN = { K: 'kreis', Q: 'quadrat', S: 'stern', r: 'rot', b: 'blau', g: 'gruen' } as const;
+export const VORKOMMEN = { K: 'kreis', Q: 'quadrat', S: 'stern', r: 'rot', b: 'blau', g: 'gelb' } as const;
 export type Zeichen = keyof typeof VORKOMMEN;
-export const NAME_VON: Record<Zeichen, string> = { K: 'Kreis', Q: 'Quadrat', S: 'Stern', r: 'Rot', b: 'Blau', g: 'Grün' };
+export const NAME_VON: Record<Zeichen, string> = { K: 'Kreis', Q: 'Quadrat', S: 'Stern', r: 'Rot', b: 'Blau', g: 'Gelb' };
 
 export interface Landkarte {
   v: 1;

@@ -11,7 +11,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 | Raster | Quadrate, vier Richtungen | Sechsecke |
 | Transport | Förderband, Verteiler, Filter, Brücke, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
 | Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber, Mischer | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
-| Farben | Grundfarben Rot, Blau, Grün; gemischt Violett, Gelb, Türkis (Henning, 25.12.2026) | Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
+| Farben | Grundfarben Rot, Blau, Gelb, subtraktiv gemischt zu Violett, Orange, Grün (Henning, 25.12.2026) | Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
 | Front | Ein Gebäude: der Frontposten; dazu feste Türme auf der Karte (Henning, 24.12.2026) | baubare Türme, Belagerer, Front-Regler, farbabhängiger Druck |
 | Forschung | Eine Währung: Forschungspunkte | Bezahlen mit bestimmten Steinen, Transport-Limit |
 
@@ -24,7 +24,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist leer oder trägt einen Typ und eine Farbe. Die Schreibweise folgt dem [Shapez-2-Wiki](https://shapez2.wiki.gg/wiki/Shapes#Shape_Gravity_Rules): Ebenen von unten nach oben, durch `:` getrennt, die Viertel im Uhrzeigersinn ab oben rechts.
 
 - Typen: `C` Kreis, `R` Quadrat, `S` Stern
-- Anstriche: `u` ungefärbt, `r` Rot, `b` Blau, `v` Violett, `y` Gelb, `c` Türkis. Grün färbt nicht allein, es wird immer gemischt.
+- Anstriche: `u` ungefärbt, `r` Rot, `b` Blau, `v` Violett, `o` Orange, `g` Grün. Gelb färbt nicht allein, es wird immer gemischt.
 - Leeres Viertel: `--`
 
 `CuCuRuRu` ist also rechts ein halber Kreis und links ein halbes Quadrat. Shapez 2 erlaubt vier Ebenen, hier reichen drei.
@@ -40,7 +40,7 @@ Jede Stufe entsteht aus der vorigen (ab Stufe 3 enthält sie diese vollständig)
   2. Zerschneider und Rotor: die Vorstufe halbieren oder vierteln.
   3. Stapler: ein Viertel, eine Hälfte, ein Dreiviertel oder eine ganze Form dazu.
   4. Färber: die oberste Ebene in der nahen Grundfarbe.
-  5. Mischer: den Stern aus der Kartenmitte in Gelb oder Türkis aufsetzen (Grün mit Rot oder Blau).
+  5. Mischer: den Stern aus der Kartenmitte in Orange oder Grün aufsetzen (Gelb mit Rot oder Blau).
 - Je Partie ausgelost: Kreis oder Quadrat, der Schnitt auf Stufe 2, das Stück auf Stufe 3, Rot oder Blau und die Mischfarbe.
 
 Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jeden Satz.
@@ -51,7 +51,7 @@ Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jed
 | 2 | `CuCu----` | zerschneiden | 1 Kreis | 2 |
 | 3 | `CuCuRuRu` | halbes Quadrat stapeln | + 1 Quadrat | 4 |
 | 4 | `CrCrRrRr` | rot färben | + Farbe Rot | 8 |
-| 5 | `CrCrRrRr:SySySySy` | gelben Stern stapeln | + 1 Stern, Rot und Grün | 16 |
+| 5 | `CrCrRrRr:SoSoSoSo` | orangen Stern stapeln | + 1 Stern, Rot und Gelb | 16 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
 - Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: Ein halber Kreis bleibt in jeder Lage derselbe halbe Kreis.
@@ -153,7 +153,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 | Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | gut 30 (8 Bänder) | Stufe 1 bis 3 |
 | Rot | eigene Hälfte, weiter vorn an der Front | 13 (3 Bänder) | Stufe 4 und 5 |
 | Blau | nahe der Mittellinie, umkämpft | 10 (2 Bänder) | Stufe 5 |
-| Stern, Grün | Kartenmitte, umkämpft | 4 (1 Band) | Stufe 5 |
+| Stern, Gelb | Kartenmitte, umkämpft | 4 (1 Band) | Stufe 5 |
 
 **Höhere Stufe, weniger Ausgänge (Henning, 23.12.2026):** Es gibt keine feste Obergrenze. Die Rohstoffe sind so bemessen, dass sich auf Stufe 5 nur ein Ausgang rechnet: Jedes Stück braucht eine Farbe aus der Kartenmitte, und dort passen nur vier Extraktoren hin.
 
@@ -161,7 +161,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 **Eigene Karten (Henning, 23.12.2026):** Der Map-Designer (`editor.html`) zeichnet Größe, Vorkommen, Löcher und Vortexe mit wählbarer Symmetrie. Format und Prüfung in `src/sim/landkarte.ts`; gespeichert im Browser oder als Datei, im Menü wählbar, online gilt die Karte des Gastgebers. Spielbar ist eine Karte nur mit allen drei Formen und Farben und der Kreis-Stelle in allen Startgebieten.
 
-**Neue Standardkarten (Henning, 24.12.2026):** hauptsächlich eins gegen eins, einige für zwei gegen zwei mit eigenen Fabriken; im Map-Designer abrufbar und beim Start wählbar. Sie liegen in `src/sim/vorlagen.ts` im Format des Map-Designers: „Kurzes Duell“, „Der Graben“, „Drei Bahnen“, „Die Festung“ sowie „Flanken“ und „Mittelinsel“ (2 gegen 2). Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter draußen, Stern und Grün klein und weit vorn (Spätspiel), dazu Gräben für die Brücken-Ausbauten und je Spieler ein schwächender Turm zwischen den Seiten.
+**Neue Standardkarten (Henning, 24.12.2026):** hauptsächlich eins gegen eins, einige für zwei gegen zwei mit eigenen Fabriken; im Map-Designer abrufbar und beim Start wählbar. Sie liegen in `src/sim/vorlagen.ts` im Format des Map-Designers: „Kurzes Duell“, „Der Graben“, „Drei Bahnen“, „Die Festung“ sowie „Flanken“ und „Mittelinsel“ (2 gegen 2). Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter draußen, Stern und Gelb klein und weit vorn (Spätspiel), dazu Gräben für die Brücken-Ausbauten und je Spieler ein schwächender Turm zwischen den Seiten.
 
 **Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
 
@@ -246,8 +246,8 @@ Diese Ergebnisse sind mit dem Code nachgerechnet und gehören als Tests ins Repo
 | `stack(CuCu----, RuRu----)` | `CuCu----:RuRu----` |
 | `stack(Cu------, Ru--Ru--)` | `Cu--Ru--:Ru------` |
 | `stack(Cu------, RuRu----)` | `Cu------:RuRu----` |
-| `paint(CrCrRrRr:--CvCv--, y)` | `CrCrRrRr:--CyCy--` |
-| `stack(CrCrRrRr:--CvCv--:SySySySy, CuCuCuCu)` | unverändert, vierte Ebene verfällt |
+| `paint(CrCrRrRr:--CvCv--, o)` | `CrCrRrRr:--CoCo--` |
+| `stack(CrCrRrRr:--CvCv--:SoSoSoSo, CuCuCuCu)` | unverändert, vierte Ebene verfällt |
 | `canon(CuCuRuRu) === canon(RuRuCuCu)` | wahr |
 | `canon(CrCrRrRr:--CvCv--) === canon(CrCrRrRr:Cv----Cv)` | falsch |
 
@@ -367,7 +367,7 @@ Der Plan ist ohne weitere Antworten umsetzbar. Diese Punkte sind Auslegungen und
 |---|---|---|---|
 | „Splitter“ | beides: Zerschneider für Formen und Verteiler für Bänder | nur eines davon | Etappe 2 |
 | Farbe | kommt als Ware über das Band | Rohre wie in Shapez 2 | Etappe 2 |
-| Zielformen | je Partie neu ausgelost, auch die Bauschritte; Kreis und Quadrat bleiben Grundformen, Stern und Grün kommen erst später (Henning, 23.12.2026) | fünf feste Formen | erledigt |
+| Zielformen | je Partie neu ausgelost, auch die Bauschritte; Kreis und Quadrat bleiben Grundformen, Stern und Gelb kommen erst später (Henning, 23.12.2026) | fünf feste Formen | erledigt |
 | Filter | ja (Henning, 23.12.2026: gegen Stau durch falsche Formen) | kein Filter | erledigt |
 | Brücke statt Untergrund | Brücke, Länge im Vortex ausbaubar (Henning, 23.12.2026) | Tunnel wie in 0.30 | erledigt |
 | Limits | nur Frontposten, 1 bis 10 | auch Transport begrenzen | Etappe 4 |

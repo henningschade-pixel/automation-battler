@@ -22,7 +22,7 @@ describe('Karte', () => {
   });
 
   it('Farben und Stern liegen vor der Basis, außerhalb beider Startgebiete', () => {
-    for (const stelle of ['rot', 'blau', 'stern', 'gruen'] as const)
+    for (const stelle of ['rot', 'blau', 'stern', 'gelb'] as const)
       for (const f of felderVon(vorkommenWare(KLASSISCH, stelle))) {
         expect(s.gebiet.besitzer(f)).toBe(0);
         expect(Math.min(f % W, W - 1 - (f % W))).toBeGreaterThanOrEqual(26);

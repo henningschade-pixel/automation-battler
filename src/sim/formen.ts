@@ -1,8 +1,8 @@
 // Ware: 0 = nichts, 1..6 = Farbe (siehe FARBE in config.ts), ab FORM_AB = Form.
 // Gerechnet wird je Ebene mit Bits: vier Viertel zu je 5 Bit, Viertel: Typ << 3 | Anstrich (Typ 1 C, 2 R, 3 S;
-// Anstrich 0 u, 1 r, 2 b, 3 v violett, 4 y gelb, 5 c türkis). Als Ware ist jedes Viertel eine Ziffer zur Basis 19
+// Anstrich 0 u, 1 r, 2 b, 3 v violett, 4 o orange, 5 g grün). Als Ware ist jedes Viertel eine Ziffer zur Basis 19
 // (leer oder 3 Typen × 6 Anstriche), Ebene 0 zuerst: so bleiben drei Ebenen eine ganze Zahl unter 2^53.
-const TYPES = '-CRS', COLORS = 'urbvyc', MAX_LAYERS = 3;
+const TYPES = '-CRS', COLORS = 'urbvog', MAX_LAYERS = 3;
 export const FORM_AB = 8;
 export const istForm = (w: number) => w >= FORM_AB;
 /** Ware ist eine Farbe, gleich ob Grundfarbe oder gemischt */

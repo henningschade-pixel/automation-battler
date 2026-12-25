@@ -161,7 +161,7 @@ export class Sim {
     this.gebiet = new Gebiet();
     // ohne Auslosen ist auf einer eigenen Karte ein gemalter Kreis auch ein Kreis, Rot auch Rot
     const gezogen = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
-    this.satz = karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] } : gezogen;
+    this.satz = karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gelb] } : gezogen;
     this.sieg = gueltig(opt.sieg);
     const n = GEBAEUDE.vortex.breit;
     this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);

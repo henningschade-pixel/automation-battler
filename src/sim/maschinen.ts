@@ -6,8 +6,8 @@ import { nachbar } from './raster';
 import type { Bau, Sim } from './sim';
 import type { Werte } from './werte';
 
-const istAnstrich = (w: number) => istFarbe(w) && w !== FARBE.gruen;
-const istGrundfarbe = (w: number) => w === FARBE.rot || w === FARBE.blau || w === FARBE.gruen;
+const istAnstrich = (w: number) => istFarbe(w) && w !== FARBE.gelb;
+const istGrundfarbe = (w: number) => w === FARBE.rot || w === FARBE.blau || w === FARBE.gelb;
 
 type Maschine = {
   eingaenge: ((ware: number) => boolean)[]; // je Eingang (links, rechts): passt die Ware?

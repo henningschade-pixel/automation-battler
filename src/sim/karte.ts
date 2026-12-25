@@ -4,7 +4,7 @@ import { rng } from './rng';
 import { KLASSISCH, Satz, vorkommenWare } from './satz';
 
 // die Einträge der Karte benennen Stellen; was dort liegt, sagt der Satz der Partie
-const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gruen: 'gruen' } as const;
+const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gelb: 'gelb' } as const;
 
 /** (x, y) und seine Gegenstücke: bei zwei Spielern um 180° gedreht, sonst um je 90° (dafür ist die Karte quadratisch) */
 export function drehbilder(spieler: number, x: number, y: number): [number, number][] {

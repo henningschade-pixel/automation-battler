@@ -23,8 +23,8 @@ export const ERKLAERUNG: Record<Art, string> = {
   zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
-  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene. Grün allein nimmt er nicht: erst mischen.',
-  mischer: 'Mischt die Grundfarben von beiden Eingängen: Rot und Blau geben Violett, Rot und Grün Gelb, Blau und Grün Türkis.',
+  faerber: 'Links die Form (Schild mit Scheibe), rechts die Farbe (Schild mit Tropfen): färbt die oberste Ebene. Gelb allein nimmt er nicht: erst mischen.',
+  mischer: 'Mischt die Grundfarben von beiden Eingängen: Rot und Blau geben Violett, Rot und Gelb Orange, Blau und Gelb Grün.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
   posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er nimmt in der Mitte jeder Seite an, hat also vier Eingänge.',
 };
@@ -36,9 +36,9 @@ export const erklaerung = (art: Art, w: Werte = STANDARD) =>
 export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach an der Auswahl ziehen, um sie zu verschieben, oder kopieren (C) und löschen (Entf). Umschalt links nimmt dazu, Umschalt rechts nimmt heraus. Doppelklick auf ein Band wählt alles, was darauf zuläuft.';
 
 export const felderWort = (n: number) => (n === 1 ? '1 Feld' : `${n} Felder`);
-export const FARBNAMEN = ['', 'Rot', 'Blau', 'Violett', 'Gelb', 'Türkis', 'Grün'];
+export const FARBNAMEN = ['', 'Rot', 'Blau', 'Violett', 'Orange', 'Grün', 'Gelb'];
 /** auch in der Helligkeit verschieden */
-export const FARBTOENE = ['', '#f0444f', '#3d7bff', '#a63fd9', '#ffd93d', '#3fe8e0', '#6ee75a'];
+export const FARBTOENE = ['', '#f0444f', '#3d7bff', '#a63fd9', '#ff8c2b', '#4cd964', '#ffd93d'];
 const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quadrat', SuSuSuSu: 'Stern' };
 export const vorkommenName = (w: number) => (istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? code(w)));
 export const warenName = (w: number) => (!w ? 'nichts' : istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : code(w));
@@ -46,7 +46,7 @@ export const warenName = (w: number) => (!w ? 'nichts' : istFarbe(w) ? `Farbe ${
 // die Formen nach Typ, so wie sie im Satz stehen
 const GANZ = { C: 'Kreis', R: 'Quadrat', S: 'Stern' } as const;
 const HALB = { C: 'den halben Kreis', R: 'das halbe Quadrat', S: 'den halben Stern' } as const;
-const FARBWORT = ['', 'rot', 'blau', 'violett', 'gelb', 'türkis', 'grün'];
+const FARBWORT = ['', 'rot', 'blau', 'violett', 'orange', 'grün', 'gelb'];
 
 /** Bauschritte je Stufe, für die Zielleiste */
 export function rezepte(satz: Satz): string[] {

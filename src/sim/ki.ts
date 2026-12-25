@@ -705,7 +705,7 @@ export class KI {
 
   /** Wohin die Front soll: zum nächsten fehlenden Vorkommen, sonst zum gegnerischen Vortex */
   private ziel(s: Sim): [number, number] {
-    for (const ware of (['rot', 'blau', 'stern', 'gruen'] as const).map((z) => vorkommenWare(s.satz, z))) {
+    for (const ware of (['rot', 'blau', 'stern', 'gelb'] as const).map((z) => vorkommenWare(s.satz, z))) {
       if (this.quellen(s, ware).length) continue;
       let beste = -1, wert = Infinity;
       const v = s.vortex(this.p).felder[4];

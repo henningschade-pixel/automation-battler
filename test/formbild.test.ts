@@ -11,7 +11,7 @@ describe('Zeichnen', () => {
     expect(teile(warenBild(parse(STUFEN[4].form), 16))).toHaveLength(8);
   });
   it('zeichnet obere Ebenen kleiner', () => {
-    const svg = warenBild(parse('CrCrRrRr:--CvCv--:SySySySy'), 96);
+    const svg = warenBild(parse('CrCrRrRr:--CvCv--:SoSoSoSo'), 96);
     const groessen = [...svg.matchAll(/data-ebene="\d" transform="scale\(([\d.]+)\)"/g)].map((m) => +m[1]);
     expect(groessen).toHaveLength(3);
     expect(groessen[0]).toBeGreaterThan(groessen[1]);

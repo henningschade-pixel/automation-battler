@@ -1,16 +1,16 @@
 // Alle Spielwerte des neuen Spiels. Außerhalb dieser Datei stehen keine Zahlen zum Spielgleichgewicht.
 
 /**
- * Farben als Ware und, außer Grün, als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts.
- * Rot, Blau und Grün sind Grundfarben aus Vorkommen, die anderen kommen aus dem Mischer (Henning, 25.12.2026).
- * Grün allein färbt nicht: es wird immer gemischt.
+ * Farben als Ware und, außer Gelb, als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts.
+ * Rot, Blau und Gelb sind Grundfarben aus Vorkommen und mischen subtraktiv wie im Malkasten (Henning, 25.12.2026).
+ * Gelb allein färbt nicht: es wird immer gemischt.
  */
-export const FARBE = { ohne: 0, rot: 1, blau: 2, violett: 3, gelb: 4, tuerkis: 5, gruen: 6 } as const;
+export const FARBE = { ohne: 0, rot: 1, blau: 2, violett: 3, orange: 4, gruen: 5, gelb: 6 } as const;
 /** Mischer: diese zwei Grundfarben ergeben die dritte Zahl; zweimal dieselbe Farbe bleibt, wie sie ist */
 export const MISCHUNGEN = [
   [FARBE.rot, FARBE.blau, FARBE.violett],
-  [FARBE.rot, FARBE.gruen, FARBE.gelb],
-  [FARBE.blau, FARBE.gruen, FARBE.tuerkis],
+  [FARBE.rot, FARBE.gelb, FARBE.orange],
+  [FARBE.blau, FARBE.gelb, FARBE.gruen],
 ] as const;
 
 /**
@@ -22,7 +22,7 @@ export const STUFEN = [
   { form: 'CuCu----', wert: 2 },
   { form: 'CuCuRuRu', wert: 4 },
   { form: 'CrCrRrRr', wert: 8 },
-  { form: 'CrCrRrRr:SySySySy', wert: 16 },
+  { form: 'CrCrRrRr:SoSoSoSo', wert: 16 },
 ] as const;
 
 export const TICKS_PRO_SEKUNDE = 20;
@@ -105,7 +105,7 @@ export const KARTE = {
     { ware: 'rot', x: 58, y: 31, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
     { ware: 'blau', x: 84, y: 20, r: 2 }, // nahe der Mittellinie
     { ware: 'SuSuSuSu', x: 89, y: 52, r: 1 }, // Kartenmitte
-    { ware: 'gruen', x: 89, y: 68, r: 1 },
+    { ware: 'gelb', x: 89, y: 68, r: 1 },
     // Inseln (Henning): ein zweites, lohnendes Vorkommen, das erst ausgebaute Brücken erschließen
     { ware: 'rot', x: 46, y: 102, r: 2.5 },
     { ware: 'blau', x: 80, y: 102, r: 2.5 },
@@ -139,7 +139,7 @@ export const KARTE4 = {
     { ware: 'rot', x: 66, y: 20, r: 2.5 },
     { ware: 'blau', x: 84, y: 45, r: 2 }, // an der Grenze zum Nachbarn
     { ware: 'SuSuSuSu', x: 76, y: 76, r: 1 }, // zur Kartenmitte hin
-    { ware: 'gruen', x: 81, y: 66, r: 1 },
+    { ware: 'gelb', x: 81, y: 66, r: 1 },
     { ware: 'rot', x: 22, y: 74, r: 2.5 }, // Inseln wie in der Karte für zwei
     { ware: 'blau', x: 56, y: 84, r: 2.5 },
   ],
