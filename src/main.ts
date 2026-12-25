@@ -723,7 +723,7 @@ function zeigeForschung() {
   $('guthaben').textContent = String(Math.floor(stand.punkte));
   for (const { was, wirkung } of FORSCHUNGEN) {
     const n = stand.forschung[was], kosten = FORSCHUNG[was][n];
-    $(`w-${was}`).textContent = wirkung(n);
+    $(`w-${was}`).textContent = wirkung(n, abStufe(satz));
     $(`s-${was}`).innerHTML = FORSCHUNG[was].map((_, i) => `<i class="${i < n ? 'voll' : ''}"></i>`).join('');
     const k = $(`k-${was}`) as HTMLButtonElement;
     k.textContent = kosten === undefined ? 'fertig' : `${kosten} Punkte`;

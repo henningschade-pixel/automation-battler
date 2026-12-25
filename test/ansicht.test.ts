@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { planeBaender, strecke, zulauf } from '../src/ansicht/bauen';
-import { lageText } from '../src/ansicht/texte';
+import { FORSCHUNGEN, lageText } from '../src/ansicht/texte';
+import { abStufe } from '../src/sim/bauplan';
+import { KLASSISCH } from '../src/sim/satz';
 import type { InfoBild } from '../src/protokoll';
 import { parse } from '../src/sim/formen';
 
@@ -41,4 +43,16 @@ describe('Infokarte erklärt, warum eine Maschine steht', () => {
     [{ laeuft: true }, 'arbeitet'],
     [{ art: 'band' as const, ware: parse('CuCuCuCu'), wartet: true }, 'Stau: CuCuCuCu kommt nicht weiter (Vortex und Frontposten nehmen diese Form nicht an).'],
   ])('%o', (teil, text) => expect(lageText(info(teil)).text).toBe(text));
+});
+
+describe('Forschung: nächste Stufe', () => {
+  const stufe = FORSCHUNGEN.find((f) => f.was === 'stufe')!;
+  it('nennt die Geräte, die in dieser Partie mit der Stufe frei werden', () => {
+    const ab = abStufe(KLASSISCH);
+    expect([0, 1, 2, 3, 4].map((n) => stufe.wirkung(n, ab))).toEqual(['Stapler und Form 2', 'Färber und Form 3', 'Mischer und Form 4', 'Form 5', 'alle Stufen frei']);
+  });
+  it('lässt weg, was es von Anfang an gibt, und kann zwei auf einmal nennen', () => {
+    expect(stufe.wirkung(0, { faerber: 1, stapler: 2, mischer: 4 })).toBe('Stapler und Form 2');
+    expect(stufe.wirkung(1, { faerber: 3, stapler: 3, mischer: 4 })).toBe('Stapler, Färber und Form 3');
+  });
 });

@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM } from '../config';
+import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code, istFarbe } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -77,8 +77,16 @@ const SEITE = ['links', 'rechts'];
 const seite = (i: InfoBild, k: number) => SEITE[i.spiegel ? 1 - k : k];
 
 const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
-export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) => string }[] = [
-  { was: 'stufe', name: 'Nächste Stufe', wirkung: (n) => ['Form 2', 'Form 3', 'Mischer und Form 4', 'Form 5', 'alle Stufen frei'][n] },
+/** was die nächste Stufe bringt: welche Geräte in dieser Partie mit ihr frei werden, und die Form */
+function naechsteStufe(n: number, ab: Partial<Record<Art, number>>) {
+  const stufe = n + 2;
+  if (stufe > STUFEN.length) return 'alle Stufen frei';
+  const neu = (['stapler', 'faerber', 'mischer'] as const).filter((art) => ab[art] === stufe).map((art) => NAMEN[art]);
+  return [...neu, `Form ${stufe}`].join(', ').replace(/, (?=Form)/, ' und ');
+}
+
+export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number, ab: Partial<Record<Art, number>>) => string }[] = [
+  { was: 'stufe', name: 'Nächste Stufe', wirkung: naechsteStufe },
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${POSTEN_MAX[n]}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
