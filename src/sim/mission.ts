@@ -60,16 +60,18 @@ export function zieheMissionen(seed: number, satz: Satz): (Mission | null)[] {
   });
 }
 
-export const missionStart = (nr: number) => MISSION.erste + nr * MISSION.abstand;
 export const missionZiel = (nr: number) => MISSION.stueck[nr];
 
-/** einmal je Tick: verfallene Missionen schließen, fällige öffnen */
+/** einmal je Tick: verfallene Missionen schließen, nach der Pause die nächste öffnen */
 export function missionSchritt(s: Sim) {
   if (!s.missionen.length) return;
-  if (s.auftrag && s.tick >= s.auftrag.bis) s.auftrag = null;
-  const nr = (s.tick - MISSION.erste) / MISSION.abstand;
-  const m = Number.isInteger(nr) ? s.missionen[nr] : undefined;
-  if (m) s.auftrag = { nr, ware: m.ware, bis: s.tick + MISSION.abstand, stand: [0, 0, 0, 0] };
+  if (s.auftrag && s.tick >= s.auftrag.bis) {
+    s.auftrag = null;
+    s.wartetBis = s.tick + MISSION.pause;
+  }
+  if (s.auftrag || s.tick < s.wartetBis || s.missionNr >= s.missionen.length) return;
+  const nr = s.missionNr++, m = s.missionen[nr];
+  if (m) s.auftrag = { nr, ware: m.ware, bis: s.tick + MISSION.laufzeit, stand: [0, 0, 0, 0] };
 }
 
 /**
@@ -78,7 +80,7 @@ export function missionSchritt(s: Sim) {
  */
 export function altlast(s: Sim, ware: number): boolean {
   const c = canon(ware);
-  return s.missionen.some((m, nr) => !!m && s.tick > missionStart(nr) && s.auftrag?.nr !== nr && canon(m.ware) === c);
+  return s.missionen.some((m, nr) => !!m && nr < s.missionNr && s.auftrag?.nr !== nr && canon(m.ware) === c);
 }
 
 /** Lieferung an den Vortex von Spieler p: false, wenn die Ware zu keiner laufenden Mission gehört */
@@ -89,6 +91,7 @@ export function missionLiefern(s: Sim, p: number, ware: number): boolean {
   if (++a.stand[team] >= missionZiel(a.nr)) {
     s.gewonnen[a.nr] = team;
     s.boost[team] = s.tick + MISSION.dauer;
+    s.wartetBis = s.boost[team] + MISSION.pause;
     s.auftrag = null;
   }
   return true;
