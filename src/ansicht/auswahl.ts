@@ -1,7 +1,7 @@
 // Mehrfachauswahl: auswählen, kopieren, drehen, spiegeln. Ohne Zeichnen, damit testbar.
 import type { BauBild } from '../protokoll';
 import { GEBAEUDE } from '../config';
-import { Art, istQuadrat, W } from '../sim/raster';
+import { Art, gegen, istQuadrat, nachbar, richtung, W } from '../sim/raster';
 
 export interface Teil { art: Art; x: number; y: number; dir: number; spiegel: boolean; filter?: number }
 export interface Tunnel { x0: number; y0: number; x1: number; y1: number; dir: number; einDir: number }
@@ -77,4 +77,35 @@ export function versetzen(auswahl: BauBild[], v: Vorlage, mx: number, my: number
     ...v.teile.map((t) => ({ t: 'place' as const, p, ...t, x: mx + t.x, y: my + t.y })),
     ...v.tunnel.map((t) => ({ t: 'dig' as const, p, x0: mx + t.x0, y0: my + t.y0, x1: mx + t.x1, y1: my + t.y1, dir: t.dir, einDir: t.einDir })),
   ];
+}
+
+const TRANSPORT = new Set<Art>(['band', 'untergrund', 'verteiler', 'filter']);
+export const istTransport = (art: Art) => TRANSPORT.has(art);
+
+/** gibt q Ware in Richtung d weiter? */
+const gibt = (q: BauBild, d: number) =>
+  q.art === 'verteiler' || (q.art === 'untergrund' ? !q.einstieg && q.dir === d : q.dir === d || (q.art === 'filter' && d === richtung(q.dir + (q.spiegel ? 3 : 1))));
+/** nimmt b Ware an, die in Richtung d ankommt? */
+const nimmt = (b: BauBild, d: number) => b.art === 'verteiler' || (b.art === 'band' ? d !== gegen(b.dir) : d === b.dir);
+
+/** Das Transportstück und alles Eigene, was rückwärts auf es zuläuft (Doppelklick): Kennungen */
+export function zulaufKette(start: BauBild, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): number[] {
+  if (!istTransport(start.art)) return [];
+  const kette = new Set([start.id]), offen = [start];
+  const dazu = (q: BauBild) => { if (!kette.has(q.id)) kette.add(q.id), offen.push(q); };
+  for (let b = offen.pop(); b; b = offen.pop()) {
+    if (b.art === 'untergrund' && !b.einstieg) { // vom Ausstieg zurück zum Einstieg
+      const ein = bauten.get(b.partner);
+      if (ein) dazu(ein);
+      continue;
+    }
+    const zulauf = [0, 1, 2, 3].flatMap((d) => {
+      const f = nachbar(b!.felder[0], gegen(d)), q = f < 0 ? undefined : belegt.get(f);
+      return q && q.p === b!.p && gibt(q, d) && nimmt(b!, d) ? [q] : [];
+    });
+    // zwischen zwei Verteilern ist die Richtung nicht ablesbar: nur dorthin, wenn sonst nichts diesen speist
+    const gespeist = zulauf.some((q) => q.art !== 'verteiler');
+    for (const q of zulauf) if (istTransport(q.art) && !(b.art === 'verteiler' && q.art === 'verteiler' && gespeist)) dazu(q);
+  }
+  return [...kette];
 }

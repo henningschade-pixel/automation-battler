@@ -33,7 +33,7 @@ export const ERKLAERUNG: Record<Art, string> = {
 export const erklaerung = (art: Art, w: Werte = STANDARD) =>
   art === 'faerber' ? `${ERKLAERUNG.faerber} Braucht je Form ${w.menge.faerber![1]} Farbe.` : ERKLAERUNG[art];
 
-export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach an der Auswahl ziehen, um sie zu verschieben, oder kopieren (C) und löschen (Entf). Umschalt links nimmt dazu, Umschalt rechts nimmt heraus.';
+export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach an der Auswahl ziehen, um sie zu verschieben, oder kopieren (C) und löschen (Entf). Umschalt links nimmt dazu, Umschalt rechts nimmt heraus. Doppelklick auf ein Band wählt alles, was darauf zuläuft.';
 
 export const felderWort = (n: number) => (n === 1 ? '1 Feld' : `${n} Felder`);
 export const FARBNAMEN = ['', 'Rot', 'Blau', 'Violett', 'Gelb', 'Türkis', 'Grün'];
