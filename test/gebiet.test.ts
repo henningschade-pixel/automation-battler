@@ -1,8 +1,8 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
-import { abfall, druckVon, ZH, ZW } from '../src/sim/gebiet';
+import { abfall, druckVon, gebietSchritt, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
 import { lauf, liefere } from './hilfen';
@@ -283,9 +283,37 @@ describe('Abfall nach außen', () => {
     expect(abfall(10000, r, 3 * r * r)).toBe(2500);
   });
 
-  it('wirkt tief im Gegnergebiet schwächer als früher, hat aber keine harte Grenze', () => {
+  it('wirkt tief im Gegnergebiet schwächer als früher', () => {
     const r = FRONTPOSTEN.halbwert;
     for (const d of [11, 22, 33]) expect(abfall(10000, r, d * d)).toBeLessThan(10000 * Math.exp(-d / 11));
-    expect(abfall(10000, r, 100 * 100)).toBeGreaterThan(0);
+  });
+});
+
+describe('Reichweite des Frontpostens', () => {
+  /** Zonen mit Anspruch nach einer Verrechnung, als Abstand (Felder) zur Postenmitte */
+  const weiten = (stufe: number) => {
+    const s = neu(), b = posten(s, 0, 30, 27);
+    versorgt(s, GEBIET.alle * 2, [[b, stufe]]);
+    b.aufbau = FRONTPOSTEN.aufbau;
+    s.gebiet.wert.fill(0);
+    s.gebiet.anspruch.fill(0);
+    gebietSchritt(s);
+    return s.gebiet.wert.flatMap((w, z) => {
+      const x = (z % ZW) * GEBIET.zone + 1, y = Math.floor(z / ZW) * GEBIET.zone + 1;
+      // nur rechts vom Posten: links drückt der eigene Vortex mit
+      return w && s.gebiet.anspruch[z] === 1 && x > b.x + 1 && Math.abs(y - (b.y + 1)) <= 1 ? [x - (b.x + 1)] : [];
+    });
+  };
+
+  it('wächst mit jeder Stufe', () => {
+    expect(FRONTPOSTEN_REICHWEITE.length).toBe(STUFEN.length);
+    expect([...FRONTPOSTEN_REICHWEITE]).toEqual([...FRONTPOSTEN_REICHWEITE].sort((a, b) => a - b));
+    expect(new Set(FRONTPOSTEN_REICHWEITE).size).toBe(STUFEN.length);
+  });
+
+  it.each([1, 2, 3, 4, 5])('Stufe %i wirkt bis an ihre Grenze und keinen Schritt weiter', (stufe) => {
+    const r = FRONTPOSTEN_REICHWEITE[stufe - 1], da = weiten(stufe);
+    expect(Math.max(...da)).toBeLessThanOrEqual(r);
+    expect(Math.max(...da)).toBeGreaterThan(r - GEBIET.zone);
   });
 });

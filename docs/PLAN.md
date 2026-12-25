@@ -109,7 +109,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
 - Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Verbrauch: Die Forschung „Frontposten-Tempo“ lässt ihn schneller verbrauchen (20 bis 80 Formen je Minute) und damit stärker drücken. Band, Eingang und Verbrauch begrenzen sich gegenseitig (Henning, 23.12.2026).
-- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Die Anzeige zeigt drei Ringe (1/2, 1/4, 1/10).
+- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Beim Frontposten endet er an einer Grenze je Stufe der verbrauchten Form: 12, 16, 22, 30, 40 Felder (Henning, 25.12.2026). Die Anzeige zeigt diese Grenzen als Kreise.
 - Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
 - Jede Seite beginnt mit einem Frontposten und kann bis zu zehn freischalten.
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
@@ -328,7 +328,7 @@ Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die 
 
 In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
 
-- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`).
+- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`). Geändert am 25.12.2026 (Henning): Die Reichweite wächst mit der Stufe und hat je Stufe eine Grenze (`FRONTPOSTEN_REICHWEITE`).
 - Testreihen mit mindestens 40 Partien, Ergebnisse als Datei ablegen.
 - Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei. Ausnahme ist die Abfallfunktion oben.
 

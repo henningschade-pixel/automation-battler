@@ -159,7 +159,8 @@ describe('Missionen', () => {
       // ohne laufende Mission steht nichts mehr davon
       for (const k of kis) if (!s.auftrag) expect((k as unknown as { extra: unknown }).extra).toBeNull();
     }
-    expect(geliefert).toBeGreaterThan(150);
+    // seit der Reichweitengrenze der Frontposten (25.12.) hält die KI weniger Gebiet und liefert weniger: gemessen 112 statt 249
+    expect(geliefert).toBeGreaterThan(80);
     expect(geholt).toBeGreaterThanOrEqual(1); // die Stückzahlen sind hoch (Henning): die KI schafft längst nicht jede
   });
 });

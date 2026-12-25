@@ -11,7 +11,7 @@ const zone = ([x, y]: readonly [number, number]) => zoneVon(feld(x, y));
 const gib = (s: Sim, z: number, team: number) => { s.gebiet.herr[z] = s.gebiet.anspruch[z] = team + 1; s.gebiet.wert[z] = GEBIET.max; };
 const nachbarn = (z: number) => [-ZW - 1, -ZW, -ZW + 1, -1, 1, ZW - 1, ZW, ZW + 1].map((d) => z + d);
 /** Übungsposten von Seite 1 mit voller Wirkung, ohne dass ein Tick läuft */
-const posten = (s: Sim, x: number, y: number) => { const b = s.setze('posten', 1, x, y, 0); b.schub = 1000; b.aufbau = FRONTPOSTEN.aufbau; return b; };
+const posten = (s: Sim, x: number, y: number) => { const b = s.setze('posten', 1, x, y, 0); b.schub = 1000; b.reich = TURM.radius * 3; b.aufbau = FRONTPOSTEN.aufbau; return b; };
 
 describe('Türme auf der Karte', () => {
   it.each([[2, KARTE.tuerme.length * 2], [4, KARTE4.tuerme.length * 4]])('liegen bei %i Spielern drehsymmetrisch, frei und außerhalb der Startgebiete', (n, anzahl) => {
