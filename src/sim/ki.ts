@@ -106,7 +106,7 @@ export class KI {
   private baueExtra(s: Sim, nr: number): boolean {
     const satz = s.missionen[nr]!.satz, stufe = nr + 1;
     // erst die eigene Linie, dann die Mission: sonst kostet die Zusatzlinie die KI ihre höheren Stufen
-    if (nr && !this.linien.some((l) => l.module.length >= stufe)) return false;
+    if (nr && !this.linien.some((l) => l.module.length >= Math.min(stufe, 3))) return false;
     // die Vorstufe liefert eine Linie, die weit genug ist
     const vorstufen = stufe === 1 ? [null] : this.linien.filter((l) => l.module.length >= stufe - 1).map((l) => l.module[stufe - 2]);
     for (const vor of vorstufen) {
