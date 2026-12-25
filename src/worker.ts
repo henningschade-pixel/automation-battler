@@ -3,7 +3,7 @@ import type { Sieg } from './config';
 import { BAND_TICKS, FRONTPOSTEN, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
 import { Gast, Gastgeber } from './net/gleichlauf';
 import type { AnWorker, Auswertung, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
-import { parse } from './sim/formen';
+import { canon, parse } from './sim/formen';
 import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
 import type { Landkarte } from './sim/landkarte';
@@ -36,7 +36,7 @@ let abweichungGemeldet = false;
 const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
-  t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, satz: sim.satz, teams: sim.teams,
+  t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, satz: sim.satz, teams: sim.teams, missionen: sim.missionen,
   vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 
@@ -115,7 +115,8 @@ function warnungen(): number[] {
   const pruefe = (p: number, f: number, d: number, ware: number) => {
     const z = sim.bauten.get(sim.belegt[nachbar(f, d)] ?? 0);
     // Form zählt nicht, oder an dieser Stelle ist kein Eingang
-    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && (!sim.zaehlt(p, ware) || !sim.eingaenge(z).some((e) => e.f === nachbar(f, d) && e.d === d))) out.push(f);
+    const mission = z?.art === 'vortex' && !!sim.auftrag && canon(sim.auftrag.ware) === canon(ware);
+    if (ware && z && (z.art === 'vortex' || z.art === 'posten') && ((!sim.zaehlt(p, ware) && !mission) || !sim.eingaenge(z).some((e) => e.f === nachbar(f, d) && e.d === d))) out.push(f);
   };
   for (const b of sim.bauten.values()) {
     if (b.p !== ich) continue;
@@ -155,6 +156,8 @@ function melde() {
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
     herr: sim.gebiet.herr, wert: sim.gebiet.wert, anspruch: sim.gebiet.anspruch, lebt: sim.lebt, sperre: sim.sperre, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
+    auftrag: sim.auftrag && { nr: sim.auftrag.nr, rest: sim.auftrag.bis - sim.tick, stand: [...sim.auftrag.stand] },
+    boost: sim.boost.map((bis) => Math.max(0, bis - sim.tick)), gewonnen: [...sim.gewonnen],
     warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,
   });
 }

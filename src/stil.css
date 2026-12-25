@@ -45,11 +45,11 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #ziele button.gesperrt { opacity: 0.35; }
 #ziele button.offen { background: var(--knopf); }
 /* die Forschung klappt unter ihrem Knopf auf, ohne das Raster der Kopfleiste zu verschieben */
-#forschplatz { grid-area: 2 / 1; justify-self: start; position: relative; }
+#forschplatz { grid-area: 3 / 1; justify-self: start; position: relative; }
 #forschknopf { display: flex; gap: 12px; align-items: center; padding: 6px 6px 6px 14px; }
 #forschknopf b { font: 600 18px var(--titel); }
 #forschknopf .tun { background: var(--knopf); border-radius: 8px; padding: 3px 10px; }
-#rezeptkarte { grid-area: 3 / 1; justify-self: start; display: flex; gap: 12px; align-items: center; max-width: 340px; padding: 12px 14px; }
+#rezeptkarte { grid-area: 4 / 1; justify-self: start; display: flex; gap: 12px; align-items: center; max-width: 340px; padding: 12px 14px; }
 #rezeptkarte b { font: 600 16px var(--titel); display: block; }
 #rezeptkarte small { color: var(--leise); display: block; font-size: 13px; }
 
@@ -85,6 +85,13 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 .lobby .spalten > i { visibility: hidden; }
 .lobby li > i { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--linie); }
 .lobby select, .lobby input { font: inherit; color: inherit; background: var(--nacht); border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; }
+/* Mission: links unter den Zielformen, auch beim Zuschauen */
+#mission { grid-area: 2 / 1; justify-self: start; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; font-size: 13px; }
+#mission[hidden] { display: none; }
+#mission > svg { flex: none; }
+#mission b { font: 600 14px var(--titel); display: block; }
+#mission .stand { display: grid; font-variant-numeric: tabular-nums; }
+#mission .boost { font-weight: 600; }
 #zeit { grid-column: 1 / -1; text-align: center; font: 500 13px var(--titel); color: var(--leise); font-variant-numeric: tabular-nums; }
 
 #steuer { grid-area: 1 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { BAND_TICKS, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { abStufe, planDerStufe } from '../src/sim/bauplan';
+import { canon, code } from '../src/sim/formen';
+import { KI } from '../src/sim/ki';
+import { missionStart, zieheMissionen } from '../src/sim/mission';
+import { stufenWaren, zieheSatz } from '../src/sim/satz';
+import { Sim } from '../src/sim/sim';
+import { baue, lauf, leer, liefere, quelle } from './hilfen';
+
+const mitMission = (teams?: number[]) => new Sim(1, { ohneVorkommen: true, frei: true, missionen: true, teams });
+const bis = (s: Sim, tick: number) => { while (s.tick < tick) s.schritt(); };
+
+describe('Missionen', () => {
+  it('jede Stufe hat eine Form außerhalb der Stufenfolge, baubar mit den Geräten dieser Stufe', { timeout: 60000 }, () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const satz = zieheSatz(seed), ab = abStufe(satz), stufen = stufenWaren(satz).map(canon);
+      zieheMissionen(seed, satz).forEach((m, i) => {
+        expect(m, `Start ${seed}, Stufe ${i + 1}`).not.toBeNull();
+        expect(stufen).not.toContain(canon(m!.ware));
+        expect(code(stufenWaren(m!.satz)[i])).toBe(code(m!.ware));
+        for (const t of planDerStufe(m!.satz, i + 1).teile) expect(ab[t.art] ?? 1).toBeLessThanOrEqual(i + 1);
+      });
+    }
+  });
+
+  it('beginnen nach Zeitplan und verfallen, wenn die nächste kommt', () => {
+    const s = mitMission();
+    bis(s, missionStart(0));
+    expect(s.auftrag).toBeNull();
+    s.schritt();
+    expect(s.auftrag?.nr).toBe(0);
+    expect(liefere(s, s.vortex(0), s.missionen[1]!.ware)).toBe(false);
+    bis(s, missionStart(1) + 1);
+    expect(s.auftrag?.nr).toBe(1);
+    // Reste einer vorbeigegangenen Mission verstopfen nichts, bringen aber auch nichts
+    const punkte = s.seiten[0].punkte;
+    expect(liefere(s, s.vortex(0), s.missionen[0]!.ware)).toBe(true);
+    expect([s.seiten[0].punkte, s.auftrag!.stand]).toEqual([punkte, [0, 0, 0, 0]]);
+    bis(s, missionStart(5) + 1);
+    expect(s.auftrag).toBeNull();
+  });
+
+  it('wer zuerst genug liefert, gewinnt den Boost; er läuft ab', () => {
+    const s = mitMission();
+    bis(s, missionStart(0) + 1);
+    const ware = s.missionen[0]!.ware, punkte = s.seiten[0].punkte;
+    for (let i = 0; i < MISSION.stueck[0] - 1; i++) expect(liefere(s, s.vortex(0), ware)).toBe(true);
+    expect(s.boostet(0)).toBe(false);
+    expect(liefere(s, s.vortex(0), ware)).toBe(true);
+    expect([s.boostet(0), s.boostet(1), s.gewonnen[0], s.auftrag]).toEqual([true, false, 0, null]);
+    expect(s.seiten[0].punkte - punkte).toBe(MISSION.stueck[0] * STUFEN[0].wert);
+    expect(s.seiten[0].geliefert[0]).toBe(0);
+    const sonst = s.seiten[1].punkte;
+    expect(liefere(s, s.vortex(1), ware, 1)).toBe(true);
+    expect([s.seiten[1].punkte, s.boostet(1)]).toEqual([sonst, false]);
+    bis(s, s.tick + MISSION.dauer);
+    expect(s.boostet(0)).toBe(false);
+  });
+
+  it('im Team zählt, was alle liefern, und der Boost gilt für alle', () => {
+    const s = mitMission([0, 1, 0, 1]);
+    bis(s, missionStart(0) + 1);
+    const ware = s.missionen[0]!.ware;
+    for (let i = 0; i < MISSION.stueck[0]; i++) expect(liefere(s, s.vortex(i % 2 ? 2 : 0), ware, i % 2 ? 2 : 0)).toBe(true);
+    expect([0, 1, 2, 3].map((p) => s.boostet(p))).toEqual([true, false, true, false]);
+  });
+
+  /** Stück, die ein volles Band und ein Extraktor in zwei Minuten liefern */
+  function rate(boost: boolean) {
+    const s = leer();
+    if (boost) s.boost[0] = 1e9;
+    for (let x = 30; x < 40; x++) baue(s, 'band', x, 20);
+    const voll = baue(s, 'band', 40, 20);
+    quelle(s, 'CuCuCuCu', 30, 30);
+    baue(s, 'band', 31, 30);
+    const foerder = s.bei(31, 30)!, ein = s.bei(30, 20)!, ware = s.missionen[0]?.ware ?? 9;
+    let band = 0, extraktor = 0;
+    for (let i = 0; i < 120 * TICKS_PRO_SEKUNDE; i++) {
+      if (!ein.ware) ein.ware = ware;
+      s.schritt();
+      if (voll.ware) band++, (voll.ware = 0);
+      if (foerder.ware) extraktor++, (foerder.ware = 0);
+    }
+    return { band, extraktor };
+  }
+
+  it('der Boost macht Bänder und Maschinen um ein Fünftel schneller', () => {
+    const ohne = rate(false), mit = rate(true);
+    expect(ohne.extraktor).toBeGreaterThanOrEqual(59);
+    expect(mit.extraktor / ohne.extraktor).toBeCloseTo(1 + MISSION.boost / 100, 1);
+    expect(mit.band / ohne.band).toBeGreaterThan(1.1);
+    expect(mit.band / ohne.band).toBeLessThan(1.3);
+    expect(BAND_TICKS[0]).toBe(20);
+  });
+
+  it('gleicher Startwert, gleiche Missionen und gleicher Zustand', () => {
+    const lauf2 = () => { const s = new Sim(7, { wechselnd: true }); lauf(s, missionStart(0) + 100); return [s.pruefsumme(), s.auftrag?.ware, s.missionen.map((m) => m?.ware)]; };
+    expect(lauf2()).toEqual(lauf2());
+  });
+
+  it('die KI nimmt teil und holt Missionen; danach baut sie ihre Zusatzlinie ab', { timeout: 300000 }, async () => {
+    let geholt = 0, geliefert = 0;
+    for (const seed of [1, 2, 3]) {
+      const s = new Sim(seed, { wechselnd: true }), kis = [new KI(0, 'normal'), new KI(1, 'oekonom')];
+      let vorher = 0;
+      while (s.tick < missionStart(3) && s.sieger < 0) {
+        for (const k of kis) k.schritt(s);
+        s.schritt();
+        const n = s.auftrag ? s.auftrag.stand.reduce((a, b) => a + b, 0) : 0;
+        if (n > vorher) geliefert += n - vorher;
+        vorher = n;
+        if (s.tick % 2000 === 0) await new Promise((r) => setTimeout(r));
+      }
+      geholt += s.gewonnen.filter((t) => t >= 0).length;
+      // ohne laufende Mission steht nichts mehr davon
+      for (const k of kis) if (!s.auftrag) expect((k as unknown as { extra: unknown }).extra).toBeNull();
+    }
+    expect(geliefert).toBeGreaterThan(150);
+    expect(geholt).toBeGreaterThanOrEqual(1); // die Stückzahlen sind hoch (Henning): die KI schafft längst nicht jede
+  });
+});

@@ -2,7 +2,7 @@
 import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX } from '../config';
 import { postenEingang, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
-import { grundfarben, malt, vorkommenWare } from './satz';
+import { grundfarben, malt, Satz, vorkommenWare } from './satz';
 import { turmZone } from './gebiet';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
@@ -12,17 +12,19 @@ type Setzen = Extract<Befehl, { t: 'place' | 'dig' }>;
 /** Was zusammen gebaut wurde und zusammen repariert oder abgerissen wird */
 interface Gruppe { befehle: Setzen[]; fehltSeit: number }
 /** Ein Modul in einer Linie, mit seinen Zuleitungen */
-interface Modul extends Gruppe { stufe: number; breite: number; plan: Bauplan; x: number; y: number; zuleitungen: Zuleitung[] }
+interface Modul extends Gruppe { stufe: number; satz: Satz; breite: number; plan: Bauplan; x: number; y: number; zuleitungen: Zuleitung[] }
 /** eingang: welchen Eingang ein Extraktorweg speist; ohne: Band von der Vorstufe */
 interface Zuleitung extends Gruppe { eingang?: number }
 interface Abnehmer extends Gruppe { art: 'vortex' | 'posten'; posten?: Gruppe; muendet?: Abnehmer }
 interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
+/** die Zusatzlinie für eine Mission: zweigt von der Vorstufe ab und liefert in den Vortex */
+interface Extra { nr: number; modul: Modul; weg: Abnehmer; vor: Modul | null }
 
 /** die Ware, die ein Eingang (außer der Vorstufe) in dieser Partie und Stufe braucht */
-const ware = (s: Sim, stufe: number, zutat: Zutat) =>
+const ware = (s: Sim, stufe: number, zutat: Zutat, satz: Satz = s.satz) =>
   zutat === 'farbe' || zutat === 'farbe2'
     ? grundfarben(s.satz, stufe)[zutat === 'farbe' ? 0 : 1]
-    : vorkommenWare(s.satz, (['kreis', 'quadrat', 'stern'] as const)[s.satz.schritte[stufe - 1].form!]);
+    : vorkommenWare(satz, (['kreis', 'quadrat', 'stern'] as const)[satz.schritte[stufe - 1].form!]);
 /** der Grundriss der Stufe in dieser Partie */
 const planFuer = (s: Sim, stufe: number) => planDerStufe(s.satz, stufe);
 const ALLE = TICKS_PRO_SEKUNDE; // ein Zug je Sekunde
@@ -31,6 +33,7 @@ const STILLSTAND = 150 * TICKS_PRO_SEKUNDE; // so lange ohne Zug: dann wird Plat
 
 export class KI {
   linien: Linie[] = [];
+  extra: Extra | null = null;
   private forschung = 0; // Stelle in der Reihenfolge des Profils
   private gesperrt = new Map<string, number>(); // Vorhaben, das nicht ging: erst später wieder
   /** Tick des letzten Befehls, der etwas geändert hat, und die längste Pause bisher */
@@ -47,7 +50,7 @@ export class KI {
     this.pflege(s);
     this.forsche(s);
     this.zuwenigPunkte(s);
-    if (!this.baueAus(s)) this.stelleUm(s);
+    if (!this.mission(s) && !this.baueAus(s)) this.stelleUm(s);
     if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
     if (`${s.stand},${s.seiten[this.p].punkte}` !== vorher && s.stand) {
       this.laengstePause = Math.max(this.laengstePause, s.tick - this.zuletzt);
@@ -83,6 +86,40 @@ export class KI {
       this.linien.splice(this.linien.indexOf(l), 1);
     }
     this.gesperrt.clear();
+  }
+
+  // ---------- Missionen ----------
+  /** die Zusatzlinie abreißen, wenn ihre Mission vorbei ist, und für die laufende eine bauen */
+  private mission(s: Sim): boolean {
+    const a = s.auftrag, x = this.extra;
+    if (x) {
+      const vorstufeWeg = x.vor && !this.linien.some((l) => l.module.includes(x.vor!));
+      const steht = [x.modul, ...x.modul.zuleitungen, x.weg].every((g) => g.befehle.every((c) => this.steht(s, c)));
+      if (a?.nr === x.nr && !vorstufeWeg && steht) return false;
+      this.reisseAb(s, x.weg);
+      this.reisseModul(s, x.modul);
+      this.extra = null;
+    }
+    return !!a && this.versuche(s, `mission${a.nr}`, () => this.baueExtra(s, a.nr), 30);
+  }
+
+  private baueExtra(s: Sim, nr: number): boolean {
+    const satz = s.missionen[nr]!.satz, stufe = nr + 1;
+    // erst die eigene Linie, dann die Mission: sonst kostet die Zusatzlinie die KI ihre höheren Stufen
+    if (nr && !this.linien.some((l) => l.module.length >= stufe)) return false;
+    // die Vorstufe liefert eine Linie, die weit genug ist
+    const vorstufen = stufe === 1 ? [null] : this.linien.filter((l) => l.module.length >= stufe - 1).map((l) => l.module[stufe - 2]);
+    for (const vor of vorstufen) {
+      const modul = this.baueModul(s, stufe, vor, satz);
+      if (!modul) continue;
+      const weg = this.zumVortex(s, null, modul);
+      if (weg) {
+        this.extra = { nr, modul, weg, vor };
+        return true;
+      }
+      this.reisseModul(s, modul);
+    }
+    return false;
   }
 
   // ---------- Ausbau: höchstens ein Vorhaben je Zug ----------
@@ -151,7 +188,7 @@ export class KI {
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
     const zuerstPosten = (s.posten(this.p) === 0 && amVortex > 0) || (amVortex >= KI_PROFILE[this.profil].vortexLinien && s.posten(this.p) < POSTEN_MAX[s.seiten[this.p].forschung.posten]);
     if (zuerstPosten && this.zumPosten(s, l, m)) return true;
-    return this.versuche(s, `v${i}`, () => this.zumVortex(s, l, m)) || this.zumPosten(s, l, m);
+    return this.versuche(s, `v${i}`, () => this.linieZumVortex(s, l, m)) || this.zumPosten(s, l, m);
   }
 
   /** Hängt an den Vortex noch zu wenig, gibt eine Linie einen Posten dafür her */
@@ -167,14 +204,21 @@ export class KI {
     const direkt = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.art === 'vortex' && !a.muendet)).length;
     const frei = direkt < s.eingaenge(s.vortex(this.p)).length;
     for (const l of kandidaten) {
-      if (this.zumVortex(s, l, l.module[l.module.length - 1])) return;
+      if (this.linieZumVortex(s, l, l.module[l.module.length - 1])) return;
       if (!frei) continue;
       this.entferne(s, l, l.abnehmer[l.abnehmer.length - 1]);
-      if (this.zumVortex(s, l, l.module[l.module.length - 1])) return;
+      if (this.linieZumVortex(s, l, l.module[l.module.length - 1])) return;
     }
   }
 
-  private zumVortex(s: Sim, l: Linie, m: Modul): boolean {
+  private linieZumVortex(s: Sim, l: Linie, m: Modul): boolean {
+    const a = this.zumVortex(s, l, m);
+    if (a) l.abnehmer.push(a);
+    return !!a;
+  }
+
+  /** ein Band vom Modul in den Vortex, oder null; l: die eigene Linie, in die nicht gemündet wird */
+  private zumVortex(s: Sim, l: Linie | null, m: Modul): Abnehmer | null {
     const eingaenge = s.eingaenge(s.vortex(this.p)), nur = new Map(eingaenge.map((e) => [e.f, e.d]));
     const ziel = new Set(nur.keys()), in_ = new Map<number, Abnehmer>();
     // auch seitlich in eine Leitung münden, die schon in den Vortex führt
@@ -187,9 +231,8 @@ export class KI {
             in_.set(feld(c.x, c.y), a);
           }
     const weg = this.weg(s, this.ausgaenge(m), ziel, undefined, -1, nur);
-    if (!weg || !this.baue(s, weg.befehle)) return false;
-    l.abnehmer.push({ art: 'vortex', befehle: weg.befehle, fehltSeit: 0, muendet: in_.get(weg.ende) });
-    return true;
+    if (!weg || !this.baue(s, weg.befehle)) return null;
+    return { art: 'vortex', befehle: weg.befehle, fehltSeit: 0, muendet: in_.get(weg.ende) };
   }
 
   private zumPosten(s: Sim, l: Linie, m: Modul): boolean {
@@ -407,9 +450,9 @@ export class KI {
   }
 
   /** Ein Block aus möglichst vielen gleichen Maschinen nebeneinander; passt er nirgends, ein schmalerer */
-  private baueModul(s: Sim, stufe: number, vor: Modul | null): Modul | null {
+  private baueModul(s: Sim, stufe: number, vor: Modul | null, satz: Satz = s.satz): Modul | null {
     if (stufe > 1 && !vor) return null;
-    const basis = planFuer(s, stufe);
+    const basis = planDerStufe(satz, stufe);
     if (basis.teile.some((q) => (s.abStufe[q.art] ?? 1) > s.stufe(this.p))) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
@@ -417,7 +460,7 @@ export class KI {
     // so breit, dass die Vorstufe den Block füllt (aufgerundet)
     let hoechstens = vor ? Math.ceil((vor.breite * planRate(vor.plan, s.werte)) / rate) : Infinity;
     for (const e of basis.eingaenge) if (e.zutat !== 'vorstufe') {
-      const q = this.quellen(s, ware(s, stufe, e.zutat));
+      const q = this.quellen(s, ware(s, stufe, e.zutat, satz));
       if (!q.length) return null;
       anker.push(q[0]);
       hoechstens = Math.min(hoechstens, Math.floor((q.length * band) / rate) || 1);
@@ -433,13 +476,13 @@ export class KI {
       // dann erst einmal ein einzelner Grundriss
       const ohneBruecken = !s.seiten[this.p].forschung.tunnel && basis.eingaenge.length > 1;
       if (ohneBruecken && breite > 1) continue;
-      const m = this.setzeBlock(s, stufe, vor, ohneBruecken ? basis : parallel(basis, breite), breite, anker, sperre);
+      const m = this.setzeBlock(s, stufe, satz, vor, ohneBruecken ? basis : parallel(basis, breite), breite, anker, sperre);
       if (m) return m;
     }
     return null;
   }
 
-  private setzeBlock(s: Sim, stufe: number, vor: Modul | null, block: Bauplan, breite: number, anker: number[], sperre: Set<number>): Modul | null {
+  private setzeBlock(s: Sim, stufe: number, satz: Satz, vor: Modul | null, block: Bauplan, breite: number, anker: number[], sperre: Set<number>): Modul | null {
     const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
     for (let n = 0; n < 4; n++) {
       const plan = gedreht(block, n);
@@ -468,7 +511,7 @@ export class KI {
         ...plan.bruecken.map((q): Setzen => ({ t: 'dig', p: this.p, x0: x + q.x0, y0: y + q.y0, x1: x + q.x1, y1: y + q.y1, dir: q.dir })),
       ];
       if (!this.baue(s, befehle)) continue;
-      const m: Modul = { stufe, breite, plan, x, y, befehle, fehltSeit: 0, zuleitungen: [] };
+      const m: Modul = { stufe, satz, breite, plan, x, y, befehle, fehltSeit: 0, zuleitungen: [] };
       if (this.verbinde(s, m, vor)) return m;
       // ohne Brücken kann das erste Zuband den zweiten Eingang einschließen: dann andersherum
       if (!s.seiten[this.p].forschung.tunnel && plan.eingaenge.length > 1) {
@@ -514,7 +557,7 @@ export class KI {
   private zufuhr(s: Sim, m: Modul, i: number, baender: Map<number, number>, stummel: number | null, meide?: Set<number>): boolean {
     const e = m.plan.eingaenge[i], starts: Start[] = [];
     if (e.zutat === 'vorstufe') return false;
-    for (const q of this.quellen(s, ware(s, m.stufe, e.zutat)))
+    for (const q of this.quellen(s, ware(s, m.stufe, e.zutat, m.satz)))
       for (let d = 0; d < 4; d++) starts.push({ f: nachbar(q, d), d, quelle: q });
     const weg = stummel === null ? this.weg(s, starts, new Set(baender.keys()), meide, -1, undefined, baender)
       : this.weg(s, starts, new Set([stummel]), meide, gegen(e.dir));
