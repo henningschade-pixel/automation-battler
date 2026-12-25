@@ -11,7 +11,7 @@ const FAELLE: { art: Art; ein: (string | number)[]; aus: string[] }[] = [
   { art: 'rotor', ein: ['CuCu----'], aus: ['--CuCu--'] },
   { art: 'stapler', ein: ['CuCu----', '----RuRu'], aus: ['CuCuRuRu'] },
   { art: 'faerber', ein: ['CuCuRuRu', 1], aus: ['CrCrRrRr'] },
-  { art: 'mischer', ein: [1, 2], aus: ['3'] },
+  { art: 'mischer', ein: [1, 2], aus: ['4'] },
 ];
 
 /** Maschine mit Blickrichtung d; hinter jedem Eingang ein Band, vor jedem Ausgang zwei Bänder ins Leere */
@@ -114,5 +114,17 @@ describe('Maschinen', () => {
     quelle(s, 'CuCuCuCu', 8, 28, 0); // direkt am Vortex, der jede Ware zählt
     lauf(s, 24000); // 20 Minuten
     expect(Math.abs(s.seiten[0].geliefert[0] - jeMinute * 20)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('negative Waren (drei Ebenen)', () => {
+  it('fahren auf dem Band weiter und lassen sich filtern', () => {
+    const s = leer(), ware = parse('CuCuCuCu:CuCuCuCu:SgSgSgSg');
+    const a = baue(s, 'band', 40, 30), b = baue(s, 'band', 41, 30);
+    a.ware = ware;
+    lauf(s, 100);
+    expect([a.ware, b.ware]).toEqual([0, ware]);
+    s.anwenden({ t: 'place', p: 0, art: 'filter', x: 44, y: 30, dir: 0, filter: ware });
+    expect(s.bei(44, 30)!.filter).toBe(ware);
   });
 });

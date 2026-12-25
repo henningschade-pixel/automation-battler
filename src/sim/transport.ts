@@ -25,7 +25,7 @@ export function transportSchritt(s: Sim) {
   const pfad: { b: Bau; k: number }[] = []; // k: nächste zu prüfende Seite
   const imPfad = new Map<Bau, number>(); // Stelle in der Kette, zum Erkennen voller Ringe
 
-  const offen = (b: Bau) => !gezogen.has(b) && !steht.has(b) && b.ware > 0 && b.alter >= takt(s, b.p);
+  const offen = (b: Bau) => !gezogen.has(b) && !steht.has(b) && b.ware !== 0 && b.alter >= takt(s, b.p);
   const oeffne = (b: Bau) => {
     imPfad.set(b, pfad.length);
     pfad.push({ b, k: 0 });

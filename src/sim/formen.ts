@@ -1,31 +1,38 @@
-// Ware: 0 = nichts, 1..6 = Farbe (siehe FARBE in config.ts), ab FORM_AB = Form.
+// Ware: 0 = nichts, 1..6 = Farbe (siehe FARBE in config.ts), ab FORM_AB oder negativ = Form.
 // Gerechnet wird je Ebene mit Bits: vier Viertel zu je 5 Bit, Viertel: Typ << 3 | Anstrich (Typ 1 C, 2 R, 3 S;
-// Anstrich 0 u, 1 r, 2 b, 3 v violett, 4 o orange, 5 g grün). Als Ware ist jedes Viertel eine Ziffer zur Basis 19
-// (leer oder 3 Typen × 6 Anstriche), Ebene 0 zuerst: so bleiben drei Ebenen eine ganze Zahl unter 2^53.
-const TYPES = '-CRS', COLORS = 'urbvog', MAX_LAYERS = 3;
+// Anstrich 0 u, 1 r, 2 b, 3 y gelb, 4 v lila, 5 o orange, 6 g grün). Als Ware ist jedes Viertel eine Ziffer zur Basis 22
+// (leer oder 3 Typen × 7 Anstriche), Ebene 0 zuerst. Drei Ebenen sind mehr als 2^53 Möglichkeiten: die oberste Ebene
+// zählt deshalb in der oberen Hälfte als negative Ziffer, so bleibt jede Ware eine exakte ganze Zahl.
+const TYPES = '-CRS', COLORS = 'urbyvog', MAX_LAYERS = 3;
 export const FORM_AB = 8;
-export const istForm = (w: number) => w >= FORM_AB;
+export const istForm = (w: number) => w >= FORM_AB || w < 0;
 /** Ware ist eine Farbe, gleich ob Grundfarbe oder gemischt */
 export const istFarbe = (w: number) => w >= 1 && w < FORM_AB;
 /** Viertel i einer Ebene aus toLayers: Typ << 3 | Anstrich, 0 = leer */
 export const quarter = (layer: number, i: number) => (layer >> (5 * i)) & 31;
 
-const EBENE = 19 ** 4;
+const EBENE = 22 ** 4, HALB = EBENE / 2;
+const rest = (n: number) => ((n % EBENE) + EBENE) % EBENE;
 const ziffer = (v: number) => (v ? 1 + ((v >> 3) - 1) * COLORS.length + (v & 7) : 0);
 const viertel = (z: number) => (z ? ((1 + Math.floor((z - 1) / COLORS.length)) << 3) | ((z - 1) % COLORS.length) : 0);
 
 export function toLayers(n: number): number[] {
-  const out: number[] = [];
-  for (let m = n - FORM_AB; m > 0; m = Math.floor(m / EBENE)) {
+  if (!istForm(n)) return [];
+  const m = n < 0 ? n : n - FORM_AB;
+  const z0 = rest(m), q = (m - z0) / EBENE, z1 = rest(q), d = (q - z1) / EBENE;
+  const ziffern = [z0, z1, d < 0 ? d + EBENE : d];
+  while (ziffern.length && !ziffern[ziffern.length - 1]) ziffern.pop();
+  return ziffern.map((z) => {
     let l = 0;
-    for (let i = 0, z = m % EBENE; i < 4; i++, z = Math.floor(z / 19)) l |= viertel(z % 19) << (5 * i);
-    out.push(l);
-  }
-  return out;
+    for (let i = 0; i < 4; i++, z = Math.floor(z / 22)) l |= viertel(z % 22) << (5 * i);
+    return l;
+  });
 }
 export const fromLayers = (ls: number[]) => {
-  const m = ls.reduceRight((a, l) => a * EBENE + [3, 2, 1, 0].reduce((b, i) => b * 19 + ziffer(quarter(l, i)), 0), 0);
-  return m ? FORM_AB + m : 0;
+  const [z0 = 0, z1 = 0, z2 = 0] = ls.map((l) => [3, 2, 1, 0].reduce((b, i) => b * 22 + ziffer(quarter(l, i)), 0));
+  const d = z2 > HALB ? z2 - EBENE : z2;
+  const m = (d * EBENE + z1) * EBENE + z0;
+  return m > 0 ? FORM_AB + m : m;
 };
 
 export const parse = (s: string) =>

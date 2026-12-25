@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canon, code, cut, fromLayers, paint, parse, rotate, stack, toLayers } from '../src/sim/formen';
+import { FARBE } from '../src/config';
+import { canon, code, cut, fromLayers, istFarbe, istForm, paint, parse, rotate, stack, toLayers } from '../src/sim/formen';
 
 const codes = (ns: number[]) => ns.map(code);
 const st = (a: string, b: string) => code(stack(parse(a), parse(b)));
@@ -26,7 +27,7 @@ describe('Drehen, Stapeln, Färben', () => {
     expect(st('CrCrRrRr:--CvCv--:SoSoSoSo', 'CuCuCuCu')).toBe('CrCrRrRr:--CvCv--:SoSoSoSo'));
 
   it('färbt nur die oberste Ebene', () =>
-    expect(code(paint(parse('CrCrRrRr:--CvCv--'), 4))).toBe('CrCrRrRr:--CoCo--'));
+    expect(code(paint(parse('CrCrRrRr:--CvCv--'), FARBE.orange))).toBe('CrCrRrRr:--CoCo--'));
 });
 
 describe('Vergleich und Zahlendarstellung', () => {
@@ -36,11 +37,23 @@ describe('Vergleich und Zahlendarstellung', () => {
     expect(canon(parse('CrCrRrRr:--CvCv--'))).not.toBe(canon(parse('CrCrRrRr:Cv----Cv'))));
   it('hält drei Ebenen oberhalb von 32 Bit verlustfrei', () => {
     const n = parse('CrCrRrRr:--CvCv--:SoSoSoSo');
-    expect(n).toBeGreaterThan(2 ** 32);
+    expect(Math.abs(n)).toBeGreaterThan(2 ** 32);
     expect(Number.isSafeInteger(n)).toBe(true);
     expect(fromLayers(toLayers(n))).toBe(n);
     expect(parse(code(n))).toBe(n);
   });
   it('hält Formen und Farben als Waren auseinander (Formen ab 4)', () =>
     expect(parse('Cu------')).toBeGreaterThanOrEqual(4));
+});
+
+describe('Gelb als Anstrich', () => {
+  it('färbt direkt und bleibt in drei Ebenen verlustfrei, auch als negative Ware', () => {
+    const gelb = paint(parse('CuCuCuCu'), FARBE.gelb);
+    expect(code(gelb)).toBe('CyCyCyCy');
+    for (const s of ['SgSgSgSg:SgSgSgSg:SgSgSgSg', 'CuCuCuCu:RoRoRoRo:SySySySy', 'CrCrRrRr:--CvCv--:SoSoSoSo']) {
+      const n = parse(s);
+      expect([Number.isSafeInteger(n), istForm(n), istFarbe(n), code(n), fromLayers(toLayers(n))]).toEqual([true, true, false, s, n]);
+    }
+    expect(parse('CuCuCuCu:CuCuCuCu:SgSgSgSg')).toBeLessThan(0);
+  });
 });

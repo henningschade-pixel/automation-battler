@@ -11,7 +11,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 | Raster | Quadrate, vier Richtungen | Sechsecke |
 | Transport | Förderband, Verteiler, Filter, Brücke, Müllschlucker | Züge, Weltraumbänder, Aufzüge, mehrere Stockwerke |
 | Verarbeitung | Extraktor, Zerschneider, Rotor, Stapler, Färber, Mischer | Pins, Kristalle, Tauscher, Halbvernichter, Schaltkreise |
-| Farben | Grundfarben Rot, Blau, Gelb, subtraktiv gemischt zu Violett, Orange, Grün (Henning, 25.12.2026) | Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
+| Farben | Grundfarben Rot, Blau, Gelb, subtraktiv gemischt zu Lila, Orange, Grün (Henning, 25.12.2026) | Farbkreislauf (Rot schlägt Grün usw.), Rohre und Flüssigkeiten |
 | Front | Ein Gebäude: der Frontposten; dazu feste Türme auf der Karte (Henning, 24.12.2026) | baubare Türme, Belagerer, Front-Regler, farbabhängiger Druck |
 | Forschung | Eine Währung: Forschungspunkte | Bezahlen mit bestimmten Steinen, Transport-Limit |
 
@@ -24,7 +24,7 @@ Zwei Seiten spielen auf einer gemeinsamen Karte, eine Partie dauert etwa 30 Minu
 Eine Form hat ein bis drei Ebenen, jede Ebene vier Viertel. Jedes Viertel ist leer oder trägt einen Typ und eine Farbe. Die Schreibweise folgt dem [Shapez-2-Wiki](https://shapez2.wiki.gg/wiki/Shapes#Shape_Gravity_Rules): Ebenen von unten nach oben, durch `:` getrennt, die Viertel im Uhrzeigersinn ab oben rechts.
 
 - Typen: `C` Kreis, `R` Quadrat, `S` Stern
-- Anstriche: `u` ungefärbt, `r` Rot, `b` Blau, `v` Violett, `o` Orange, `g` Grün. Gelb färbt nicht allein, es wird immer gemischt.
+- Anstriche: `u` ungefärbt, `r` Rot, `b` Blau, `y` Gelb, `v` Lila, `o` Orange, `g` Grün.
 - Leeres Viertel: `--`
 
 `CuCuRuRu` ist also rechts ein halber Kreis und links ein halbes Quadrat. Shapez 2 erlaubt vier Ebenen, hier reichen drei.
