@@ -41,6 +41,9 @@ describe('Bandzug am Ausgang', () => {
     const gebaeude = (x: number) => (x === 11 ? { art: 'extraktor', dir: 0 } : undefined);
     expect(richteWeg([...weg, [11, 10]], gebaeude, bei(12, 10))[0]).toEqual([11, 10]);
   });
+  it('lässt einen Zubringer, der in ein bestehendes Band gezogen wird', () => {
+    expect(richteWeg(weg, (x) => (x === 12 ? { art: 'band', dir: 0 } : undefined), bei(12, 10))).toEqual(weg);
+  });
   it('lässt ihn, wenn er an einer Quelle oder auf einem Band beginnt oder an einem Verteiler endet', () => {
     expect(richteWeg(weg, frei, () => 'ausgang')).toEqual(weg);
     expect(richteWeg(weg, (x) => (x === 14 ? { art: 'band', dir: 2 } : undefined), bei(12, 10))).toEqual(weg);

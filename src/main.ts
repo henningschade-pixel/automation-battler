@@ -5,7 +5,7 @@ import './stil.css';
 import { FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
-import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
+import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -221,6 +221,24 @@ function leere(x: number, y: number) {
   const b = bei(x, y);
   if (b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt)) sende({ t: 'befehl', c: { t: 'leeren', p: ich, x, y } });
 }
+/** X bei einer Auswahl: ihre Waren wegnehmen, die Gebäude bleiben ausgewählt */
+function leereAuswahl() {
+  for (const b of gewaehlt()) leere(b.x, b.y);
+}
+/** Doppelklick auf ein Band: alles wählen, was auf diesen Punkt zuläuft; mit dem X-Werkzeug gleich leeren */
+function waehleKette(x: number, y: number, dazu: boolean) {
+  const b = bei(x, y);
+  if (!b || b.p !== ich || (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'leeren') || vorlage) return;
+  const ids = zulaufKette(b, karte.belegt, karte.bauten).filter((id) => !karte.bauten.get(id)!.felder.some(fremdGesperrt));
+  if (!ids.length) return;
+  if (werkzeug === 'leeren') {
+    for (const id of ids) leere(karte.bauten.get(id)!.x, karte.bauten.get(id)!.y);
+    return;
+  }
+  if (werkzeug !== 'auswahl') waehle('auswahl');
+  auswahl = kombiniere(auswahl, ids, dazu ? 'dazu' : 'neu');
+  zeigeAuswahl();
+}
 function baue(x: number, y: number) {
   if (werkzeug === 'leeren') return leere(x, y);
   if (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
@@ -380,7 +398,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl')
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -424,7 +442,7 @@ function spiegeln() {
 function zeigeAktionen() {
   const baut = !!werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre';
   $('drehen').hidden = $('spiegeln').hidden = !baut && !vorlage;
-  $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+  $('kopieren').hidden = $('loeschen').hidden = $('leeren').hidden = !auswahl.size;
   $('aktionen').hidden = !baut && !vorlage && !auswahl.size;
 }
 
@@ -600,6 +618,10 @@ function zeiger() {
   };
   c.addEventListener('pointerup', ende);
   c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = umzug = null; abreissen = bauen = false; schieben = null; });
+  c.addEventListener('dblclick', (e) => {
+    const r = c.getBoundingClientRect(), w = karte.welt;
+    waehleKette(Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T), e.shiftKey);
+  });
   c.addEventListener('pointerleave', () => { if (!zug && !rahmen && !raeumen && !umzug) { maus = null; vorschau(); } });
   c.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -640,6 +662,7 @@ function taste(e: KeyboardEvent) {
   if (zug && k === 'backspace') { e.preventDefault(); nimmAnker(); return; }
   if (auswahl.size && k === 'c') return kopiereAuswahl();
   if (auswahl.size && (k === 'delete' || k === 'backspace')) { e.preventDefault(); return loescheAuswahl(); }
+  if (auswahl.size && k === 'x') return leereAuswahl();
   const w = WERKZEUGE.find(([, t]) => t.toLowerCase() === k);
   if (w) { if (w[0] !== 'sperre' || geteilt()) waehle(w[0]); }
   else if (k === 't') $('forschung').hidden = !$('forschung').hidden;
@@ -898,6 +921,7 @@ function baueLeisten() {
   $('spiegeln').addEventListener('click', spiegeln);
   $('kopieren').addEventListener('click', kopiereAuswahl);
   $('loeschen').addEventListener('click', loescheAuswahl);
+  $('leeren').addEventListener('click', leereAuswahl);
   $('ganz').addEventListener('click', () => einpassen(true));
   $('tonknopf').addEventListener('click', () => waehleTon({ an: !ton.an }));
   zeigeTon();
@@ -1165,7 +1189,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     karte.setzeBauten(m.liste, ich);
     bautenNeu = true;
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
-    $('kopieren').hidden = $('loeschen').hidden = !auswahl.size;
+    $('kopieren').hidden = $('loeschen').hidden = $('leeren').hidden = !auswahl.size;
     vorschau();
   }
   else if (m.t === 'stand') {
