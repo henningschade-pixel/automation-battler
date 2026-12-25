@@ -1,7 +1,7 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
 import { EINGANG_MENGE, BAND_TICKS, GEBAEUDE, TICKS_PRO_SEKUNDE } from '../src/config';
-import { code, parse } from '../src/sim/formen';
+import { code, istFarbe, parse } from '../src/sim/formen';
 import { Art, DX, DY, rechts } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
 import { baue, lauf, leer, quelle } from './hilfen';
@@ -11,6 +11,7 @@ const FAELLE: { art: Art; ein: (string | number)[]; aus: string[] }[] = [
   { art: 'rotor', ein: ['CuCu----'], aus: ['--CuCu--'] },
   { art: 'stapler', ein: ['CuCu----', '----RuRu'], aus: ['CuCuRuRu'] },
   { art: 'faerber', ein: ['CuCuRuRu', 1], aus: ['CrCrRrRr'] },
+  { art: 'mischer', ein: [1, 2], aus: ['3'] },
 ];
 
 /** Maschine mit Blickrichtung d; hinter jedem Eingang ein Band, vor jedem Ausgang zwei Bänder ins Leere */
@@ -37,7 +38,7 @@ describe.each([0, 1, 2, 3])('Richtung %i', (d) => {
       s.schritt();
     }
     // Ausgang: zwei Bänder und der Ausgangsplatz sind voll, mehr wird nicht produziert
-    a.aus.forEach((strecke, i) => expect([...strecke.map((b) => b.ware), a.m.aus[i]].map(code)).toEqual([aus[i], aus[i], aus[i]]));
+    a.aus.forEach((strecke, i) => expect([...strecke.map((b) => b.ware), a.m.aus[i]].map((w) => (istFarbe(w) ? String(w) : code(w)))).toEqual([aus[i], aus[i], aus[i]]));
     expect(a.m.laeuft).toBe(false);
     // Erhaltung: drei Durchläufe sind fertig, alles andere steckt noch in Eingängen
     expect(rein).toEqual(ein.map((_, i) => 4 * (EINGANG_MENGE[art]?.[i] ?? 1) + 1));

@@ -1,8 +1,8 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
 import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX } from '../config';
 import { postenEingang, vortexEingaenge } from './anschluss';
-import { BAUPLAENE, Bauplan, gedreht, parallel, planAb, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
-import { farbStelle, vorkommenWare } from './satz';
+import { Bauplan, gedreht, parallel, planDerStufe, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
+import { grundfarben, malt, vorkommenWare } from './satz';
 import { turmZone } from './gebiet';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
@@ -20,9 +20,11 @@ interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
 
 /** die Ware, die ein Eingang (außer der Vorstufe) in dieser Partie und Stufe braucht */
 const ware = (s: Sim, stufe: number, zutat: Zutat) =>
-  zutat === 'farbe' ? s.satz.farben[farbStelle(stufe)] : vorkommenWare(s.satz, (['kreis', 'quadrat', 'stern'] as const)[s.satz.schritte[stufe - 1].form!]);
+  zutat === 'farbe' || zutat === 'farbe2'
+    ? grundfarben(s.satz, stufe)[zutat === 'farbe' ? 0 : 1]
+    : vorkommenWare(s.satz, (['kreis', 'quadrat', 'stern'] as const)[s.satz.schritte[stufe - 1].form!]);
 /** der Grundriss der Stufe in dieser Partie */
-const planFuer = (s: Sim, stufe: number) => BAUPLAENE[s.satz.schritte[stufe - 1].bau];
+const planFuer = (s: Sim, stufe: number) => planDerStufe(s.satz, stufe);
 const ALLE = TICKS_PRO_SEKUNDE; // ein Zug je Sekunde
 const AUFGEBEN = 30 * TICKS_PRO_SEKUNDE; // so lange darf etwas auf verlorenem Gebiet fehlen
 const STILLSTAND = 150 * TICKS_PRO_SEKUNDE; // so lange ohne Zug: dann wird Platz geschaffen
@@ -55,7 +57,10 @@ export class KI {
 
   // ---------- Forschung ----------
   private forsche(s: Sim) {
-    const liste = (KI_PROFILE[this.profil].reihenfolge as readonly Forschung[]).filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
+    const reihe: readonly Forschung[] = KI_PROFILE[this.profil].reihenfolge;
+    // färbt schon Stufe 1, kreuzen sich von Anfang an Zubänder: dann kommt die Brücke zuerst
+    const frueh = malt(s.satz.schritte[0]) ? (['tunnel', ...reihe.filter((w, i) => w !== 'tunnel' || i !== reihe.indexOf('tunnel'))] as const) : reihe;
+    const liste = frueh.filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
       const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
@@ -67,6 +72,17 @@ export class KI {
     if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
     this.forschung++;
+    // mit der ersten Brücke passen mehrere Maschinen nebeneinander: die schmalen Anfangslinien weichen
+    if (was === 'tunnel' && malt(s.satz.schritte[0])) this.reisseSchmale(s);
+  }
+
+  private reisseSchmale(s: Sim) {
+    for (const l of this.linien.filter((l) => l.module.length === 1 && l.module[0].breite === 1)) {
+      for (const x of [...l.abnehmer]) this.entferne(s, l, x);
+      this.reisseModul(s, l.module[0]);
+      this.linien.splice(this.linien.indexOf(l), 1);
+    }
+    this.gesperrt.clear();
   }
 
   // ---------- Ausbau: höchstens ein Vorhaben je Zug ----------
@@ -394,7 +410,7 @@ export class KI {
   private baueModul(s: Sim, stufe: number, vor: Modul | null): Modul | null {
     if (stufe > 1 && !vor) return null;
     const basis = planFuer(s, stufe);
-    if (planAb(basis) > s.stufe(this.p)) return null;
+    if (basis.teile.some((q) => (s.abStufe[q.art] ?? 1) > s.stufe(this.p))) return null;
     // Wohin es zieht: zur Vorstufe und zu den Vorkommen. Breiter als Zustrom und Vorkommen lohnt nicht
     const anker: number[] = vor ? [feld(vor.x, vor.y)] : [];
     const rate = planRate(basis, s.werte), band = jeMinute('extraktor', s.werte), traegt = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[s.seiten[this.p].forschung.band];
@@ -413,7 +429,11 @@ export class KI {
     for (const breite of KI_BREITEN) {
       // auch der Eingang mit dem größten Bedarf muss auf ein Band passen
       if (breite > hoechstens || (breite > 1 && breite * rate * groessterBedarf(basis, s.werte) > traegt)) continue;
-      const m = this.setzeBlock(s, stufe, vor, parallel(basis, breite), breite, anker, sperre);
+      // nebeneinander kreuzen sich die Zubänder und brauchen Brücken. Färbt schon Stufe 1, gibt es die noch nicht:
+      // dann erst einmal ein einzelner Grundriss
+      const ohneBruecken = !s.seiten[this.p].forschung.tunnel && basis.eingaenge.length > 1;
+      if (ohneBruecken && breite > 1) continue;
+      const m = this.setzeBlock(s, stufe, vor, ohneBruecken ? basis : parallel(basis, breite), breite, anker, sperre);
       if (m) return m;
     }
     return null;
@@ -450,17 +470,24 @@ export class KI {
       if (!this.baue(s, befehle)) continue;
       const m: Modul = { stufe, breite, plan, x, y, befehle, fehltSeit: 0, zuleitungen: [] };
       if (this.verbinde(s, m, vor)) return m;
+      // ohne Brücken kann das erste Zuband den zweiten Eingang einschließen: dann andersherum
+      if (!s.seiten[this.p].forschung.tunnel && plan.eingaenge.length > 1) {
+        for (const z of m.zuleitungen.splice(0)) this.reisseAb(s, z);
+        if (this.verbinde(s, m, vor, true)) return m;
+      }
       this.reisseModul(s, m);
       if (++versuche >= 4) break;
     }
     return null;
   }
 
-  private verbinde(s: Sim, m: Modul, vor: Modul | null): boolean {
+  private verbinde(s: Sim, m: Modul, vor: Modul | null, rueckwaerts = false): boolean {
     const stummel = m.plan.eingaenge.map((e) => feld(m.x + e.x, m.y + e.y));
     // Platz vor den noch offenen Eingängen freihalten
     const offen = new Set(m.plan.eingaenge.map((e, i) => nachbar(stummel[i], gegen(e.dir))));
-    for (let i = 0; i < stummel.length; i++) {
+    const folge = stummel.map((_, i) => i);
+    if (rueckwaerts) folge.reverse();
+    for (const i of folge) {
       const e = m.plan.eingaenge[i];
       offen.delete(nachbar(stummel[i], gegen(e.dir)));
       const ziel = new Set([stummel[i]]);

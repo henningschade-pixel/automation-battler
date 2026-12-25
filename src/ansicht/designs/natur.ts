@@ -2,7 +2,7 @@
 import { C, Design, dreieck, kreis, lage, mische, rr, verlauf, winkel, wuerfel } from './art';
 
 const DUNKEL = '#3a2a1c';
-const TON = { extraktor: '#a98548', verteiler: '#5d7f93', filter: '#5d8a72', zerschneider: '#85668c', rotor: '#548b87', stapler: '#a86f45', faerber: '#9a5a6a', posten: '#56708f' };
+const TON = { extraktor: '#a98548', verteiler: '#5d7f93', filter: '#5d8a72', zerschneider: '#85668c', rotor: '#548b87', stapler: '#a86f45', faerber: '#9a5a6a', mischer: '#8f8a45', posten: '#56708f' };
 
 /** Maserung: ein paar leicht gewellte Linien quer über ein Brett */
 function maserung(c: C, x: number, y: number, b: number, h: number) {

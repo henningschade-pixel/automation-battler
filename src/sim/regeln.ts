@@ -8,6 +8,7 @@ export interface Lageplan {
   eigen: (f: number) => boolean;
   vorkommen: (f: number) => number;
   stufe: number; // höchste erforschte Stufe
+  ab?: Partial<Record<Art, number>>; // ab welcher Stufe es ein Gebäude gibt, je Partie (bauplan.ts, abStufe)
   posten: number; // eigene Frontposten
   postenMax: number;
 }
@@ -15,7 +16,8 @@ export interface Lageplan {
 /** null = erlaubt, sonst der Grund */
 export function bauverbot(art: Art, felder: number[] | null, l: Lageplan): string | null {
   if (art === 'vortex' || art === 'untergrund') return 'Kann nicht gesetzt werden.';
-  if ((AB_STUFE[art] ?? 1) > l.stufe) return `Erst ab Stufe ${AB_STUFE[art]}: im Vortex erforschen.`;
+  const ab = (l.ab ?? AB_STUFE)[art] ?? 1;
+  if (ab > l.stufe) return `Erst ab Stufe ${ab}: im Vortex erforschen.`;
   if (!felder) return 'Außerhalb der Karte.';
   if (l.loch && felder.some(l.loch)) return 'Ein Loch: nur eine ausgebaute Brücke kommt darüber.';
   if (felder.some(l.belegt)) return 'Hier steht schon etwas.';

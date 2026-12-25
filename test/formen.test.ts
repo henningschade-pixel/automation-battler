@@ -23,19 +23,19 @@ describe('Drehen, Stapeln, Färben', () => {
   ])('stapelt %s + %s', (unten, oben, ziel) => expect(st(unten, oben)).toBe(ziel));
 
   it('lässt die vierte Ebene verfallen', () =>
-    expect(st('CrCrRrRr:--CbCb--:SgSgSgSg', 'CuCuCuCu')).toBe('CrCrRrRr:--CbCb--:SgSgSgSg'));
+    expect(st('CrCrRrRr:--CvCv--:SySySySy', 'CuCuCuCu')).toBe('CrCrRrRr:--CvCv--:SySySySy'));
 
   it('färbt nur die oberste Ebene', () =>
-    expect(code(paint(parse('CrCrRrRr:--CbCb--'), 2))).toBe('CrCrRrRr:--CgCg--'));
+    expect(code(paint(parse('CrCrRrRr:--CvCv--'), 4))).toBe('CrCrRrRr:--CyCy--'));
 });
 
 describe('Vergleich und Zahlendarstellung', () => {
   it('ignoriert die Drehung der ganzen Form', () =>
     expect(canon(parse('CuCuRuRu'))).toBe(canon(parse('RuRuCuCu'))));
   it('unterscheidet die Lage der Ebenen zueinander', () =>
-    expect(canon(parse('CrCrRrRr:--CbCb--'))).not.toBe(canon(parse('CrCrRrRr:Cb----Cb'))));
+    expect(canon(parse('CrCrRrRr:--CvCv--'))).not.toBe(canon(parse('CrCrRrRr:Cv----Cv'))));
   it('hält drei Ebenen oberhalb von 32 Bit verlustfrei', () => {
-    const n = parse('CrCrRrRr:--CbCb--:SgSgSgSg');
+    const n = parse('CrCrRrRr:--CvCv--:SySySySy');
     expect(n).toBeGreaterThan(2 ** 32);
     expect(Number.isSafeInteger(n)).toBe(true);
     expect(fromLayers(toLayers(n))).toBe(n);

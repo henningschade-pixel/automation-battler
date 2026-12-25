@@ -2,7 +2,7 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
+import { FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
@@ -22,7 +22,8 @@ import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorke
 import { parse } from './sim/formen';
 import { gewaehlteKarte, meineKarte, waehlbar, waehleKarte } from './karten';
 import { vortexeFuer } from './sim/landkarte';
-import { KLASSISCH, Satz, stufenFormen, vorkommenWare } from './sim/satz';
+import { abStufe } from './sim/bauplan';
+import { KLASSISCH, Satz, stufenFarbe, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
 import { bauverbot } from './sim/regeln';
@@ -48,7 +49,7 @@ type Werkzeug = Art | 'leeren' | 'auswahl' | 'sperre' | null;
 // je Gruppe ein Block in der Bauleiste: Fördern und Befördern, Verarbeiten, Front, Bearbeiten
 const GRUPPEN: [Werkzeug, string, string][][] = [
   [['extraktor', '1', 'Extraktor'], ['band', '2', 'Band'], ['verteiler', '3', 'Verteiler'], ['rotor', '4', 'Rotor'], ['muell', '5', 'Müll']],
-  [['zerschneider', '6', 'Zerschneider'], ['filter', '7', 'Filter'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber']],
+  [['zerschneider', '6', 'Zerschneider'], ['filter', '7', 'Filter'], ['stapler', '8', 'Stapler'], ['faerber', '9', 'Färber'], ['mischer', 'G', 'Mischer']],
   [['posten', '0', 'Frontposten']],
   [['auswahl', 'V', 'Auswahl'], ['leeren', 'X', 'Waren weg'], ['sperre', 'L', 'Sperren']],
 ];
@@ -180,6 +181,7 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
     vorkommen: (f) => karte.vorkommen[f],
     loch: (f) => !lasttest() && !!karte.loch[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
+    ab: abStufe(satz),
     posten: stand.posten - (umzug ? [...umzug.ids].filter((id) => karte.bauten.get(id)?.art === 'posten').length : 0),
     postenMax: POSTEN_MAX[stand.forschung.posten],
   });
@@ -730,7 +732,7 @@ function zeigeForschung() {
   $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
     const art = k.dataset.w as Art;
-    k.classList.toggle('gesperrt', !lasttest() && ((AB_STUFE[art] ?? 1) > stand.stufe));
+    k.classList.toggle('gesperrt', !lasttest() && ((abStufe(satz)[art] ?? 1) > stand.stufe));
     if (art === 'posten') k.querySelector('span')!.textContent = `Posten ${stand.posten}/${POSTEN_MAX[stand.forschung.posten]}`;
   }
   if (!infoId) zeigeInfo(null); // neue Forschung ändert die Raten
@@ -785,11 +787,22 @@ function baueZiele(neu: Satz) {
   filterWahl = 0;
   baueFilterwahl();
   zielText = forschText = ''; // Zähler und gesperrte Stufen neu eintragen
+  zeigeAb();
+}
+
+/** an den Knöpfen steht, ab welcher Stufe es das Gebäude in dieser Partie gibt */
+function zeigeAb() {
+  const ab = abStufe(satz);
+  for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) {
+    const n = ab[k.dataset.w as Art] ?? 1;
+    if (n > 1) k.dataset.ab = `Stufe ${n}`;
+    else delete k.dataset.ab;
+  }
 }
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), 1, 2, 3];
+  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix];
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
   $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')
     + waren.map((w, i) => knopf(w, i < 5 ? `Nur Stufe ${i + 1}` : `Nur ${vorkommenName(w)}`, warenBild(w, 24) + (i < 5 ? i + 1 : ''))).join('');
@@ -832,11 +845,11 @@ function baueLeisten() {
   baueZiele(satz);
   const kachel = ([w, t, n]: [Werkzeug, string, string]) => {
     const symbol = SYMBOL[w!] ?? `<img alt="" data-bild="${w}">`;
-    const ab = AB_STUFE[w as Art];
-    return `<button data-w="${w}" title="${n} (Taste ${t})"${ab ? ` data-ab="Stufe ${ab}"` : ''}>${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
+    return `<button data-w="${w}" title="${n} (Taste ${t})">${symbol}<span>${n}</span><kbd>${t}</kbd></button>`;
   };
   $('werkzeuge').innerHTML = GRUPPEN.map((g) => `<div class="gruppe">${g.map(kachel).join('')}</div>`).join('');
   zeigeSymbole();
+  zeigeAb();
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => waehle(k.dataset.w as Werkzeug));
   $('werkzeuge').querySelector<HTMLElement>('[data-w="sperre"]')!.hidden = true;
   for (const k of document.querySelectorAll<HTMLElement>('[data-tempo]')) k.addEventListener('click', () => setzeTempo(+k.dataset.tempo!));

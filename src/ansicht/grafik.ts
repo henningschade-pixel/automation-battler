@@ -49,6 +49,7 @@ function zeichen(c: C, art: Kasten, mx: number, my: number, farbe: string) {
   else if (art === 'rotor') { c.arc(mx, my, 14, -0.4, 4.6); c.stroke(); c.beginPath(); c.moveTo(mx - 2, my - 23); c.lineTo(mx + 12, my - 14); c.lineTo(mx - 2, my - 5); c.closePath(); c.fill(); }
   else if (art === 'stapler') { for (const y of [-11, 2, 15]) { c.moveTo(mx - 14, my + y); c.lineTo(mx, my + y - 9); c.lineTo(mx + 14, my + y); } c.stroke(); }
   else if (art === 'faerber') { c.moveTo(mx, my - 19); c.bezierCurveTo(mx + 9, my - 5, mx + 14, my + 2, mx + 14, my + 7); c.arc(mx, my + 7, 14, 0, Math.PI); c.bezierCurveTo(mx - 14, my + 2, mx - 9, my - 5, mx, my - 19); c.fill(); }
+  else if (art === 'mischer') { for (const [x, y] of [[-8, 6], [8, 6], [0, -8]]) { c.moveTo(mx + x + 10, my + y); c.arc(mx + x, my + y, 10, 0, 7); } c.stroke(); }
   else { c.lineWidth = 6; for (const r of [62, 40]) { c.beginPath(); c.arc(mx, my, r, 0, 7); c.stroke(); } c.beginPath(); c.arc(mx, my, 18, 0, 7); c.fill(); }
 }
 
@@ -81,7 +82,7 @@ export function bauBild(art: Art, farbe = BLAU): HTMLCanvasElement {
       return;
     }
     if (art === 'verteiler') return;
-    const eingaenge = { extraktor: 0, rotor: 1, zerschneider: 1, stapler: 2, faerber: 2 }[art];
+    const eingaenge = { extraktor: 0, rotor: 1, zerschneider: 1, stapler: 2, faerber: 2, mischer: 2 }[art];
     for (let i = 0; i < eingaenge; i++) d.stutzen(c, -2, zelle(i), 'ein');
     for (let i = 0; i < (art === 'zerschneider' ? 2 : 1); i++) d.stutzen(c, K - 2, zelle(i), 'aus');
   });

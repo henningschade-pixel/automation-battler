@@ -1,6 +1,6 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { STUFEN } from '../src/config';
+import { FARBE, STUFEN } from '../src/config';
 import { code, parse } from '../src/sim/formen';
 import { H, W } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
@@ -36,7 +36,7 @@ describe('Karte', () => {
   });
   it('hat alle Rohstoffe und keine unter einem Vortex', () => {
     const arten = new Set(s.vorkommen.filter(Boolean));
-    expect(arten).toEqual(new Set([1, 2, 3, ...['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse)]));
+    expect(arten).toEqual(new Set([FARBE.rot, FARBE.blau, FARBE.gruen, ...['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse)]));
     for (const b of s.bauten.values()) for (const f of b.felder) expect(s.vorkommen[f]).toBe(0);
   });
   it('erlaubt Extraktoren nur auf Vorkommen und nichts übereinander', () => {
@@ -68,7 +68,7 @@ describe('Gleichlauf', () => {
   it('die Prüfsumme bemerkt eine falsche dritte Ebene', () => {
     const s = leer();
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 20, y: 20, dir: 0 });
-    s.bei(20, 20)!.ware = parse('CuCuCuCu:CuCuCuCu:SgSgSgSg');
+    s.bei(20, 20)!.ware = parse('CuCuCuCu:CuCuCuCu:SySySySy');
     const a = s.pruefsumme();
     s.bei(20, 20)!.ware = parse('CuCuCuCu:CuCuCuCu:SrSrSrSr');
     expect(s.pruefsumme()).not.toBe(a);

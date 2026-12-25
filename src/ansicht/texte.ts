@@ -1,16 +1,16 @@
 // Namen, Rezepte und die Erklärung der Infokarte
 import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM } from '../config';
 import type { InfoBild } from '../protokoll';
-import { code } from '../sim/formen';
+import { code, istFarbe } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
 import type { Art } from '../sim/raster';
-import { farbStelle, Satz, Stueck } from '../sim/satz';
+import { grundfarben, Satz, stufenFarbe, Stueck } from '../sim/satz';
 import { stufeVon } from '../sim/stufen';
 import { STANDARD, Werte } from '../sim/werte';
 
 export const NAMEN: Record<Art, string> = {
   extraktor: 'Extraktor', band: 'Förderband', verteiler: 'Verteiler', untergrund: 'Brücke', muell: 'Müllschlucker',
-  zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', vortex: 'Vortex', posten: 'Frontposten', filter: 'Filter',
+  zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', mischer: 'Mischer', vortex: 'Vortex', posten: 'Frontposten', filter: 'Filter',
 };
 
 export const ERKLAERUNG: Record<Art, string> = {
@@ -23,7 +23,8 @@ export const ERKLAERUNG: Record<Art, string> = {
   zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
-  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene.',
+  faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene. Grün allein nimmt er nicht: erst mischen.',
+  mischer: 'Mischt die Grundfarben von beiden Eingängen: Rot und Blau geben Violett, Rot und Grün Gelb, Blau und Grün Türkis.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
   posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
 };
@@ -35,24 +36,28 @@ export const erklaerung = (art: Art, w: Werte = STANDARD) =>
 export const ERKLAERUNG_AUSWAHL = 'Rechteck aufziehen, um mehrere Gebäude zu wählen. Danach an der Auswahl ziehen, um sie zu verschieben, oder kopieren (C) und löschen (Entf). Umschalt links nimmt dazu, Umschalt rechts nimmt heraus.';
 
 export const felderWort = (n: number) => (n === 1 ? '1 Feld' : `${n} Felder`);
-export const FARBNAMEN = ['', 'Rot', 'Grün', 'Blau'];
-export const FARBTOENE = ['', '#f0444f', '#6ee75a', '#3d7bff'];
+export const FARBNAMEN = ['', 'Rot', 'Blau', 'Violett', 'Gelb', 'Türkis', 'Grün'];
+/** auch in der Helligkeit verschieden */
+export const FARBTOENE = ['', '#f0444f', '#3d7bff', '#a63fd9', '#ffd93d', '#3fe8e0', '#6ee75a'];
 const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quadrat', SuSuSuSu: 'Stern' };
-export const vorkommenName = (w: number) => (w < 4 ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? code(w)));
-export const warenName = (w: number) => (!w ? 'nichts' : w < 4 ? `Farbe ${FARBNAMEN[w]}` : code(w));
+export const vorkommenName = (w: number) => (istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? code(w)));
+export const warenName = (w: number) => (!w ? 'nichts' : istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : code(w));
 
 // die Formen nach Typ, so wie sie im Satz stehen
 const GANZ = { C: 'Kreis', R: 'Quadrat', S: 'Stern' } as const;
 const HALB = { C: 'den halben Kreis', R: 'das halbe Quadrat', S: 'den halben Stern' } as const;
-const FARBWORT = ['', 'rot', 'grün', 'blau'];
+const FARBWORT = ['', 'rot', 'blau', 'violett', 'gelb', 'türkis', 'grün'];
 
 /** Bauschritte je Stufe, für die Zielleiste */
-export function rezepte({ formen, farben, schritte }: Satz): string[] {
-  return schritte.map(({ bau, form }, i) => {
-    const typ = formen[form ?? 0], farbe = FARBWORT[farben[farbStelle(i + 1)]], ganz = GANZ[typ], halb = HALB[typ];
+export function rezepte(satz: Satz): string[] {
+  const { formen, schritte } = satz;
+  return schritte.map((schritt, i) => rezept(schritt, i) + (i > 2 ? ` Die Farbe entsteht im Mischer aus ${grundfarben(satz, i + 1).map((f) => FARBNAMEN[f]).join(' und ')}.` : ''));
+  function rezept({ bau, form }: Satz['schritte'][number], i: number): string {
+    const typ = formen[form ?? 0], farbe = FARBWORT[stufenFarbe(satz, i + 1)], ganz = GANZ[typ], halb = HALB[typ];
     const vor = `Stufe ${i}`;
     if (bau === 'halb') return `${ganz} fördern und zerschneiden. Die linke Ausgabe ist Stufe 1, die rechte in den Müll.`;
     if (bau === 'viertel') return `${ganz} zerschneiden, die linke Ausgabe einmal drehen und noch einmal zerschneiden. Die linke Ausgabe ist Stufe 1.`;
+    if (bau === 'anstrich') return `${ganz} fördern und in den Färber (links), Farbe ${farbe} rechts. Das ist Stufe 1.`;
     if (bau === 'faerben') return `${vor} in den Färber (links), Farbe ${farbe} rechts.`;
     const mal = (n: number) => (n ? `, dann ${['', 'einmal', 'zweimal', 'dreimal'][n]} drehen` : '');
     if (bau.startsWith('eck'))
@@ -64,7 +69,7 @@ export function rezepte({ formen, farben, schritte }: Satz): string[] {
     if (stueck === 'ganz') return faerben ? `${ganz} ${farbe} färben. Im Stapler: ${vor} links, die gefärbte Form rechts.` : `Im Stapler: ${vor} links, ${ganz} rechts.`;
     const schritte = [`${halb[0].toUpperCase()}${halb.slice(1)} schneiden (${stueck === 'west' ? 'rechte' : 'linke'} Ausgabe)`, faerben && `${farbe} färben`, stueck === 'sued' && 'einmal drehen'].filter(Boolean);
     return `${schritte.join(', ')}. Im Stapler: ${vor} links, die Hälfte rechts.`;
-  });
+  }
 }
 
 const SEITE = ['links', 'rechts'];
@@ -73,7 +78,7 @@ const seite = (i: InfoBild, k: number) => SEITE[i.spiegel ? 1 - k : k];
 
 const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
 export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) => string }[] = [
-  { was: 'stufe', name: 'Nächste Stufe', wirkung: (n) => ['Stapler und Form 2', 'Färber und Form 3', 'Form 4', 'Form 5', 'alle Stufen frei'][n] },
+  { was: 'stufe', name: 'Nächste Stufe', wirkung: (n) => ['Form 2', 'Form 3', 'Mischer und Form 4', 'Form 5', 'alle Stufen frei'][n] },
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${POSTEN_MAX[n]}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
@@ -87,7 +92,7 @@ export type Rate = [name: string, jeMinute: string];
 export interface Raten { ein: Rate[]; aus: Rate[]; hinweis: [string, string][] }
 
 /** Eingänge je Maschine, links zuerst */
-const EINGANG_NAMEN: Partial<Record<Art, string[]>> = { zerschneider: ['Form'], rotor: ['Form'], stapler: ['Unten', 'Oben'], faerber: ['Form', 'Farbe'] };
+const EINGANG_NAMEN: Partial<Record<Art, string[]>> = { zerschneider: ['Form'], rotor: ['Form'], stapler: ['Unten', 'Oben'], faerber: ['Form', 'Farbe'], mischer: ['Farbe', 'Farbe'] };
 
 /** Was ein Gebäude mit der eigenen Forschung je Minute aufnimmt und abgibt, jeder Ein- und Ausgang einzeln */
 export function raten(art: Art, f: Record<Forschung, number>, spiegel = false, w: Werte = STANDARD): Raten {
@@ -116,7 +121,7 @@ export function lageText(i: InfoBild, ziele?: number[], werte: Werte = STANDARD)
   if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund' || i.art === 'filter') {
     if (!i.ware) return ok('leer');
     if (!i.wartet) return ok('befördert');
-    return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware, ziele) || i.ware < 4 ? '' : ' (Vortex und Frontposten nehmen diese Form nicht an)'}.`);
+    return w(`Stau: ${warenName(i.ware)} kommt nicht weiter${stufeVon(i.ware, ziele) || istFarbe(i.ware) ? '' : ' (Vortex und Frontposten nehmen diese Form nicht an)'}.`);
   }
   if (!istMaschine(i.art)) return ok('');
   const voll = i.aus.map((a, k) => (a ? `${warenName(a)}${i.art === 'zerschneider' ? ` (${seite(i, k)})` : ''}` : '')).filter(Boolean);
@@ -124,7 +129,7 @@ export function lageText(i: InfoBild, ziele?: number[], werte: Werte = STANDARD)
   if (voll.length) return w(`Ausgang voll: ${voll.join(', ')} wartet. Davor muss ein Band oder eine passende Maschine sein.`);
   const fehlt = Array.from({ length: eingaenge(i.art) }, (_, k) => k).filter((k) => !i.ein[k] || ((werte.menge[i.art]?.[k] ?? 1) > 1 && i.gesammelt < werte.menge[i.art]![k]));
   if (!fehlt.length) return ok('beginnt');
-  const was = (k: number) => (i.art === 'faerber' && k === 1 ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${seite(i, k) === 'rechts' ? 'rechten' : 'linken'} Eingang` : '');
+  const was = (k: number) => (i.art === 'mischer' || (i.art === 'faerber' && k === 1) ? 'Farbe' : 'Form') + (eingaenge(i.art) > 1 ? ` am ${seite(i, k) === 'rechts' ? 'rechten' : 'linken'} Eingang` : '');
   return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);
 }
 
