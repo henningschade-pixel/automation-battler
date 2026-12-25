@@ -51,19 +51,27 @@ export const SPIEL: Design = {
     kreis(c, 32, 31, 27, '#9b86d0', TINTE, 4);
     kreis(c, 32, 31, 17, TINTE);
   },
-  vortex(c, B, farbe) {
+  vortex(B, farbe) {
     const x = B / 2;
-    kreis(c, x, x + 6, x - 2, '#00000040');
-    kreis(c, x, x, x - 3, farbe, TINTE, 6);
-    for (let j = 0; j < 4; j++) {
-      c.beginPath();
-      for (let t = 0; t <= 1; t += 0.03) {
-        const a = j * 1.571 + t * 3.6, r = t * (x - 12);
-        c.lineTo(x + Math.cos(a) * r, x + Math.sin(a) * r);
-      }
-      c.strokeStyle = '#fff'; c.lineWidth = 11; c.lineCap = 'round'; c.stroke();
-    }
-    kreis(c, x, x, 16, '#ffd43b', TINTE, 5);
+    return [
+      [0, (c) => { kreis(c, x, x + 6, x - 2, '#00000040'); kreis(c, x, x, x - 3, farbe, TINTE, 6); }],
+      [0.7, (c) => {
+        for (let j = 0; j < 4; j++) {
+          c.beginPath();
+          for (let t = 0; t <= 1; t += 0.03) {
+            const a = j * 1.571 + t * 3.6, r = t * (x - 18);
+            c.lineTo(x + Math.cos(a) * r, x + Math.sin(a) * r);
+          }
+          c.strokeStyle = '#fff'; c.lineWidth = 11; c.lineCap = 'round'; c.stroke();
+        }
+      }],
+      // gegenläufig: kurze Ausschnitte am Rand
+      [-0.5, (c) => {
+        c.strokeStyle = '#ffffffcc'; c.lineWidth = 6; c.lineCap = 'round';
+        for (let j = 0; j < 3; j++) { c.beginPath(); c.arc(x, x, x - 10, j * 2.094, j * 2.094 + 1.1); c.stroke(); }
+      }],
+      [0, (c) => kreis(c, x, x, 16, '#ffd43b', TINTE, 5)],
+    ];
   },
   karte: { gebiet: 0.18, loch: 0x3b2f63, lochRand: 0x2b2140, belag: 0xfff1d2, gelaender: 0x2b2140, turm: 0xfff8e8 },
 };

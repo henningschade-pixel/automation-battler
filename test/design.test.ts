@@ -24,3 +24,13 @@ describe('Designs', () => {
     for (const d of DESIGNS) expect(css).toContain(`[data-design='${d.id}']`);
   });
 });
+
+describe('Bewegung im Vortex', () => {
+  it('in jedem Design drehen sich Teile in beide Richtungen', () => {
+    for (const d of DESIGNS) {
+      const dreh = d.vortex(192, '#3aa0ff').map(([w]) => w);
+      expect(dreh.some((w) => w > 0), d.name).toBe(true);
+      expect(dreh.some((w) => w < 0), d.name).toBe(true);
+    }
+  });
+});

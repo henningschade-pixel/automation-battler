@@ -7,6 +7,9 @@ export type C = CanvasRenderingContext2D;
 /** Gebäude mit Gehäuse; Band, Müll, Vortex und Brücke zeichnet jedes Design für sich */
 export type Kasten = Exclude<Art, 'band' | 'untergrund' | 'muell' | 'vortex'>;
 
+/** eine Lage des Vortex: Drehung in Bogenmaß je Sekunde (negativ = gegenläufig, 0 = steht) und wie sie gemalt wird */
+export type Lage = [dreh: number, male: (c: C) => void];
+
 export interface Design {
   id: DesignId;
   name: string;
@@ -30,7 +33,8 @@ export interface Design {
   /** Zeichen auf dem Gehäuse */
   zeichen(art: Kasten, akzent: string): string;
   muell(c: C, akzent: string): void;
-  vortex(c: C, breit: number, farbe: string): void;
+  /** Lagen von unten nach oben; die sich drehenden bewegt die Karte einzeln */
+  vortex(breit: number, farbe: string): Lage[];
   karte: {
     gebiet: number; // Deckkraft der Gebietsfläche
     loch: number; lochRand: number;

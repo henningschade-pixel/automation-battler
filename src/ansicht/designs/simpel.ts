@@ -1,5 +1,5 @@
 // Simpel: das nüchterne Aussehen von vor den Designs.
-import { Design, kreis, rr } from './art';
+import { Design, Lage, kreis, rr } from './art';
 
 const TOENE = { extraktor: '#7a6a4f', verteiler: '#4d6b8a', filter: '#3f6b63', zerschneider: '#7a5a8a', rotor: '#46787a', stapler: '#8a6b45', faerber: '#8a4d68', mischer: '#8a7d3f', posten: '#31506e' };
 const RAND = '#d7dde4', TINTE = '#0b0e12';
@@ -48,19 +48,19 @@ export const SIMPEL: Design = {
     g.addColorStop(0, '#000'); g.addColorStop(0.65, '#000'); g.addColorStop(0.85, '#4a3470'); g.addColorStop(1, 'rgba(120, 90, 170, 0)');
     kreis(c, 32, 32, 28, g);
   },
-  vortex(c, B, farbe) {
+  vortex(B, farbe) {
     // satte Scheibe und Ringe in der Spielerfarbe, abwechselnd aufgehellt
     const x = B / 2;
-    c.globalAlpha = 0.4;
-    kreis(c, x, x, x - 3, farbe);
-    c.globalAlpha = 1;
-    c.lineWidth = 10;
-    for (let i = 0; i < 6; i++) {
-      c.strokeStyle = i % 2 ? `color-mix(in srgb, ${farbe}, white 45%)` : farbe;
-      c.beginPath();
-      c.arc(x, x, x - 8 - i * 13, i, i + 5);
-      c.stroke();
-    }
+    return [
+      [0, (c) => { c.globalAlpha = 0.4; kreis(c, x, x, x - 3, farbe); c.globalAlpha = 1; }],
+      ...[0, 1, 2, 3, 4, 5].map((i): Lage => [(i % 2 ? -1 : 1) * (0.4 + i * 0.2), (c) => {
+        c.lineWidth = 10;
+        c.strokeStyle = i % 2 ? `color-mix(in srgb, ${farbe}, white 45%)` : farbe;
+        c.beginPath();
+        c.arc(x, x, x - 8 - i * 13, i, i + 5);
+        c.stroke();
+      }]),
+    ];
   },
   karte: { gebiet: 0.13, loch: 0x030405, lochRand: 0x4a5663, belag: 0x39424d, gelaender: 0x9fb3c8, turm: 0x2b3353 },
 };

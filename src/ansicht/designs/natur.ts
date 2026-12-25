@@ -1,5 +1,5 @@
 // Natur: gedeckte Farben, Moos und Stein, alles Gebaute aus Holz.
-import { C, Design, dreieck, kreis, lage, mische, rr, verlauf, winkel, wuerfel } from './art';
+import { C, Design, Lage, dreieck, kreis, lage, mische, rr, verlauf, winkel, wuerfel } from './art';
 
 const DUNKEL = '#3a2a1c';
 const TON = { extraktor: '#a98548', verteiler: '#5d7f93', filter: '#5d8a72', zerschneider: '#85668c', rotor: '#548b87', stapler: '#a86f45', faerber: '#9a5a6a', mischer: '#8f8a45', posten: '#56708f' };
@@ -64,19 +64,24 @@ export const NATUR: Design = {
     for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(32 + Math.cos(i * 0.785) * 28, 32 + Math.sin(i * 0.785) * 28); c.lineTo(32 + Math.cos(i * 0.785) * 18, 32 + Math.sin(i * 0.785) * 18); c.strokeStyle = DUNKEL; c.lineWidth = 2; c.stroke(); }
     kreis(c, 32, 32, 18, '#15100b', DUNKEL, 2);
   },
-  vortex(c, B, farbe) {
+  vortex(B, farbe) {
     const x = B / 2;
     // ein Mühlrad aus Holz um einen Strudel in Spielerfarbe
-    kreis(c, x, x + 7, x - 2, '#00000045');
-    kreis(c, x, x, x - 2, '#a8784a', DUNKEL, 4);
-    for (let i = 0; i < 12; i++) {
-      c.save(); c.translate(x, x); c.rotate(i * 0.5236);
-      rr(c, x - 24, -7, 22, 14, 3, '#8a5f38', DUNKEL, 2);
-      c.restore();
-    }
-    kreis(c, x, x, x - 24, mische(farbe, '#1d2a22', 25), DUNKEL, 4);
-    c.lineCap = 'round';
-    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(x, x, x - 33 - i * 11, i * 1.7, i * 1.7 + 3.4); c.strokeStyle = mische(farbe, 'white', 55); c.lineWidth = 5; c.stroke(); }
+    return [
+      [0, (c) => { kreis(c, x, x + 7, x - 2, '#00000045'); kreis(c, x, x, x - 2, '#a8784a', DUNKEL, 4); }],
+      [0.25, (c) => {
+        for (let i = 0; i < 12; i++) {
+          c.save(); c.translate(x, x); c.rotate(i * 0.5236);
+          rr(c, x - 24, -7, 22, 14, 3, '#8a5f38', DUNKEL, 2);
+          c.restore();
+        }
+      }],
+      [0, (c) => kreis(c, x, x, x - 24, mische(farbe, '#1d2a22', 25), DUNKEL, 4)],
+      ...[0, 1, 2, 3].map((i): Lage => [(i % 2 ? -1 : 1) * (0.6 + i * 0.25), (c) => {
+        c.lineCap = 'round';
+        c.beginPath(); c.arc(x, x, x - 33 - i * 11, i * 1.7, i * 1.7 + 3.4); c.strokeStyle = mische(farbe, 'white', 55); c.lineWidth = 5; c.stroke();
+      }]),
+    ];
   },
   karte: { gebiet: 0.13, loch: 0x2a2118, lochRand: 0x5c4a35, belag: 0xc29a66, gelaender: 0x5a3f26, turm: 0xb08a5c },
 };

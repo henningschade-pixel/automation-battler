@@ -7,7 +7,7 @@ import { istFarbe } from '../sim/formen';
 import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
 import { aktiv } from './design';
-import { bandBild, bauBild, bodenBild, eingangBild, KACHEL, muendungBild, vorkommenBild } from './grafik';
+import { bandBild, bauBild, bodenBild, eingangBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
 
@@ -59,6 +59,9 @@ export class Karte {
   private ich = 0;
   farben = farben([0, 1]);
   private gebaeude = new Container();
+  // Bewegung nur fürs Auge: drehende Lagen der Vortexe, pulsierende Kreise der Frontposten
+  private dreher: { s: Sprite; dreh: number }[] = [];
+  private ringe: { s: Sprite; i: number }[] = [];
   private warenEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
   private deckWaren = new Container();
@@ -88,6 +91,7 @@ export class Karte {
     this.app.ticker.add(() => {
       this.ladeBilder();
       this.zeichneWaren();
+      this.bewege();
     });
   }
 
@@ -249,6 +253,8 @@ export class Karte {
     this.belegt = new Map(liste.flatMap((b) => b.felder.map((f) => [f, b] as const)));
     this.zulaeufe.clear();
     this.gebaeude.removeChildren().forEach((c) => c.destroy());
+    this.dreher = [];
+    this.ringe = [];
     // Bänder zuerst: die Ein- und Ausgänge der Gebäude ragen über ihr Feld und sollen darauf liegen
     const unten = (b: BauBild) => (b.art === 'band' || b.art === 'untergrund' ? 0 : 1);
     for (const b of [...liste].sort((a, b) => unten(a) - unten(b))) {
@@ -258,11 +264,19 @@ export class Karte {
         this.zulaeufe.set(b.id, z);
         const kurve = kurveVon(b.dir, z); // Ware läuft nach Süden = kommt von Norden
         t = this.bandTextur(kurve, b.p);
+      } else if (b.art === 'vortex') {
+        this.legeVortex(b);
+        t = Texture.EMPTY;
+      } else if (b.art === 'posten') {
+        const { farbe } = this.spielerFarbe(b.p);
+        t = this.textur(aktiv().toent ? 'postenKern' : `postenKern${farbe}`, () => bauBild('posten', farbe, true));
       } else t = this.bild(b.art, b.p);
       const s = new Sprite(t);
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.art !== 'vortex') s.tint = this.toenung(b.p); // der Vortex ist schon in Spielerfarbe gemalt
-      this.gebaeude.addChild(s);
+      if (b.art === 'vortex') s.destroy();
+      else this.gebaeude.addChild(s);
+      if (b.art === 'posten') this.legeRinge(b, s.tint);
       if (b.art === 'band')
         for (const d of muendungen(b.dir, this.zulaeufe.get(b.id)!, (d) => this.liefert(b.felder[0], d))) {
           const { farbe } = this.spielerFarbe(b.p);
@@ -286,6 +300,38 @@ export class Karte {
       }
     }
     this.zeichneDecks();
+  }
+
+  private legeVortex(b: BauBild) {
+    const { farbe } = this.spielerFarbe(b.p);
+    vortexLagen(farbe).forEach(({ dreh, bild }, i) => {
+      const s = new Sprite(this.textur(`vortex${farbe}:${i}`, () => bild));
+      this.lege(s, 'vortex', b.felder, b.dir);
+      this.gebaeude.addChild(s);
+      if (dreh) this.dreher.push({ s, dreh });
+    });
+  }
+
+  private legeRinge(b: BauBild, tint: number) {
+    const { farbe } = this.spielerFarbe(b.p);
+    POSTEN_RINGE.forEach((r, i) => {
+      const s = new Sprite(this.textur(aktiv().toent ? `ring${r}` : `ring${r}${farbe}`, () => ringBild(r, farbe)));
+      this.lege(s, 'posten', b.felder, 0);
+      s.tint = tint;
+      this.gebaeude.addChild(s);
+      this.ringe.push({ s, i });
+    });
+  }
+
+  private bewege() {
+    const t = performance.now() / 1000;
+    for (const { s, dreh } of this.dreher) s.rotation = t * dreh;
+    // die Welle läuft von innen nach außen: der äußere Kreis folgt dem inneren
+    for (const { s, i } of this.ringe) {
+      const w = Math.sin(t * 3.5 - i * 1.6);
+      s.scale.set(MASS * (1 + 0.1 * w));
+      s.alpha = 0.7 + 0.3 * w;
+    }
   }
 
   /** Felder einer Brücke: Einstieg, Weg, Ausstieg */

@@ -1,5 +1,5 @@
 // Hightech: Raumstation im Weltall, Neonlicht.
-import { C, Design, dreieck, kreis, lage, mische, rr, strahl, winkel, wuerfel } from './art';
+import { C, Design, Lage, dreieck, kreis, lage, mische, rr, strahl, winkel, wuerfel } from './art';
 
 const NEON = '#39ff88';
 const TON = { extraktor: '#e0b020', verteiler: '#2f8fe0', filter: '#14c8a0', zerschneider: '#b25cff', rotor: '#19c8e0', stapler: '#ff8a30', faerber: '#ff4fa0', mischer: '#e8d21f', posten: '#3f7ce8' };
@@ -56,13 +56,15 @@ export const HIGHTECH: Design = {
     leuchte(c, akzent, 14, () => kreis(c, 32, 32, 23, '#000', akzent, 3));
     kreis(c, 32, 32, 14, undefined, mische(akzent, 'black', 55), 2);
   },
-  vortex(c, B, farbe) {
+  vortex(B, farbe) {
     const x = B / 2;
-    kreis(c, x, x, x, strahl(c, x, x, x, '#ffffff', farbe, '#00000000'));
-    leuchte(c, farbe, 16, () => {
-      c.lineCap = 'round';
-      for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(x, x, x - 8 - i * 15, i * 1.3, i * 1.3 + 4.6); c.strokeStyle = i % 2 ? mische(farbe, 'white', 55) : farbe; c.lineWidth = 4; c.stroke(); }
-    });
+    return [
+      [0, (c) => kreis(c, x, x, x, strahl(c, x, x, x, '#ffffff', farbe, '#00000000'))],
+      ...[0, 1, 2, 3, 4].map((i): Lage => [(i % 2 ? -1 : 1) * (0.5 + i * 0.25), (c) => leuchte(c, farbe, 16, () => {
+        c.lineCap = 'round';
+        c.beginPath(); c.arc(x, x, x - 8 - i * 15, i * 1.3, i * 1.3 + 4.6); c.strokeStyle = i % 2 ? mische(farbe, 'white', 55) : farbe; c.lineWidth = 4; c.stroke();
+      })]),
+    ];
   },
   karte: { gebiet: 0.13, loch: 0x000000, lochRand: 0xc43cff, belag: 0x0d1c28, gelaender: 0x2de0ff, turm: 0x0d1626 },
 };
