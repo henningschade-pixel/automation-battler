@@ -18,7 +18,7 @@ const eingabe = (id: string) => $<HTMLInputElement>(id);
 const cv = $<HTMLCanvasElement>('karte'), c = cv.getContext('2d')!;
 const ENTWURF = 'neu-entwurf';
 const ZEICHEN = Object.keys(VORKOMMEN) as Zeichen[];
-const FARBE: Partial<Record<Zeichen, string>> = { r: '#f0444f', g: '#6ee75a', b: '#3d7bff' };
+const FARBE: Partial<Record<Zeichen, string>> = { r: '#f0444f', g: '#ffd93d', b: '#3d7bff' };
 const BLAU = '#3aa0ff', ROT = '#ff5b45';
 
 type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'turm' | `vortex${number}`;

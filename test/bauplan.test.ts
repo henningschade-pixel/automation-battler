@@ -7,7 +7,7 @@ import { AB_STUFE, FARBE } from '../src/config';
 import { baue, lauf, leer, quelle } from './hilfen';
 
 const FORMEN: [Typ, Typ, Typ] = ['C', 'R', 'S'];
-const SATZ = { formen: FORMEN, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] as [number, number, number], mix: FARBE.gelb };
+const SATZ = { formen: FORMEN, farben: [FARBE.rot, FARBE.blau, FARBE.gelb] as [number, number, number], mix: FARBE.orange };
 /** der Grundriss, wie ihn die KI auf dieser Stufe baut: ab 5 mit Mischer */
 const planVon = (q: Schritt, stufe: number) => (stufe > 4 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]);
 const zutat = (z: Zutat, q: Schritt, vor: number, stufe: number) =>

@@ -1,6 +1,6 @@
 // Die mitgelieferten Karten, im Format des Map-Designers. Beschrieben ist je der Teil des ersten blauen Vortex,
 // der Rest entsteht durch die Symmetrie. Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter
-// draußen, Stern und Grün klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken. Dazu schwächende Türme zwischen den Seiten.
+// draußen, Stern und Gelb klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken. Dazu schwächende Türme zwischen den Seiten.
 import { gegenstuecke, Landkarte, LOCH, neueKarte, setzeTurm, setzeVortex, Symmetrie, Zeichen } from './landkarte';
 
 interface Stift {
@@ -74,7 +74,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(72, 16, 8, 3);
     s.turm(87, 18);
   }),
-  // lange Gräben teilen drei Bahnen: außen Rot und Blau, in der Mitte Stern und Grün
+  // lange Gräben teilen drei Bahnen: außen Rot und Blau, in der Mitte Stern und Gelb
   baue('Drei Bahnen', 168, 108, 'dreh', 2, [18, 51], (s) => {
     s.vorkommen('K', 7, 40, 4);
     s.vorkommen('Q', 7, 66, 4);
@@ -90,7 +90,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(80, 94, 5, 3);
     s.turm(81, 39);
   }),
-  // Stern und Grün liegen reichlich in einer ummauerten Mitte mit Zugang von oben und unten
+  // Stern und Gelb liegen reichlich in einer ummauerten Mitte mit Zugang von oben und unten
   baue('Die Festung', 192, 120, 'dreh', 2, [24, 57], (s) => {
     s.vorkommen('K', 13, 46, 4);
     s.vorkommen('Q', 13, 70, 4);
@@ -123,7 +123,7 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.insel(22, 63, 5, 3);
     s.turm(81, 45);
   }),
-  // zwei gegen zwei um eine Insel in der Mitte: an Land liegt wenig Stern und Grün, auf der Insel viel
+  // zwei gegen zwei um eine Insel in der Mitte: an Land liegt wenig Stern und Gelb, auf der Insel viel
   baue('Mittelinsel (2 gegen 2)', 216, 156, 'kreuz', 4, [21, 36], (s) => {
     s.vorkommen('K', 9, 27, 4);
     s.vorkommen('Q', 9, 49, 4);

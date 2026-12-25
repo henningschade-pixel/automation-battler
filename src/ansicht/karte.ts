@@ -7,7 +7,7 @@ import { istFarbe } from '../sim/formen';
 import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
 import { aktiv } from './design';
-import { bandBild, bauBild, bodenBild, eingangBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
+import { bandBild, bauBild, bodenBild, eingangBild, einlassBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
 import { drehe, Drehung, neueDrehung } from './dreher';
 import { FARBTOENE, vorkommenName } from './texte';
 import { warenTextur } from './waren';
@@ -227,6 +227,22 @@ export class Karte {
     s.scale.set(MASS, spiegel ? -MASS : MASS); // die Vorlage zeigt nach Osten, gespiegelt also oben und unten getauscht
   }
 
+  /** Färber und Mischer haben zwei gleich aussehende Eingänge: ein Schild sagt, was wo hineingehört */
+  private legeSchilder(art: BauBild['art'], felder: number[], dir: number, ziel: Container, deckung = 1) {
+    const was = art === 'faerber' ? (['form', 'farbe'] as const) : art === 'mischer' ? (['farbe', 'farbe'] as const) : [];
+    was.forEach((w, i) => {
+      const f = felder[i];
+      if (f === undefined) return;
+      const s = new Sprite(this.textur(`einlass${w}`, () => einlassBild(w)));
+      s.anchor.set(0.5);
+      // zum Eingang hin gerückt, neben das grüne Dreieck
+      s.position.set(((f % W) + 0.5 - 0.17 * DX[dir]) * T, (Math.floor(f / W) + 0.5 - 0.17 * DY[dir]) * T);
+      s.width = s.height = T * 0.46;
+      s.alpha = deckung;
+      ziel.addChild(s);
+    });
+  }
+
   private bild(art: BauBild['art'], p = 0) {
     if (art === 'vortex') {
       const { farbe } = this.spielerFarbe(p);
@@ -279,6 +295,7 @@ export class Karte {
       if (b.art !== 'vortex') s.tint = this.toenung(b.p); // der Vortex ist schon in Spielerfarbe gemalt
       if (b.art === 'vortex') s.destroy();
       else this.gebaeude.addChild(s);
+      this.legeSchilder(b.art, b.felder, b.dir, this.gebaeude);
       if (b.art === 'posten') this.legeRinge(b, s.tint);
       if (b.art === 'band')
         for (const d of muendungen(b.dir, this.zulaeufe.get(b.id)!, (d) => this.liefert(b.felder[0], d))) {
@@ -553,6 +570,7 @@ export class Karte {
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;
       this.oben.addChild(s);
+      this.legeSchilder(q.art, felder, q.dir, this.oben, 0.8);
     }
     if (abriss) for (const f of abriss.felder) g.rect((f % W) * T, Math.floor(f / W) * T, T, T).fill({ color: 0xff4a4a, alpha: 0.4 });
     for (const f of markiert) g.rect((f % W) * T, Math.floor(f / W) * T, T, T).fill({ color: 0xffd23f, alpha: 0.35 });

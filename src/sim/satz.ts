@@ -26,14 +26,14 @@ export interface Schritt { bau: Bauart; form?: 0 | 1 | 2 }
 export interface Satz {
   formen: [Typ, Typ, Typ]; // Basis A, Basis B, Kartenmitte
   farben: [number, number, number]; // Grundfarben der Vorkommen: nah, nahe der Mittellinie, Kartenmitte
-  mix: number; // Farbe der Stufe 5: Gelb oder Türkis
+  mix: number; // Farbe der Stufe 5: Orange oder Grün
   schritte: Schritt[]; // je Stufe einer
 }
 
 export const mische = (a: number, b: number): number =>
   a === b ? a : MISCHUNGEN.find((m) => (m[0] === a && m[1] === b) || (m[0] === b && m[1] === a))![2];
 
-/** Womit die Stufe färbt: bis 4 mit der nahen Grundfarbe, 5 mit der gelosten Grünmischung */
+/** Womit die Stufe färbt: bis 4 mit der nahen Grundfarbe, 5 mit der gelosten Gelbmischung */
 export const stufenFarbe = ({ farben, mix }: Pick<Satz, 'farben' | 'mix'>, stufe: number): number =>
   stufe <= 4 ? farben[0] : mix;
 
@@ -60,10 +60,10 @@ const AUSWAHL: Schritt[][] = [
 ];
 
 // Die Logik bleibt: Kreis und Quadrat sind die Grundformen und der Stern kommt erst aus der Mitte,
-// Rot und Blau sind die ersten Farben und Grün kommt zuletzt. Getauscht wird nur innerhalb dieser Paare.
+// Rot und Blau sind die ersten Farben und Gelb kommt zuletzt. Getauscht wird nur innerhalb dieser Paare.
 const FORMEN: Satz['formen'][] = [['C', 'R', 'S'], ['R', 'C', 'S']];
-const FARBEN: Satz['farben'][] = [[FARBE.rot, FARBE.blau, FARBE.gruen], [FARBE.blau, FARBE.rot, FARBE.gruen]];
-const MIX = [FARBE.gelb, FARBE.tuerkis];
+const FARBEN: Satz['farben'][] = [[FARBE.rot, FARBE.blau, FARBE.gelb], [FARBE.blau, FARBE.rot, FARBE.gelb]];
+const MIX = [FARBE.orange, FARBE.gruen];
 
 const viertelZahl = (w: number) => toLayers(w).reduce((n, l) => n + [0, 1, 2, 3].filter((i) => quarter(l, i)).length, 0);
 
@@ -107,7 +107,7 @@ const ROH = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
 /** Alle Schrittfolgen. Welche aufgehen, hängt nicht davon ab, welche Form oder Farbe wo liegt. */
 export const FOLGEN: Schritt[][] = AUSWAHL.reduce<{ schritte: Schritt[]; waren: number[]; bilder: number[] }[]>(
   (folgen, wahl, i) => folgen.flatMap((f) => wahl.flatMap((w) => {
-    const ware = wende(w, f.waren[i - 1] ?? 0, ['C', 'R', 'S'], stufenFarbe({ farben: [FARBE.rot, FARBE.blau, FARBE.gruen], mix: FARBE.gelb }, i + 1));
+    const ware = wende(w, f.waren[i - 1] ?? 0, ['C', 'R', 'S'], stufenFarbe({ farben: [FARBE.rot, FARBE.blau, FARBE.gelb], mix: FARBE.orange }, i + 1));
     if (!ware || (i && ROH.includes(ware))) return [];
     const bild = canon(ware);
     // der andere Schnitt der Stufe 2 bleibt frei: er ist ihre Mission
@@ -119,8 +119,8 @@ export const FOLGEN: Schritt[][] = AUSWAHL.reduce<{ schritte: Schritt[]; waren: 
 
 export const KLASSISCH: Satz = {
   formen: ['C', 'R', 'S'],
-  farben: [FARBE.rot, FARBE.blau, FARBE.gruen],
-  mix: FARBE.gelb,
+  farben: [FARBE.rot, FARBE.blau, FARBE.gelb],
+  mix: FARBE.orange,
   schritte: [s('roh', 0), s('halb'), s('west', 1), s('faerben'), s('ganzFarbig', 2)],
 };
 
@@ -149,7 +149,7 @@ export function artVon({ bau }: Schritt): 'roh' | 'viertel' | 'halb' | 'dreivier
 }
 
 /** Stelle auf der Karte, wie sie in KARTE.vorkommen benannt ist, zu dem, was dort in diesem Satz liegt */
-export function vorkommenWare({ formen, farben }: Satz, stelle: 'kreis' | 'quadrat' | 'stern' | 'rot' | 'blau' | 'gruen'): number {
+export function vorkommenWare({ formen, farben }: Satz, stelle: 'kreis' | 'quadrat' | 'stern' | 'rot' | 'blau' | 'gelb'): number {
   const form = ['kreis', 'quadrat', 'stern'].indexOf(stelle);
-  return form >= 0 ? parse(`${formen[form]}u`.repeat(4)) : farben[['rot', 'blau', 'gruen'].indexOf(stelle)];
+  return form >= 0 ? parse(`${formen[form]}u`.repeat(4)) : farben[['rot', 'blau', 'gelb'].indexOf(stelle)];
 }

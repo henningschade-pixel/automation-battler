@@ -50,9 +50,9 @@ export function fabrikStufe5(s: Sim) {
   weg(s, [[22, 8], [24, 8], [24, 5], [25, 5]]);
   // rot färben
   baue(s, 'faerber', 28, 4); weg(s, [[26, 4], [28, 4]]); quelle(s, FARBE.rot, 27, 5);
-  // gelber Stern aus Rot und Grün
+  // orangener Stern aus Rot und Gelb
   quelle(s, 'SuSuSuSu', 20, 16); weg(s, [[21, 16], [24, 16]]); baue(s, 'faerber', 24, 16);
-  baue(s, 'mischer', 22, 17); quelle(s, FARBE.rot, 21, 17); quelle(s, FARBE.gruen, 21, 18); baue(s, 'band', 23, 17);
+  baue(s, 'mischer', 22, 17); quelle(s, FARBE.rot, 21, 17); quelle(s, FARBE.gelb, 21, 18); baue(s, 'band', 23, 17);
   baue(s, 'stapler', 35, 4);
   weg(s, [[29, 4], [35, 4]]);
   weg(s, [[25, 16], [34, 16], [34, 5], [35, 5]]);

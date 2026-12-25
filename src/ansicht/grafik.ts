@@ -53,6 +53,24 @@ function zeichen(c: C, art: Kasten, mx: number, my: number, farbe: string) {
   else { c.beginPath(); c.arc(mx, my, 18, 0, 7); c.fill(); }
 }
 
+/** Schild an einem Eingang: was dort hineingehört, eine Form oder Farbe (Tropfen). Die Karte hält es aufrecht */
+export function einlassBild(was: 'form' | 'farbe'): HTMLCanvasElement {
+  return leinwand(KACHEL, KACHEL, (c) => {
+    const m = KACHEL / 2;
+    c.fillStyle = '#10151c';
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 4;
+    c.beginPath(); c.arc(m, m, m - 3, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    if (was === 'farbe') { c.moveTo(m, m - 21); c.bezierCurveTo(m + 9, m - 7, m + 13, m, m + 13, m + 6); c.arc(m, m + 6, 13, 0, Math.PI); c.bezierCurveTo(m - 13, m, m - 9, m - 7, m, m - 21); c.fill(); return; }
+    // Form: eine Scheibe aus vier Vierteln, wie die ungefärbte Ware
+    c.arc(m, m, 17, 0, 7); c.fill();
+    c.strokeStyle = '#10151c';
+    c.beginPath(); c.moveTo(m - 18, m); c.lineTo(m + 18, m); c.moveTo(m, m - 18); c.lineTo(m, m + 18); c.stroke();
+  });
+}
+
 /** Radien der Kreise um den Frontposten, von innen nach außen */
 export const POSTEN_RINGE = [40, 62];
 

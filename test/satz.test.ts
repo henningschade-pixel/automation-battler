@@ -24,21 +24,21 @@ describe('Zielformen je Partie', () => {
       expect([...s.formen.slice(0, 2)].sort()).toEqual(['C', 'R']);
       expect(s.formen[2]).toBe('S');
       expect([...s.farben.slice(0, 2)].sort()).toEqual([FARBE.rot, FARBE.blau].sort());
-      expect(s.farben[2]).toBe(FARBE.gruen);
+      expect(s.farben[2]).toBe(FARBE.gelb);
       const formen = stufenFormen(s);
       formen.slice(0, 4).forEach((f) => expect(f).not.toMatch(/S/));
       expect(formen[4]).toMatch(/S/);
     }
   });
 
-  it('gefärbt wird erst ab Stufe 4 mit der nahen Farbe, 5 bringt eine Grünmischung', () => {
+  it('gefärbt wird erst ab Stufe 4 mit der nahen Farbe, 5 bringt eine Gelbmischung', () => {
     for (const s of VIELE) {
       const formen = stufenFormen(s);
       expect(s.schritte.findIndex(malt)).toBe(3);
       formen.slice(0, 3).forEach((f) => expect(f).not.toMatch(/[CRS][^u]/));
       expect(stufenFarbe(s, 4)).toBe(s.farben[0]);
-      expect([FARBE.gelb, FARBE.tuerkis]).toContain(s.mix);
-      expect(formen[4]).toContain(`S${' rbvyc'[s.mix]}`);
+      expect([FARBE.orange, FARBE.gruen]).toContain(s.mix);
+      expect(formen[4]).toContain(`S${' rbvog'[s.mix]}`);
     }
     expect(new Set(VIELE.map((s) => s.mix)).size).toBe(2);
   });
@@ -46,7 +46,7 @@ describe('Zielformen je Partie', () => {
   it('gemischt wird aus den Grundfarben der Vorkommen', () => {
     for (const s of VIELE) {
       expect(grundfarben(s, 4)).toEqual([s.farben[0]]);
-      expect(grundfarben(s, 5)).toContain(FARBE.gruen);
+      expect(grundfarben(s, 5)).toContain(FARBE.gelb);
       expect(mische(...(grundfarben(s, 5) as [number, number]))).toBe(stufenFarbe(s, 5));
     }
   });
@@ -93,7 +93,7 @@ describe('Zielformen je Partie', () => {
       s.seiten[0].forschung.stufe = 4;
       stufenFormen(s.satz).forEach((f, i) => expect(s.zaehlt(0, parse(f))).toBe(i + 1));
       const da = new Set(s.vorkommen.filter(Boolean));
-      for (const stelle of ['kreis', 'quadrat', 'stern', 'rot', 'blau', 'gruen'] as const) expect(da).toContain(vorkommenWare(s.satz, stelle));
+      for (const stelle of ['kreis', 'quadrat', 'stern', 'rot', 'blau', 'gelb'] as const) expect(da).toContain(vorkommenWare(s.satz, stelle));
     }
   });
 });
