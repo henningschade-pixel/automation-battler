@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PRO_SEKUNDE, Profil } from '../src/config';
 import { KI } from '../src/sim/ki';
-import { feld, H, W } from '../src/sim/raster';
+import { feld, gegen, H, nachbar, W } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 
 const MINUTE = 60 * TICKS_PRO_SEKUNDE;
@@ -25,9 +25,11 @@ describe('KI-Gegner', () => {
     const s = new Sim(1), ki = new KI(1, 'normal');
     const start = () => s.gebiet.anteile()[1];
     const anfang = start();
-    await spiele(s, [ki], 20 * MINUTE);
+    // die meisten Posten zugleich: beim Ausbau auf die nächste Stufe reißt die KI ihre Abnehmer kurz ab
+    let posten = 0;
+    await spiele(s, [ki], 20 * MINUTE, () => (posten = Math.max(posten, s.posten(1))));
     expect(s.stufe(1)).toBeGreaterThanOrEqual(3);
-    expect(s.posten(1)).toBeGreaterThan(1);
+    expect(posten).toBeGreaterThan(1);
     expect(start()).toBeGreaterThan(anfang);
     expect(s.seiten[1].geliefert[1]).toBeGreaterThan(0);
   });
@@ -38,9 +40,26 @@ describe('KI-Gegner', () => {
     const erste = ki.linien.map((l: any) => l.module[0]);
     expect(erste.length).toBeGreaterThan(0);
     for (const m of erste) {
-      expect(m.befehle.filter((c: { art?: string }) => c.art === 'verteiler').length).toBe(1);
+      // der Ausgang des Moduls ist nur dann ein Verteiler, wenn dort wirklich mehrere Wege beginnen
+      const aus = m.befehle.find((c: { x: number; y: number }) => c.x === m.x + m.plan.ausgang.x && c.y === m.y + m.plan.ausgang.y);
+      expect(m.befehle.filter((c: { art?: string }) => c.art === 'verteiler').length).toBe(aus.art === 'verteiler' ? 1 : 0);
       expect(m.breite).toBeGreaterThan(1); // die Breite bleibt: mehrere Extraktoren auf dem einen Band
       expect(m.zuleitungen.length).toBe(m.breite);
+    }
+  });
+
+  it('setzt Verteiler nur dorthin, wo sich ein Band wirklich teilt', { timeout: 60000 }, async () => {
+    for (const seed of [1, 2]) {
+      const s = new Sim(seed, { wechselnd: true }), ki = [new KI(0, 'normal'), new KI(1, 'aggressiv')];
+      await spiele(s, ki, 2 * MINUTE);
+      const transport = ['band', 'verteiler', 'filter', 'untergrund'];
+      for (const v of [...s.bauten.values()].filter((b) => b.art === 'verteiler')) {
+        const ab = [0, 1, 2, 3].filter((d) => {
+          const t = s.bauten.get(s.belegt[nachbar(v.felder[0], d)]);
+          return t && transport.includes(t.art) && s.passtTransport(t, d) && (t.art !== 'band' || t.dir === d || v.her !== gegen(d));
+        });
+        expect(ab.length, `Verteiler bei ${v.x},${v.y}`).toBeGreaterThan(1);
+      }
     }
   });
 
