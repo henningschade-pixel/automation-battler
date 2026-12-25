@@ -3,6 +3,7 @@ import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
+import { boostDauer, missionZiel } from './sim/mission';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
@@ -780,10 +781,9 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
   const bild = a?.ware ?? 0;
   // die Namen kommen von den Mitspielern: nur als Text einsetzen
   const zeilen = [
-    ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.stufe - 1]}`, klasse: '' })) : []),
+    ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${missionZiel(a.stufe)}`, klasse: '' })) : []),
     ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % ${rest}`, klasse: 'boost' })),
   ];
-  const preis = `Wer zuerst fertig ist, bekommt ${MISSION.dauer === 1200 ? 'eine Minute' : `${MISSION.dauer / 1200} Minuten`} lang +${MISSION.boost} % auf alles.`;
   const html = `${bild ? warenBild(bild, 34) : ''}<div>${a ? `<b>Mission ${a.nr + 1} · ${uhr(a.rest)}</b>` : ''}<div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
   const texte = zeilen.map((z) => z.text(teamName(z.t)));
   el.hidden = !a && !boost.length; // zwischen zwei Missionen steht hier nichts (Henning: kein Countdown)
@@ -793,7 +793,7 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
     el.querySelectorAll('.stand span').forEach((s, i) => (s.textContent = texte[i]));
   }
   if (a && a.nr !== laufend) {
-    if (laufend >= -1 && m.tick > 1) toast(`Mission ${a.nr + 1} läuft: ${preis}`);
+    if (laufend >= -1 && m.tick > 1) toast(`Mission ${a.nr + 1} läuft: Wer zuerst fertig ist, bekommt ${boostDauer(a.stufe) / 20} Sekunden lang +${MISSION.boost} % auf alles.`);
     laufend = a.nr;
     missionsWare = a.ware;
     baueFilterwahl(); // die Missionsform lässt sich filtern

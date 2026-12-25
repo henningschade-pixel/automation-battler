@@ -3,12 +3,17 @@ import { AB_STUFE, BAND_TICKS, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src
 import { planDerStufe } from '../src/sim/bauplan';
 import { canon, code } from '../src/sim/formen';
 import { KI } from '../src/sim/ki';
-import { zieheMissionen } from '../src/sim/mission';
+import { missionZiel, zieheMissionen } from '../src/sim/mission';
 import { stufenWaren, zieheSatz } from '../src/sim/satz';
 import { Sim } from '../src/sim/sim';
 import { baue, lauf, leer, liefere, quelle } from './hilfen';
 
-const mitMission = (teams?: number[]) => new Sim(1, { ohneVorkommen: true, frei: true, missionen: true, teams });
+/** alle Spieler haben die genannte Stufe erforscht; Missionen brauchen mindestens den Zerschneider (Stufe 2) */
+const mitMission = (teams?: number[], stufe = 2) => {
+  const s = new Sim(1, { ohneVorkommen: true, frei: true, missionen: true, teams });
+  for (const seite of s.seiten) seite.forschung.stufe = stufe - 1;
+  return s;
+};
 const bis = (s: Sim, tick: number) => { while (s.tick < tick) s.schritt(); };
 
 describe('Missionen', () => {
@@ -26,8 +31,28 @@ describe('Missionen', () => {
     }
   });
 
+  it('kommen erst, wenn alle den Zerschneider haben', () => {
+    const s = mitMission(undefined, 1);
+    s.seiten[0].forschung.stufe = 1;
+    bis(s, MISSION.erste + 200);
+    expect([s.auftrag, s.gestartet.length]).toEqual([null, 0]);
+    s.seiten[1].forschung.stufe = 1;
+    s.schritt();
+    expect([s.auftrag?.nr, s.auftrag?.stufe]).toEqual([0, 2]);
+  });
+
+  it('gehen über Stufe 2 bis 4 und sind je nach Stufe 5, 7 oder 9 Minuten offen, der Boost läuft 30, 60 oder 120 s', () => {
+    for (const [erreicht, stufe, minuten] of [[2, 2, 5], [3, 3, 7], [4, 4, 9], [5, 4, 9]]) {
+      const s = mitMission(undefined, erreicht);
+      bis(s, MISSION.erste + 1);
+      expect([s.auftrag!.stufe, s.auftrag!.bis - MISSION.erste]).toEqual([stufe, minuten * 60 * TICKS_PRO_SEKUNDE]);
+      for (let i = 0; i < missionZiel(stufe); i++) liefere(s, s.vortex(0), s.auftrag!.ware);
+      expect(s.boost[0] - s.tick).toBe({ 2: 30, 3: 60, 4: 120 }[stufe]! * TICKS_PRO_SEKUNDE);
+    }
+  });
+
   it('beginnen nach Zeitplan und verfallen; die nächste kommt erst nach einer Pause', () => {
-    const s = mitMission();
+    const s = mitMission(undefined, 3);
     bis(s, MISSION.erste);
     expect(s.auftrag).toBeNull();
     s.schritt();
@@ -43,7 +68,7 @@ describe('Missionen', () => {
     expect(s.auftrag).toBeNull();
     s.schritt();
     expect(s.auftrag?.nr).toBe(1);
-    bis(s, MISSION.erste + 5 * (MISSION.laufzeit + MISSION.pause) + 1);
+    bis(s, MISSION.erste + 5 * (MISSION.laufzeit[3] + MISSION.pause) + 1);
     expect([s.auftrag, s.gestartet.length]).toEqual([null, MISSION.anzahl]);
     // gleiche Stufe, verschiedene Formen
     expect(new Set(s.gestartet.map((m) => canon(m.ware))).size).toBeGreaterThan(1);
@@ -52,7 +77,7 @@ describe('Missionen', () => {
   it('die nächste Mission beginnt nie, solange der Boost der vorigen läuft', () => {
     const s = mitMission();
     bis(s, MISSION.erste + 1);
-    for (let i = 0; i < MISSION.stueck[4]; i++) liefere(s, s.vortex(0), s.gestartet[0].ware);
+    for (let i = 0; i < MISSION.stueck[2]; i++) liefere(s, s.vortex(0), s.gestartet[0].ware);
     bis(s, s.boost[0] + MISSION.pause);
     expect([s.boostet(0), s.auftrag]).toEqual([false, null]);
     s.schritt();
@@ -63,16 +88,16 @@ describe('Missionen', () => {
     const s = mitMission();
     bis(s, MISSION.erste + 1);
     const ware = s.gestartet[0].ware, punkte = s.seiten[0].punkte;
-    for (let i = 0; i < MISSION.stueck[4] - 1; i++) expect(liefere(s, s.vortex(0), ware)).toBe(true);
+    for (let i = 0; i < MISSION.stueck[2] - 1; i++) expect(liefere(s, s.vortex(0), ware)).toBe(true);
     expect(s.boostet(0)).toBe(false);
     expect(liefere(s, s.vortex(0), ware)).toBe(true);
     expect([s.boostet(0), s.boostet(1), s.gewonnen[0], s.auftrag]).toEqual([true, false, 0, null]);
-    expect(s.seiten[0].punkte - punkte).toBe(MISSION.stueck[4] * STUFEN[4].wert);
-    expect(s.seiten[0].geliefert[0]).toBe(0);
+    expect(s.seiten[0].punkte - punkte).toBe(MISSION.stueck[2] * STUFEN[1].wert);
+    expect(s.seiten[0].geliefert[1]).toBe(0);
     const sonst = s.seiten[1].punkte;
     expect(liefere(s, s.vortex(1), ware, 1)).toBe(true);
     expect([s.seiten[1].punkte, s.boostet(1)]).toEqual([sonst, false]);
-    bis(s, s.tick + MISSION.dauer);
+    bis(s, s.tick + MISSION.dauer[2]);
     expect(s.boostet(0)).toBe(false);
   });
 
@@ -80,7 +105,7 @@ describe('Missionen', () => {
     const s = mitMission([0, 1, 0, 1]);
     bis(s, MISSION.erste + 1);
     const ware = s.gestartet[0].ware;
-    for (let i = 0; i < MISSION.stueck[4]; i++) expect(liefere(s, s.vortex(i % 2 ? 2 : 0), ware, i % 2 ? 2 : 0)).toBe(true);
+    for (let i = 0; i < MISSION.stueck[2]; i++) expect(liefere(s, s.vortex(i % 2 ? 2 : 0), ware, i % 2 ? 2 : 0)).toBe(true);
     expect([0, 1, 2, 3].map((p) => s.boostet(p))).toEqual([true, false, true, false]);
   });
 
@@ -137,7 +162,7 @@ describe('Missionen', () => {
   });
 
   it('gleicher Startwert, gleiche Missionen und gleicher Zustand', () => {
-    const lauf2 = () => { const s = new Sim(7, { wechselnd: true }); lauf(s, MISSION.erste + 100); return [s.pruefsumme(), s.auftrag?.ware, s.missionen.map((l) => l.map((m) => m.ware))]; };
+    const lauf2 = () => { const s = new Sim(7, { wechselnd: true }); for (const seite of s.seiten) seite.forschung.stufe = 1; lauf(s, MISSION.erste + 100); return [s.pruefsumme(), s.auftrag?.ware, s.missionen.map((l) => l.map((m) => m.ware))]; };
     expect(lauf2()).toEqual(lauf2());
   });
 
@@ -146,7 +171,7 @@ describe('Missionen', () => {
     for (const seed of [1, 2, 3]) {
       const s = new Sim(seed, { wechselnd: true }), kis = [new KI(0, 'normal'), new KI(1, 'oekonom')];
       let vorher = 0;
-      while (s.tick < MISSION.erste + 3 * (MISSION.laufzeit + MISSION.pause) && s.sieger < 0) {
+      while (s.tick < MISSION.erste + 3 * (MISSION.laufzeit[3] + MISSION.pause) && s.sieger < 0) {
         for (const k of kis) k.schritt(s);
         s.schritt();
         const n = s.auftrag ? s.auftrag.stand.reduce((a, b) => a + b, 0) : 0;

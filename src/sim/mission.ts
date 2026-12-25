@@ -69,7 +69,11 @@ export function zieheMissionen(seed: number, satz: Satz): Mission[][] {
   });
 }
 
-export const missionZiel = (stufe: number) => MISSION.stueck[stufe - 1];
+/** Stufe einer Mission: 2 bis 4 (MISSION.stufen) */
+export type MissionsStufe = keyof typeof MISSION.stueck;
+export const missionZiel = (stufe: number) => MISSION.stueck[stufe as MissionsStufe];
+/** so lange läuft der Boost einer Mission dieser Stufe */
+export const boostDauer = (stufe: number) => MISSION.dauer[stufe as MissionsStufe];
 
 /** die niedrigste erforschte Stufe; der Übungsgegner forscht nicht und zählt nicht mit */
 export function missionStufe(s: Sim): number {
@@ -85,10 +89,11 @@ export function missionSchritt(s: Sim) {
   }
   const nr = s.gestartet.length;
   if (s.auftrag || s.tick < s.wartetBis || nr >= MISSION.anzahl) return;
-  const stufe = missionStufe(s), liste = s.missionen[stufe - 1];
+  if (missionStufe(s) < MISSION.stufen.min) return;
+  const stufe = Math.min(missionStufe(s), MISSION.stufen.max) as MissionsStufe, liste = s.missionen[stufe - 1];
   const m = liste[s.gestartet.filter((q) => q.stufe === stufe).length % liste.length];
   s.gestartet.push(m);
-  s.auftrag = { nr, stufe, ware: m.ware, bis: s.tick + MISSION.laufzeit, stand: [0, 0, 0, 0] };
+  s.auftrag = { nr, stufe, ware: m.ware, bis: s.tick + MISSION.laufzeit[stufe], stand: [0, 0, 0, 0] };
 }
 
 /**
@@ -107,7 +112,7 @@ export function missionLiefern(s: Sim, p: number, ware: number): boolean {
   const team = s.teams[p];
   if (++a.stand[team] >= missionZiel(a.stufe)) {
     s.gewonnen[a.nr] = team;
-    s.boost[team] = s.tick + MISSION.dauer;
+    s.boost[team] = s.tick + boostDauer(a.stufe);
     s.wartetBis = s.boost[team] + MISSION.pause;
     s.auftrag = null;
   }

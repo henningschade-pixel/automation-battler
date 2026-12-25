@@ -60,11 +60,11 @@ Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jed
 
 ### Missionen (Henning, 25.12.2026)
 
-Fünf befristete Wettrennen für alle Seiten dieselben; jede hat beim Start die niedrigste Stufe, die ein Spieler erforscht hat (Henning) (`src/sim/mission.ts`, Werte in `MISSION`).
+Fünf befristete Wettrennen für alle Seiten dieselben; jede hat beim Start die niedrigste Stufe, die ein Spieler erforscht hat, höchstens 4 (Henning: 2 bis 4 Schritte). Vorher, also bis alle den Zerschneider haben, kommt keine (`src/sim/mission.ts`, Werte in `MISSION`).
 
-- Die erste beginnt nach 4 Minuten und ist 7 Minuten offen. Die nächste kommt 1 Minute, nachdem sie verfallen oder der Boost des Siegers abgelaufen ist (Henning: Pause, nie während des Boosts).
+- Die erste beginnt frühestens nach 4 Minuten. Offen ist eine je nach Stufe 5, 7 oder 9 Minuten. Die nächste kommt 1 Minute, nachdem sie verfallen oder der Boost des Siegers abgelaufen ist (Henning: Pause, nie während des Boosts).
 - Gefragt ist eine Form außerhalb der Stufenfolge: die Vorstufe der Partie mit einem anderen Schritt, nur mit Geräten, die auf dieser Stufe frei sind.
-- Wer im Team zuerst genug Stück an den Vortex liefert (je nach Stufe 100, 60, 40, 20, 10), bekommt 1 Minute lang +25 % auf die ganze Fabrik (Henning: kurz und kräftig, für Durchbrüche): Extraktoren, Bänder, Maschinen, Frontposten (verbrauchen schneller, drücken entsprechend stärker, bauen ihren Druck schneller auf).
+- Wer im Team zuerst genug Stück an den Vortex liefert (Stufe 2 bis 4: 40, 40, 20), bekommt je nach Stufe 30, 60 oder 120 s lang +25 % auf die ganze Fabrik (Henning: kurz und kräftig, für Durchbrüche; höhere Missionen länger): Extraktoren, Bänder, Maschinen, Frontposten (verbrauchen schneller, drücken entsprechend stärker, bauen ihren Druck schneller auf).
 - Ein Stück bringt die Vortex-Punkte seiner Stufe. Nach dem Ende schluckt der Vortex die Form ohne Punkte, damit Reste kein Band verstopfen.
 - Die KI nimmt teil: Sie baut eine Zusatzlinie und reißt sie danach ab.
 
