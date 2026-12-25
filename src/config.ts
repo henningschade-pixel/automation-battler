@@ -9,10 +9,10 @@ export const FARBE = { ohne: 0, rot: 1, gruen: 2, blau: 3 } as const;
  */
 export const STUFEN = [
   { form: 'CuCu----', wert: 1 },
-  { form: 'CuCuRuRu', wert: 3 },
-  { form: 'CrCrRrRr', wert: 6 },
-  { form: 'CrCrRrRr:--CbCb--', wert: 10 },
-  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', wert: 15 },
+  { form: 'CuCuRuRu', wert: 2 },
+  { form: 'CrCrRrRr', wert: 4 },
+  { form: 'CrCrRrRr:--CbCb--', wert: 8 },
+  { form: 'CrCrRrRr:--CbCb--:SgSgSgSg', wert: 16 },
 ] as const;
 
 export const TICKS_PRO_SEKUNDE = 20;
