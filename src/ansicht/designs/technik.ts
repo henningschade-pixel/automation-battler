@@ -47,18 +47,22 @@ export const TECHNIK: Design = {
     zahnrad(c, 32, 32, 31, 11, stahl(c, 0, 64), RUSS);
     kreis(c, 32, 32, 19, '#060708', '#d9a441', 3);
   },
-  vortex(c, B, farbe) {
+  vortex(B, farbe) {
     const x = B / 2;
-    zahnrad(c, x, x, x + 5, 16, stahl(c, 0, B), RUSS);
-    kreis(c, x, x, x - 19, '#24282c', RUSS, 4);
-    kreis(c, x, x, x - 26, undefined, farbe, 9);
-    for (let i = 0; i < 6; i++) {
-      c.save(); c.translate(x, x); c.rotate(i * 1.047);
-      rr(c, -5, 0, 10, x - 30, 3, '#b8913f', RUSS);
-      niete(c, 0, x - 38);
-      c.restore();
-    }
-    kreis(c, x, x, 26, strahl(c, x, x, 30, '#ffffff', mische(farbe, 'white', 30), farbe), RUSS, 4);
+    return [
+      [0.3, (c) => zahnrad(c, x, x, x + 5, 16, stahl(c, 0, B), RUSS)],
+      [0, (c) => { kreis(c, x, x, x - 19, '#24282c', RUSS, 4); kreis(c, x, x, x - 26, undefined, farbe, 9); }],
+      // gegenläufig zum Zahnrad: die Speichen
+      [-0.6, (c) => {
+        for (let i = 0; i < 6; i++) {
+          c.save(); c.translate(x, x); c.rotate(i * 1.047);
+          rr(c, -5, 0, 10, x - 30, 3, '#b8913f', RUSS);
+          niete(c, 0, x - 38);
+          c.restore();
+        }
+      }],
+      [0, (c) => kreis(c, x, x, 26, strahl(c, x, x, 30, '#ffffff', mische(farbe, 'white', 30), farbe), RUSS, 4)],
+    ];
   },
   karte: { gebiet: 0.17, loch: 0x0b0d0f, lochRand: 0xd9a441, belag: 0x3b3f43, gelaender: 0xaab3ba, turm: 0x8d979f },
 };

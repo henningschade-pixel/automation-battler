@@ -50,17 +50,39 @@ function zeichen(c: C, art: Kasten, mx: number, my: number, farbe: string) {
   else if (art === 'stapler') { for (const y of [-11, 2, 15]) { c.moveTo(mx - 14, my + y); c.lineTo(mx, my + y - 9); c.lineTo(mx + 14, my + y); } c.stroke(); }
   else if (art === 'faerber') { c.moveTo(mx, my - 19); c.bezierCurveTo(mx + 9, my - 5, mx + 14, my + 2, mx + 14, my + 7); c.arc(mx, my + 7, 14, 0, Math.PI); c.bezierCurveTo(mx - 14, my + 2, mx - 9, my - 5, mx, my - 19); c.fill(); }
   else if (art === 'mischer') { for (const [x, y] of [[-8, 6], [8, 6], [0, -8]]) { c.moveTo(mx + x + 10, my + y); c.arc(mx + x, my + y, 10, 0, 7); } c.stroke(); }
-  else { c.lineWidth = 6; for (const r of [62, 40]) { c.beginPath(); c.arc(mx, my, r, 0, 7); c.stroke(); } c.beginPath(); c.arc(mx, my, 18, 0, 7); c.fill(); }
+  else { c.beginPath(); c.arc(mx, my, 18, 0, 7); c.fill(); }
 }
 
-/** `farbe` ist die des Besitzers: am Vortex immer, sonst nur in Designs, die nicht tönen */
-export function bauBild(art: Art, farbe = BLAU): HTMLCanvasElement {
+/** Radien der Kreise um den Frontposten, von innen nach außen */
+export const POSTEN_RINGE = [40, 62];
+
+/** ein Kreis des Frontpostens, mittig auf dessen Bild zu legen */
+export function ringBild(r: number, farbe = BLAU): HTMLCanvasElement {
+  const d = aktiv(), G = 3 * KACHEL;
+  return leinwand(G, G, (c) => {
+    c.strokeStyle = d.zeichen('posten', d.akzent(farbe));
+    c.lineWidth = 6;
+    c.beginPath(); c.arc(G / 2, G / 2 - (d.id === 'spiel' ? 3 : 0), r, 0, 7); c.stroke();
+  });
+}
+
+/** Lagen des Vortex einzeln, samt Rand wie bei den anderen Gebäuden */
+export function vortexLagen(farbe: string): { dreh: number; bild: HTMLCanvasElement }[] {
+  const breit = GEBAEUDE.vortex.breit * KACHEL;
+  return aktiv().vortex(breit, farbe).map(([dreh, male]) => ({ dreh, bild: leinwand(breit + 2 * RAND, breit + 2 * RAND, (c) => { c.translate(RAND, RAND); male(c); }) }));
+}
+
+/**
+ * `farbe` ist die des Besitzers: am Vortex immer, sonst nur in Designs, die nicht tönen.
+ * `bewegt`: ohne die Teile, die die Karte selbst bewegt (Kreise des Frontpostens).
+ */
+export function bauBild(art: Art, farbe = BLAU, bewegt = false): HTMLCanvasElement {
   const K = KACHEL, n = GEBAEUDE[art].breit, d = aktiv(), akzent = d.akzent(farbe);
   if (art === 'band') return bandBild(0, farbe);
   const breit = art === 'vortex' || art === 'posten' ? n * K : K, hoch = n * K;
   return leinwand(breit + 2 * RAND, hoch + 2 * RAND, (c) => {
     c.translate(RAND, RAND);
-    if (art === 'vortex') return d.vortex(c, breit, farbe);
+    if (art === 'vortex') return d.vortex(breit, farbe).forEach(([, male]) => male(c));
     if (art === 'muell') return d.muell(c, akzent);
     if (art === 'untergrund') { // Zeichen für die Brücke: Band unten, Fahrbahn quer darüber
       const hex = (z: number) => `#${z.toString(16).padStart(6, '0')}`;
@@ -74,6 +96,7 @@ export function bauBild(art: Art, farbe = BLAU): HTMLCanvasElement {
     zeichen(c, art, mx, my - (d.id === 'spiel' ? 3 : 0), d.zeichen(art, akzent));
     const zelle = (i: number) => K / 2 + i * K;
     if (art === 'posten') { // je Seite ein Eingang in der Mitte
+      if (!bewegt) for (const r of POSTEN_RINGE) c.drawImage(ringBild(r, farbe), mx - (3 * K) / 2, my - (3 * K) / 2);
       for (let i = 0; i < 4; i++) {
         c.save(); c.translate(mx, my); c.rotate((i * Math.PI) / 2); d.stutzen(c, -mx - 2, 0, 'ein'); c.restore();
       }
