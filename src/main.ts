@@ -857,10 +857,11 @@ function zeigeAb() {
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(missionen[laufend] ? [missionen[laufend]!.ware] : []), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix];
+  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix, ...(missionen[laufend] ? [missionen[laufend]!.ware] : [])];
+  const mission = missionen[laufend]?.ware;
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
   $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')
-    + waren.map((w, i) => knopf(w, i < 5 ? `Nur Stufe ${i + 1}` : `Nur ${vorkommenName(w)}`, warenBild(w, 24) + (i < 5 ? i + 1 : ''))).join('');
+    + waren.map((w, i) => knopf(w, i < 5 ? `Nur Stufe ${i + 1}` : w === mission ? 'Nur die Missionsform' : `Nur ${vorkommenName(w)}`, warenBild(w, 24) + (i < 5 ? i + 1 : ''))).join('');
   for (const k of $('filterwahl').querySelectorAll<HTMLElement>('button'))
     k.addEventListener('click', () => {
       filterWahl = +k.dataset.ware!;
