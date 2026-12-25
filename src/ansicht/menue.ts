@@ -70,6 +70,7 @@ export function leseSieg(text: string | null): Sieg {
 
 const TASTEN: [string[], string][] = [
   [['1–0'], 'Gebäude wählen'],
+  [['Klick'], 'ohne Werkzeug auf ein eigenes Gebäude: markiert es; daran ziehen verschiebt es'],
   [['R'], 'drehen'],
   [['M'], 'spiegeln'],
   [['Maus halten'], 'links baut Feld für Feld; rechts wählt Werkzeug oder Auswahl ab, sonst reißt es ab'],
