@@ -5,7 +5,7 @@ import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
-import { drehe, kopiere, spiegle, strecke, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
+import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -70,6 +70,8 @@ let filterWahl = 0; // was neue Filter durchlassen, 0 = Zielformen
 let rahmen: [number, number] | null = null; // Ecke, an der das Auswahlrechteck begonnen hat
 let auswahl = new Set<number>();
 let vorlage: Vorlage | null = null; // Kopie an der Maus
+/** Gewähltes, das gerade mit der Maus gezogen wird. griff: Abstand seiner Mitte zur Maus */
+let umzug: { ids: Set<number>; vorlage: Vorlage; griff: [number, number]; von: [number, number]; gedreht: boolean } | null = null;
 let abreissen = false;
 let bauen = false; // linke Taste gehalten: auf jedem neuen Feld wird gebaut
 let wahlart: Wahlart = 'neu'; // was das laufende Rechteck mit der Auswahl macht
@@ -163,19 +165,22 @@ const meineSperre = () => 1 + 8 * ich + mpMitglied();
 const fremdGesperrt = (f: number) => !!sperre[f] && (sperre[f] - 1) >> 3 === ich && sperre[f] !== meineSperre();
 const sperrerName = (f: number) => MP?.wer.namen[ich]?.split(' & ')[(sperre[f] - 1) & 7] ?? 'deinem Partner';
 const eigen = (f: number) => lasttest() || (karte.herr[zoneVon(f)] === teams[ich] + 1 && !fremdGesperrt(f));
+/** was dort steht; was gerade verschoben wird, zählt nicht */
+const stehtAuf = (f: number) => { const b = karte.belegt.get(f); return b && umzug?.ids.has(b.id) ? undefined : b; };
 /** eigenes Band: jedes andere Gebäude darf an seine Stelle */
-const ersetzbar = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'band' && b.p === ich; };
-const eigenerFilter = (f: number) => { const b = karte.belegt.get(f); return b?.art === 'filter' && b.p === ich; };
-const fest = (f: number) => karte.belegt.has(f) && !ersetzbar(f);
+const ersetzbar = (f: number) => { const b = stehtAuf(f); return b?.art === 'band' && b.p === ich; };
+// beim Verschieben wird kein fremder Filter umgestellt
+const eigenerFilter = (f: number) => { const b = stehtAuf(f); return !umzug && b?.art === 'filter' && b.p === ich; };
+const fest = (f: number) => !!stehtAuf(f) && !ersetzbar(f);
 const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
   bauverbot(art, felder(art, x, y, d, sp), {
     // alles außer dem Band selbst darf ein eigenes Band ersetzen
-    belegt: (f) => (art === 'band' || !ersetzbar(f)) && !(art === 'filter' && eigenerFilter(f)) && karte.belegt.has(f),
+    belegt: (f) => (art === 'band' || !ersetzbar(f)) && !(art === 'filter' && eigenerFilter(f)) && !!stehtAuf(f),
     eigen,
     vorkommen: (f) => karte.vorkommen[f],
     loch: (f) => !lasttest() && !!karte.loch[f],
     stufe: lasttest() ? STUFEN.length : stand.stufe,
-    posten: stand.posten,
+    posten: stand.posten - (umzug ? [...umzug.ids].filter((id) => karte.bauten.get(id)?.art === 'posten').length : 0),
     postenMax: POSTEN_MAX[stand.forschung.posten],
   });
 const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
@@ -281,7 +286,7 @@ function bandGeister(): Geist[] {
 const maxLaenge = () => UNTERGRUND_LAENGE[lasttest() ? UNTERGRUND_LAENGE.length - 1 : stand.forschung.tunnel];
 const gesperrtUnten = () => {
   const belegt = new Set<number>();
-  for (const b of karte.bauten.values()) if (b.art === 'untergrund') { belegt.add(b.felder[0]); b.weg.forEach((f) => belegt.add(f)); }
+  for (const b of karte.bauten.values()) if (b.art === 'untergrund' && !umzug?.ids.has(b.id)) { belegt.add(b.felder[0]); b.weg.forEach((f) => belegt.add(f)); }
   return belegt;
 };
 function tunnelWeg(von: [number, number], nach: [number, number]) {
@@ -323,6 +328,38 @@ function fuegeEin(x: number, y: number) {
   for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) befehl({ t: 'dig', p: ich, x0, y0, x1, y1, dir, einDir });
 }
 const gewaehlt = () => [...auswahl].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
+/** auf Gewähltem gedrückt: ab hier hängt die Auswahl an der Maus */
+function greife(x: number, y: number) {
+  const wahl = gewaehlt().filter((b) => !b.felder.some(fremdGesperrt)), [mx, my] = mitte(wahl);
+  umzug = { ids: new Set(wahl.map((b) => b.id)), vorlage: kopiere(wahl), griff: [mx - x, my - y], von: [x, y], gedreht: false };
+}
+const umzugMitte = ([x, y]: [number, number]): [number, number] => [x + umzug!.griff[0], y + umzug!.griff[1]];
+/** losgelassen: nur verschieben, wenn alles Platz hat */
+function setzeAb(ziel: [number, number]) {
+  const u = umzug!, wahl = [...u.ids].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
+  if ((ziel[0] === u.von[0] && ziel[1] === u.von[1] && !u.gedreht) || wahl.length < u.ids.size) return void (umzug = null);
+  const [mx, my] = umzugMitte(ziel);
+  if (!ablegen(u.vorlage, mx, my).geister.every((g) => g.ok)) {
+    umzug = null;
+    klaenge.spiele({ name: 'nein' });
+    return toast('Hier passt nicht alles hin: die Auswahl bleibt, wo sie war.');
+  }
+  const frei = ohne(bei, u.ids);
+  verlauf.beginne();
+  for (const c of versetzen(wahl, u.vorlage, mx, my, ich)) {
+    verlauf.merke(c, c.t === 'remove' ? bei : frei, karte.bauten);
+    sende({ t: 'befehl', c });
+  }
+  umzug = null;
+  auswahl = new Set();
+  zeigeAuswahl();
+}
+/** R und M beim Ziehen */
+function wendeUmzug(wie: (v: Vorlage) => Vorlage, griff: (g: [number, number]) => [number, number]) {
+  umzug!.vorlage = wie(umzug!.vorlage);
+  umzug!.griff = griff(umzug!.griff);
+  umzug!.gedreht = true;
+}
 function kopiereAuswahl() {
   if (!auswahl.size) return;
   vorlage = kopiere(gewaehlt());
@@ -340,7 +377,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl')
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: C kopiert, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -352,7 +389,8 @@ function uebernimm(art: Art) {
 }
 function drehen(um = 1) {
   klaenge.spiele({ name: 'drehen' });
-  if (vorlage) for (let i = 0; i < um; i++) vorlage = drehe(vorlage);
+  if (umzug) for (let i = 0; i < um; i++) wendeUmzug(drehe, ([x, y]) => [0 - y, x]);
+  else if (vorlage) for (let i = 0; i < um; i++) vorlage = drehe(vorlage);
   else {
     if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
       uebernimm(werkzeug);
@@ -365,7 +403,8 @@ function drehen(um = 1) {
 }
 function spiegeln() {
   klaenge.spiele({ name: 'drehen' });
-  if (vorlage) vorlage = spiegle(vorlage);
+  if (umzug) wendeUmzug(spiegle, ([x, y]) => [0 - x, y]);
+  else if (vorlage) vorlage = spiegle(vorlage);
   else {
     if (maus && werkzeug && werkzeug !== 'leeren' && werkzeug !== 'auswahl' && werkzeug !== 'sperre') {
       uebernimm(werkzeug);
@@ -413,6 +452,10 @@ function vorschau() {
   if (werkzeug === 'sperre') return karte.vorschau([], [], null, null, [], rahmen && [...rahmen, x, y]);
   if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
   if (werkzeug === 'auswahl') {
+    if (umzug) {
+      const alt = [...umzug.ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
+      return karte.vorschau(ablegen(umzug.vorlage, ...umzugMitte(maus)).geister, [], null, null, alt);
+    }
     if (vorlage) return karte.vorschau(ablegen(vorlage, x, y).geister);
     const ids = rahmen ? kombiniere(auswahl, waehleAus([...karte.bauten.values()], rahmen, maus, ich).map((b) => b.id), wahlart) : auswahl;
     const markiert = [...ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
@@ -438,7 +481,7 @@ function vorschau() {
 function waehle(w: Werkzeug) {
   if (w) klaenge.spiele({ name: 'klick' });
   werkzeug = w === werkzeug ? null : w;
-  zug = rahmen = raeumen = vorlage = null;
+  zug = rahmen = raeumen = vorlage = umzug = null;
   gedrehtAuf = -1;
   auswahl = new Set();
   zeigeAktionen();
@@ -467,6 +510,7 @@ function zeiger() {
     const [x, y] = maus;
     if (e.button === 2) {
       if (zug) zug = null;
+      else if (umzug) umzug = null;
       else if (e.shiftKey && auswahl.size) rahmen = [x, y], wahlart = 'weg';
       // ist etwas gewählt (Kopie, Gebäude oder Werkzeug), wählt rechts nur ab
       else if (vorlage || auswahl.size) { vorlage = rahmen = null; auswahl = new Set(); zeigeAuswahl(); }
@@ -478,6 +522,7 @@ function zeiger() {
     } else if (e.button === 0 && (werkzeug === 'auswahl' || e.shiftKey)) {
       if (werkzeug !== 'auswahl') waehle('auswahl');
       if (vorlage) fuegeEin(x, y);
+      else if (!e.shiftKey && auswahl.has(bei(x, y)?.id ?? -1)) greife(x, y);
       else rahmen = [x, y], wahlart = e.shiftKey ? 'dazu' : 'neu';
     } else if (e.button === 1 || !werkzeug) {
       schieben = { x: e.clientX, y: e.clientY };
@@ -519,6 +564,7 @@ function zeiger() {
     vorschau();
   });
   const ende = (e: PointerEvent) => {
+    if (umzug && e.button === 0) setzeAb(feldVon(e));
     if (zug) {
       maus = feldVon(e);
       const { stuecke, bruecken } = bandPlan();
@@ -550,8 +596,8 @@ function zeiger() {
     vorschau();
   };
   c.addEventListener('pointerup', ende);
-  c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = null; abreissen = bauen = false; schieben = null; });
-  c.addEventListener('pointerleave', () => { if (!zug && !rahmen && !raeumen) { maus = null; vorschau(); } });
+  c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = umzug = null; abreissen = bauen = false; schieben = null; });
+  c.addEventListener('pointerleave', () => { if (!zug && !rahmen && !raeumen && !umzug) { maus = null; vorschau(); } });
   c.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = c.getBoundingClientRect();
@@ -613,6 +659,7 @@ function abbrechen() {
   $('forschung').hidden = true;
   zeigeRezept(-1);
   if (zug) zug = null;
+  else if (umzug) umzug = null;
   else if (vorlage || auswahl.size) { vorlage = null; auswahl = new Set(); zeigeAuswahl(); }
   else waehle(null);
   infoId = 0;
@@ -823,7 +870,7 @@ function setzeZurueck() {
   infoId = 0;
   zeigeInfo(null);
   verlauf.leere();
-  zug = rahmen = vorlage = null;
+  zug = rahmen = vorlage = umzug = null;
   auswahl = new Set();
   zeigeAktionen();
   beendet = false;

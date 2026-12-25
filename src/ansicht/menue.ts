@@ -78,7 +78,7 @@ const TASTEN: [string[], string][] = [
   [['E', 'Q'], 'beim Bandziehen: Band anheben (E) und wieder absenken (Q), eine Brücke'],
   [['Umschalt'], 'links ziehen wählt mehrere oder nimmt dazu (C kopiert, Entf löscht), rechts ziehen nimmt aus der Auswahl; ohne Auswahl reißt es das Rechteck ab'],
   [['Strg', 'Z'], 'Bauen und Abreißen rückgängig'],
-  [['V'], 'Auswahl-Werkzeug'],
+  [['V'], 'Auswahl-Werkzeug; Ausgewähltes mit gehaltener Maustaste verschieben'],
   [['T'], 'Forschung'],
   [['Leertaste'], 'Pause'],
   [['WASD'], 'Karte schieben, Mausrad zoomt'],

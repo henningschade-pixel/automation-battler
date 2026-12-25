@@ -31,10 +31,15 @@ export function kombiniere(bisher: ReadonlySet<number>, gefunden: number[], art:
   return out;
 }
 
-export function kopiere(auswahl: BauBild[]): Vorlage {
+/** Mitte der Auswahl: darauf beziehen sich die Lagen einer Vorlage */
+export function mitte(auswahl: BauBild[]): [number, number] {
   const felder = auswahl.flatMap((b) => b.felder);
-  const mitte = (w: number[]) => Math.floor((Math.min(...w) + Math.max(...w)) / 2);
-  const mx = felder.length ? mitte(felder.map((f) => f % W)) : 0, my = felder.length ? mitte(felder.map((f) => Math.floor(f / W))) : 0;
+  const m = (w: number[]) => (w.length ? Math.floor((Math.min(...w) + Math.max(...w)) / 2) : 0);
+  return [m(felder.map((f) => f % W)), m(felder.map((f) => Math.floor(f / W)))];
+}
+
+export function kopiere(auswahl: BauBild[]): Vorlage {
+  const [mx, my] = mitte(auswahl);
   const teile = auswahl.filter((b) => b.art !== 'untergrund').map((b) => ({ art: b.art, x: b.x - mx, y: b.y - my, dir: b.dir, spiegel: b.spiegel, ...(b.art === 'filter' ? { filter: b.filter } : {}) }));
   const tunnel = auswahl.filter((b) => b.art === 'untergrund' && b.einstieg).flatMap((ein) => {
     const aus = auswahl.find((b) => b.id === ein.partner);
@@ -60,3 +65,16 @@ export const spiegle = (v: Vorlage): Vorlage => ({
   teile: v.teile.map((t) => ({ ...t, x: minus(t.x + rand(t.art)), dir: kippe(t.dir), spiegel: (GEBAEUDE[t.art].breit === 2 || t.art === 'filter') && !t.spiegel })),
   tunnel: v.tunnel.map((t) => ({ x0: minus(t.x0), y0: t.y0, x1: minus(t.x1), y1: t.y1, dir: kippe(t.dir), einDir: kippe(t.einDir) })),
 });
+
+/** die Anzeige, als wäre das Verschobene schon weg */
+export const ohne = <B extends { id: number }>(bei: (x: number, y: number) => B | undefined, ids: ReadonlySet<number>) =>
+  (x: number, y: number): B | undefined => { const b = bei(x, y); return b && ids.has(b.id) ? undefined : b; };
+
+/** Verschieben: erst alles Gewählte abreißen, dann die Vorlage um (mx, my) wieder aufbauen */
+export function versetzen(auswahl: BauBild[], v: Vorlage, mx: number, my: number, p: number) {
+  return [
+    ...auswahl.map((b) => ({ t: 'remove' as const, p, x: b.x, y: b.y })),
+    ...v.teile.map((t) => ({ t: 'place' as const, p, ...t, x: mx + t.x, y: my + t.y })),
+    ...v.tunnel.map((t) => ({ t: 'dig' as const, p, x0: mx + t.x0, y0: my + t.y0, x1: mx + t.x1, y1: my + t.y1, dir: t.dir, einDir: t.einDir })),
+  ];
+}
