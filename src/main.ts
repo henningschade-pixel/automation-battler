@@ -79,6 +79,7 @@ let wahlart: Wahlart = 'neu'; // was das laufende Rechteck mit der Auswahl macht
 const verlauf = new Verlauf();
 let raeumen: [number, number] | null = null; // Ecke des Rechtecks, das mit Umschalt abgerissen wird
 let schieben: { x: number; y: number } | null = null;
+let druck: { x: number; y: number } | null = null; // ohne Werkzeug links gedrückt: ohne Ziehen ist es ein Klick, der markiert
 let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
@@ -236,7 +237,7 @@ function waehleKette(x: number, y: number, dazu: boolean) {
     for (const id of ids) leere(karte.bauten.get(id)!.x, karte.bauten.get(id)!.y);
     return;
   }
-  if (werkzeug !== 'auswahl') waehle('auswahl');
+  auswahlWerkzeug();
   auswahl = kombiniere(auswahl, ids, dazu ? 'dazu' : 'neu');
   zeigeAuswahl();
 }
@@ -374,6 +375,8 @@ function setzeAb(ziel: [number, number]) {
   }
   umzug = null;
   auswahl = new Set();
+  // ohne Werkzeug stand auch die Infokarte offen; das Gebäude ist jetzt ein neues
+  if (!werkzeug) { infoId = 0; zeigeInfo(null); sende({ t: 'info', id: 0 }); }
   zeigeAuswahl();
 }
 /** R und M beim Ziehen */
@@ -384,7 +387,9 @@ function wendeUmzug(wie: (v: Vorlage) => Vorlage, griff: (g: [number, number]) =
 }
 function kopiereAuswahl() {
   if (!auswahl.size) return;
-  vorlage = kopiere(gewaehlt());
+  const kopie = kopiere(gewaehlt());
+  auswahlWerkzeug();
+  vorlage = kopie;
   auswahl = new Set();
   zeigeAuswahl();
 }
@@ -397,7 +402,7 @@ function loescheAuswahl() {
 /** Hinweiszeile und Knöpfe passend zu Auswahl und Kopie */
 function zeigeAuswahl() {
   zeigeAktionen();
-  if (werkzeug === 'auswahl')
+  if (werkzeug === 'auswahl' || (!werkzeug && auswahl.size))
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
       : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
       : ERKLAERUNG_AUSWAHL;
@@ -453,7 +458,7 @@ function ruhehinweis() {
   const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
   if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
   if (!habe.has('band')) return 'Führe ein Band (Taste 2) vom Extraktor zu einem grünen Eingang des Vortex. Wie jede Stufe entsteht, zeigt ein Klick auf die Zielform oben links.';
-  return 'Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
+  return 'Klick markiert ein Gebäude, Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
 }
 
 function vorschau() {
@@ -465,15 +470,15 @@ function vorschau() {
     nein = verbot(werkzeug, ...a, l.dir, l.spiegel);
   }
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
-  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug ? grundhinweis : ruhehinweis());
+  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug || auswahl.size ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
   if (raeumen) return karte.vorschau([], [], { felder: imRechteck(maus).flatMap((b) => b.felder) }, null, [], [...raeumen, x, y]);
   if (werkzeug === 'leeren') return karte.vorschau([], [], null, null, b && b.p === ich && b.art !== 'vortex' ? b.felder : []);
   if (werkzeug === 'sperre') return karte.vorschau([], [], null, null, [], rahmen && [...rahmen, x, y]);
-  if (!werkzeug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
-  if (werkzeug === 'auswahl') {
+  if (!werkzeug && !auswahl.size && !umzug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1] : null);
+  if (!werkzeug || werkzeug === 'auswahl') {
     if (umzug) {
       const alt = [...umzug.ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
       return karte.vorschau(ablegen(umzug.vorlage, ...umzugMitte(maus)).geister, [], null, null, alt);
@@ -517,6 +522,21 @@ function waehle(w: Werkzeug) {
   vorschau();
 }
 
+/** zum Auswahl-Werkzeug wechseln und dabei behalten, was schon markiert ist */
+function auswahlWerkzeug() {
+  if (werkzeug === 'auswahl') return;
+  const bisher = auswahl;
+  waehle('auswahl');
+  auswahl = bisher;
+  zeigeAuswahl();
+}
+
+/** Klick ohne Werkzeug: das eigene Gebäude dort markieren, daneben wählt er ab */
+function markiere(x: number, y: number) {
+  auswahl = new Set(zuschaut() ? [] : waehleAus([...karte.bauten.values()], [x, y], [x, y], ich).filter((b) => !b.felder.some(fremdGesperrt)).map((b) => b.id));
+  zeigeAuswahl();
+}
+
 function feldVon(e: PointerEvent): [number, number] {
   const r = karte.app.canvas.getBoundingClientRect(), w = karte.welt;
   return [Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T)];
@@ -542,11 +562,14 @@ function zeiger() {
     } else if (e.button === 0 && werkzeug === 'sperre') {
       rahmen = [x, y];
     } else if (e.button === 0 && (werkzeug === 'auswahl' || e.shiftKey)) {
-      if (werkzeug !== 'auswahl') waehle('auswahl');
+      auswahlWerkzeug();
       if (vorlage) fuegeEin(x, y);
       else if (!e.shiftKey && auswahl.has(bei(x, y)?.id ?? -1)) greife(x, y);
       else rahmen = [x, y], wahlart = e.shiftKey ? 'dazu' : 'neu';
+    } else if (e.button === 0 && !werkzeug && auswahl.has(bei(x, y)?.id ?? -1)) {
+      greife(x, y);
     } else if (e.button === 1 || !werkzeug) {
+      if (e.button === 0) druck = { x: e.clientX, y: e.clientY };
       schieben = { x: e.clientX, y: e.clientY };
       infoId = bei(x, y)?.id ?? 0;
       sende({ t: 'info', id: infoId });
@@ -613,12 +636,17 @@ function zeiger() {
       for (const b of imRechteck(feldVon(e))) befehl({ t: 'remove', p: ich, x: b.x, y: b.y });
       raeumen = null;
     }
+    if (druck && e.button === 0) {
+      // wer die Karte zieht, behält seine Markierung
+      if (Math.hypot(e.clientX - druck.x, e.clientY - druck.y) < 5) markiere(...feldVon(e));
+      druck = null;
+    }
     abreissen = bauen = false;
     schieben = null;
     vorschau();
   };
   c.addEventListener('pointerup', ende);
-  c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = umzug = null; abreissen = bauen = false; schieben = null; });
+  c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = umzug = null; abreissen = bauen = false; schieben = druck = null; });
   c.addEventListener('dblclick', (e) => {
     const r = c.getBoundingClientRect(), w = karte.welt;
     waehleKette(Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T), e.shiftKey);
