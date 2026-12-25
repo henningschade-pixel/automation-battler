@@ -1,7 +1,7 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
 import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, STARTFARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
-import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
+import { Eingang, postenEingaenge, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
 import { drehbilder, lochKarte, startFarbe, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
 import { gegenstuecke, kartenInhalt, kartePasst, Landkarte } from './landkarte';
@@ -222,7 +222,7 @@ export class Sim {
   /** wo Vortex oder Frontposten Ware annehmen */
   eingaenge(b: Bau): Eingang[] {
     return b.art === 'vortex' ? vortexEingaenge(b.x, b.y, this.front(b.p))
-      : b.art === 'posten' ? [postenEingang(b.x, b.y, b.dir)] : [];
+      : b.art === 'posten' ? postenEingaenge(b.x, b.y, b.dir) : [];
   }
 
   private istEingang(b: Bau, f: number, d: number) {

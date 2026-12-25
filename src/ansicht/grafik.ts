@@ -73,7 +73,12 @@ export function bauBild(art: Art, farbe = BLAU): HTMLCanvasElement {
     d.gehaeuse(c, 4, 4, breit - 8, hoch - 8, art, akzent);
     zeichen(c, art, mx, my - (d.id === 'spiel' ? 3 : 0), d.zeichen(art, akzent));
     const zelle = (i: number) => K / 2 + i * K;
-    if (art === 'posten') return d.stutzen(c, -2, hoch / 2, 'ein'); // der eine Eingang, dreht mit
+    if (art === 'posten') { // je Seite ein Eingang in der Mitte
+      for (let i = 0; i < 4; i++) {
+        c.save(); c.translate(mx, my); c.rotate((i * Math.PI) / 2); d.stutzen(c, -mx - 2, 0, 'ein'); c.restore();
+      }
+      return;
+    }
     if (art === 'filter') {
       d.stutzen(c, -2, K / 2, 'ein');
       d.stutzen(c, K - 2, K / 2, 'aus');

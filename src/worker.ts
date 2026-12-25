@@ -132,7 +132,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' ? sim.eingaenge(b) : undefined,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' || b.art === 'posten' ? sim.eingaenge(b) : undefined,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });

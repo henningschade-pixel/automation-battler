@@ -1,7 +1,6 @@
 // Reine Planung für die Eingabe: Welche Befehle ergibt ein Zug mit der Maus? Ohne Zeichnen, damit testbar.
 
 import { GEBAEUDE } from '../config';
-import { postenEingang } from '../sim/anschluss';
 import { Art, felder } from '../sim/raster';
 
 export interface Stueck { x: number; y: number; dir: number; ok: boolean }
@@ -109,9 +108,8 @@ export function passendeRichtung(
   art: Art, x: number, y: number, dir: number, spiegel: boolean,
   liefert: (f: number, richtungDerWare: number) => boolean, erlaubt: (d: number) => boolean = () => true,
 ): number {
-  if (art === 'extraktor' || art === 'muell') return dir; // kein Eingang oder von allen Seiten
-  const gespeist = (d: number) =>
-    art === 'posten' ? liefert(postenEingang(x, y, d).f, d) : !!felder(art, x, y, d, spiegel)?.some((f) => liefert(f, d));
+  if (art === 'extraktor' || art === 'muell' || art === 'posten') return dir; // kein Eingang oder von allen Seiten
+  const gespeist = (d: number) => !!felder(art, x, y, d, spiegel)?.some((f) => liefert(f, d));
   if (gespeist(dir) && erlaubt(dir)) return dir;
   return [0, 1, 2, 3].find((d) => gespeist(d) && erlaubt(d)) ?? dir;
 }

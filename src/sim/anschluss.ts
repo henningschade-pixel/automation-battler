@@ -20,5 +20,6 @@ function rand(x: number, y: number, seite: number, i: number): Eingang {
 export const vortexEingaenge = (x: number, y: number, front: number): Eingang[] =>
   VORTEX_PLAETZE.map((_, n) => stelle(x, y, ueblich(front, n)));
 
-/** Der eine Eingang des Frontpostens: in der Mitte der Rückseite, wie bei den Maschinen */
-export const postenEingang = (x: number, y: number, dir: number): Eingang => rand(x, y, gegen(dir), 1);
+/** Die vier Eingänge des Frontpostens, je Seite einer in der Mitte (Henning); zuerst der auf der Rückseite */
+export const postenEingaenge = (x: number, y: number, dir: number): Eingang[] =>
+  [0, 1, 2, 3].map((n) => rand(x, y, richtung(gegen(dir) + n), 1));
