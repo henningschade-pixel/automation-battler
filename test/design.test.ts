@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { drehe, neueDrehung } from '../src/ansicht/dreher';
 import { aktiv, DESIGNS, leseDesign, setzeDesign } from '../src/ansicht/design';
 // @ts-ignore Die Node-Typen sind nicht eingebunden, zur Laufzeit ist das Modul da
 import { readFileSync } from 'node:fs';
@@ -32,5 +33,19 @@ describe('Bewegung im Vortex', () => {
       expect(dreh.some((w) => w > 0), d.name).toBe(true);
       expect(dreh.some((w) => w < 0), d.name).toBe(true);
     }
+  });
+  it('die Kreise ändern Tempo und Richtung unregelmäßig und ohne Ruck', () => {
+    let s = 7;
+    const zufall = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const d = neueDrehung(0.7, zufall), tempi: number[] = [];
+    for (let i = 0; i < 60 * 60; i++) { // eine Minute bei 60 Bildern je Sekunde
+      const vorher = d.v;
+      drehe(d, 0.7, 1 / 60, zufall);
+      expect(Math.abs(d.v - vorher)).toBeLessThan(0.15);
+      tempi.push(d.v);
+    }
+    expect(Math.max(...tempi)).toBeGreaterThan(0.7);
+    expect(Math.min(...tempi)).toBeLessThan(-0.3);
+    expect(new Set(tempi.map((v) => v.toFixed(1))).size).toBeGreaterThan(8);
   });
 });
