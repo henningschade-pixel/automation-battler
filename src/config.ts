@@ -242,15 +242,16 @@ export const UEBUNG = [
 
 /**
  * Missionen (Henning, 25.12.2026): fünf befristete Wettrennen um Formen außerhalb der Stufenfolge, Stufe 1 bis 5.
- * erste, abstand: Ticks bis zur ersten und zwischen zweien (so lange läuft eine auch); stueck: je Mission an den
- * Vortex; boost: Prozent schneller für Extraktoren, Bänder und Maschinen des Siegerteams, dauer: so lange
+ * erste: Ticks bis zur ersten; laufzeit: so lange ist eine offen; pause: Ticks bis zur nächsten, nachdem eine
+ * verfallen ist oder der Boost des Siegers endet (Henning: nie während des Boosts); stueck: je Mission an den Vortex; boost: Prozent schneller für Extraktoren, Bänder und Maschinen des Siegerteams, dauer: so lange
  */
 export const MISSION = {
   erste: 4 * 60 * TICKS_PRO_SEKUNDE,
-  abstand: 7 * 60 * TICKS_PRO_SEKUNDE,
+  laufzeit: 7 * 60 * TICKS_PRO_SEKUNDE,
+  pause: 60 * TICKS_PRO_SEKUNDE,
   stueck: [100, 60, 40, 20, 10],
   boost: 20,
-  dauer: 5 * 60 * TICKS_PRO_SEKUNDE,
+  dauer: 3 * 60 * TICKS_PRO_SEKUNDE,
 } as const;
 
 /** so viele gleiche Maschinen stellt die KI nebeneinander, der erste passende Wert zählt, aber nie mehr, als ein Band trägt */

@@ -198,7 +198,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       ziel: `<p>Fördere Formen, verarbeite sie und liefere die <b>Zielformen</b> oben links.</p>
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
         <p>Die <b>Türme</b> auf der Karte gehören dem, dem ihre Zone gehört. Sie dämpfen gegnerischen Druck in ihrem Umkreis und sind schwer zurückzuerobern.</p>
-        <p><b>Missionen:</b> Nach ${MISSION.erste / 1200} Minuten und dann alle ${MISSION.abstand / 1200} Minuten ist eine Sonderform gefragt. Wer zuerst genug davon in den Vortex liefert (im Team zusammen), ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller: Extraktoren, Bänder und Maschinen.</p>
+        <p><b>Missionen:</b> Nach ${MISSION.erste / 1200} Minuten ist zum ersten Mal eine Sonderform gefragt. Die nächste kommt ${MISSION.pause === 1200 ? 'eine Minute' : `${MISSION.pause / 1200} Minuten`} nach Ablauf der vorigen oder ihres Tempo-Bonus. Wer zuerst genug davon in den Vortex liefert (im Team zusammen), ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller: Extraktoren, Bänder und Maschinen.</p>
         <p>${siegSatz(sieg)}</p>
         <p>Mit mehreren Spielern scheidet aus, wessen Vortex fällt. Es gewinnt, wer als Letzter steht, oder das Team mit dem meisten Gebiet. Verbündete drücken gemeinsam und dürfen beieinander bauen.</p>
         <p>Die dunklen Löcher in der Karte lassen sich nicht bebauen. Hinüber kommst du erst mit einer ausgebauten Brücke (beim Bandziehen E und Q).</p>

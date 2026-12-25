@@ -3,7 +3,7 @@ import { BAND_TICKS, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { abStufe, planDerStufe } from '../src/sim/bauplan';
 import { canon, code } from '../src/sim/formen';
 import { KI } from '../src/sim/ki';
-import { missionStart, zieheMissionen } from '../src/sim/mission';
+import { zieheMissionen } from '../src/sim/mission';
 import { stufenWaren, zieheSatz } from '../src/sim/satz';
 import { Sim } from '../src/sim/sim';
 import { baue, lauf, leer, liefere, quelle } from './hilfen';
@@ -24,26 +24,40 @@ describe('Missionen', () => {
     }
   });
 
-  it('beginnen nach Zeitplan und verfallen, wenn die nächste kommt', () => {
+  it('beginnen nach Zeitplan und verfallen; die nächste kommt erst nach einer Pause', () => {
     const s = mitMission();
-    bis(s, missionStart(0));
+    bis(s, MISSION.erste);
     expect(s.auftrag).toBeNull();
     s.schritt();
     expect(s.auftrag?.nr).toBe(0);
     expect(liefere(s, s.vortex(0), s.missionen[1]!.ware)).toBe(false);
-    bis(s, missionStart(1) + 1);
-    expect(s.auftrag?.nr).toBe(1);
+    bis(s, s.auftrag!.bis + 1);
+    expect(s.auftrag).toBeNull();
     // Reste einer vorbeigegangenen Mission verstopfen nichts, bringen aber auch nichts
     const punkte = s.seiten[0].punkte;
     expect(liefere(s, s.vortex(0), s.missionen[0]!.ware)).toBe(true);
-    expect([s.seiten[0].punkte, s.auftrag!.stand]).toEqual([punkte, [0, 0, 0, 0]]);
-    bis(s, missionStart(5) + 1);
+    expect(s.seiten[0].punkte).toBe(punkte);
+    bis(s, s.wartetBis);
     expect(s.auftrag).toBeNull();
+    s.schritt();
+    expect(s.auftrag?.nr).toBe(1);
+    bis(s, MISSION.erste + 5 * (MISSION.laufzeit + MISSION.pause) + 1);
+    expect([s.auftrag, s.missionNr]).toEqual([null, 5]);
+  });
+
+  it('die nächste Mission beginnt nie, solange der Boost der vorigen läuft', () => {
+    const s = mitMission();
+    bis(s, MISSION.erste + 1);
+    for (let i = 0; i < MISSION.stueck[0]; i++) liefere(s, s.vortex(0), s.missionen[0]!.ware);
+    bis(s, s.boost[0] + MISSION.pause);
+    expect([s.boostet(0), s.auftrag]).toEqual([false, null]);
+    s.schritt();
+    expect(s.auftrag?.nr).toBe(1);
   });
 
   it('wer zuerst genug liefert, gewinnt den Boost; er läuft ab', () => {
     const s = mitMission();
-    bis(s, missionStart(0) + 1);
+    bis(s, MISSION.erste + 1);
     const ware = s.missionen[0]!.ware, punkte = s.seiten[0].punkte;
     for (let i = 0; i < MISSION.stueck[0] - 1; i++) expect(liefere(s, s.vortex(0), ware)).toBe(true);
     expect(s.boostet(0)).toBe(false);
@@ -60,7 +74,7 @@ describe('Missionen', () => {
 
   it('im Team zählt, was alle liefern, und der Boost gilt für alle', () => {
     const s = mitMission([0, 1, 0, 1]);
-    bis(s, missionStart(0) + 1);
+    bis(s, MISSION.erste + 1);
     const ware = s.missionen[0]!.ware;
     for (let i = 0; i < MISSION.stueck[0]; i++) expect(liefere(s, s.vortex(i % 2 ? 2 : 0), ware, i % 2 ? 2 : 0)).toBe(true);
     expect([0, 1, 2, 3].map((p) => s.boostet(p))).toEqual([true, false, true, false]);
@@ -95,7 +109,7 @@ describe('Missionen', () => {
   });
 
   it('gleicher Startwert, gleiche Missionen und gleicher Zustand', () => {
-    const lauf2 = () => { const s = new Sim(7, { wechselnd: true }); lauf(s, missionStart(0) + 100); return [s.pruefsumme(), s.auftrag?.ware, s.missionen.map((m) => m?.ware)]; };
+    const lauf2 = () => { const s = new Sim(7, { wechselnd: true }); lauf(s, MISSION.erste + 100); return [s.pruefsumme(), s.auftrag?.ware, s.missionen.map((m) => m?.ware)]; };
     expect(lauf2()).toEqual(lauf2());
   });
 
@@ -104,13 +118,14 @@ describe('Missionen', () => {
     for (const seed of [1, 2, 3]) {
       const s = new Sim(seed, { wechselnd: true }), kis = [new KI(0, 'normal'), new KI(1, 'oekonom')];
       let vorher = 0;
-      while (s.tick < missionStart(3) && s.sieger < 0) {
+      while (s.tick < MISSION.erste + 3 * (MISSION.laufzeit + MISSION.pause) && s.sieger < 0) {
         for (const k of kis) k.schritt(s);
         s.schritt();
         const n = s.auftrag ? s.auftrag.stand.reduce((a, b) => a + b, 0) : 0;
         if (n > vorher) geliefert += n - vorher;
         vorher = n;
-        if (s.tick % 2000 === 0) await new Promise((r) => setTimeout(r));
+        // öfter Luft holen: sonst meldet der Testläufer in der CI "Timeout calling onTaskUpdate"
+        if (s.tick % 200 === 0) await new Promise((r) => setTimeout(r, 1));
       }
       geholt += s.gewonnen.filter((t) => t >= 0).length;
       // ohne laufende Mission steht nichts mehr davon

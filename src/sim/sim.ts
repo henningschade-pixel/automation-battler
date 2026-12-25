@@ -133,6 +133,8 @@ export class Sim {
   /** je Stufe eine; leer, wenn die Partie ohne läuft */
   readonly missionen: (Mission | null)[];
   auftrag: Auftrag | null = null; // die laufende
+  missionNr = 0; // so viele haben schon begonnen
+  wartetBis: number = MISSION.erste; // Tick, ab dem die nächste beginnen darf
   gewonnen = [-1, -1, -1, -1, -1]; // Siegerteam je Mission
   boost = [0, 0, 0, 0]; // je Team: Tick, bis zu dem es schneller ist
   /** ab welcher Stufe es welches Gebäude gibt */
@@ -505,6 +507,8 @@ export class Sim {
     add(this.sieger);
     this.boost.forEach(add);
     this.gewonnen.forEach(add);
+    add(this.missionNr);
+    add(this.wartetBis);
     if (this.auftrag) { add(this.auftrag.nr); add(this.auftrag.ware); add(this.auftrag.bis); liste(this.auftrag.stand); }
     return h >>> 0;
   }
