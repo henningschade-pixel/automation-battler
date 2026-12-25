@@ -1,5 +1,5 @@
 // Bänder, Verteiler, Untergrund, Filter.
-import { BAND_TICKS, MISSION, UNTERGRUND_LAENGE } from '../config';
+import { BAND_TICKS, UNTERGRUND_LAENGE } from '../config';
 import { feld, inKarte, nachbar, richtung, gegen } from './raster';
 import type { Bau, Befehl, Sim } from './sim';
 
@@ -14,8 +14,7 @@ export function transportSchritt(s: Sim) {
   const reif: Bau[] = [];
   for (const b of s.bauten.values()) {
     if (!istTransport(b) || !b.ware) continue;
-    // mit Missions-Boost zählt das Alter öfter doppelt: im Mittel genau so viel schneller
-    b.alter += s.boostet(b.p) ? 1 + Math.floor(((s.tick + 1) * MISSION.boost) / 100) - Math.floor((s.tick * MISSION.boost) / 100) : 1;
+    b.alter += s.zaehltakte(b.p); // mit Boost im Mittel genau so viel schneller
     if (b.alter >= takt(s, b.p)) reif.push(b);
   }
   reif.sort((a, b) => b.alter - a.alter || a.id - b.id);
@@ -44,7 +43,7 @@ export function transportSchritt(s: Sim) {
       if (b.art === 'untergrund' && b.einstieg) {
         const platz = b.schlange.length <= b.weg.length;
         if (platz) {
-          b.schlange.push([b.ware, s.tick + Math.floor((b.weg.length * takt(s, b.p) * 100) / (100 + (s.boostet(b.p) ? MISSION.boost : 0)))]);
+          b.schlange.push([b.ware, s.tick + Math.floor((b.weg.length * takt(s, b.p) * 100) / (100 + s.plus(b.p)))]);
           b.ware = 0;
         }
         schliesse(platz);

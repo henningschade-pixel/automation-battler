@@ -758,9 +758,9 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
   // die Namen kommen von den Mitspielern: nur als Text einsetzen
   const zeilen = [
     ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.stufe - 1]}`, klasse: '' })) : []),
-    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % Tempo ${rest}`, klasse: 'boost' })),
+    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % ${rest}`, klasse: 'boost' })),
   ];
-  const preis = `Wer zuerst fertig ist, ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller.`;
+  const preis = `Wer zuerst fertig ist, bekommt ${MISSION.dauer === 1200 ? 'eine Minute' : `${MISSION.dauer / 1200} Minuten`} lang +${MISSION.boost} % auf alles.`;
   const html = `${bild ? warenBild(bild, 34) : ''}<div>${a ? `<b>Mission ${a.nr + 1} · ${uhr(a.rest)}</b>` : ''}<div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
   const texte = zeilen.map((z) => z.text(teamName(z.t)));
   el.hidden = !a && !boost.length; // zwischen zwei Missionen steht hier nichts (Henning: kein Countdown)
@@ -776,7 +776,7 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
     baueFilterwahl(); // die Missionsform lässt sich filtern
   }
   m.gewonnen.forEach((t, i) => {
-    if (t >= 0 && sieger[i] === -1) toast(`${teamName(t)}: Mission ${i + 1} geschafft, +${MISSION.boost} % Tempo.`);
+    if (t >= 0 && sieger[i] === -1) toast(`${teamName(t)}: Mission ${i + 1} geschafft, +${MISSION.boost} % auf alles.`);
   });
   sieger = m.gewonnen;
 }

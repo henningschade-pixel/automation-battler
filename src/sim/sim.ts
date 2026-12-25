@@ -237,6 +237,17 @@ export class Sim {
     return this.boost[this.teams[p]] > this.tick;
   }
 
+  /** Prozent, um die der Boost gerade alles schneller macht, was die Fabrik von p tut */
+  plus(p: number) {
+    return this.boostet(p) ? MISSION.boost : 0;
+  }
+
+  /** ganze Zählschritte dieses Ticks: mit Boost ab und zu zwei, im Mittel genau so viel mehr */
+  zaehltakte(p: number) {
+    const b = this.plus(p);
+    return 1 + Math.floor(((this.tick + 1) * b) / 100) - Math.floor((this.tick * b) / 100);
+  }
+
   /** höchste erforschte Stufe */
   stufe(p: number) {
     return 1 + this.seiten[p].forschung.stufe;

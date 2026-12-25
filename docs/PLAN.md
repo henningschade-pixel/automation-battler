@@ -62,7 +62,7 @@ Fünf befristete Wettrennen für alle Seiten dieselben; jede hat beim Start die 
 
 - Die erste beginnt nach 4 Minuten und ist 7 Minuten offen. Die nächste kommt 1 Minute, nachdem sie verfallen oder der Boost des Siegers abgelaufen ist (Henning: Pause, nie während des Boosts).
 - Gefragt ist eine Form außerhalb der Stufenfolge: die Vorstufe der Partie mit einem anderen Schritt, nur mit Geräten, die auf dieser Stufe frei sind.
-- Wer im Team zuerst genug Stück an den Vortex liefert (je nach Stufe 100, 60, 40, 20, 10), ist 3 Minuten lang 20 % schneller: Extraktoren, Bänder, Maschinen. Frontposten verbrauchen nicht schneller.
+- Wer im Team zuerst genug Stück an den Vortex liefert (je nach Stufe 100, 60, 40, 20, 10), bekommt 1 Minute lang +25 % auf die ganze Fabrik (Henning: kurz und kräftig, für Durchbrüche): Extraktoren, Bänder, Maschinen, Frontposten (verbrauchen schneller, drücken entsprechend stärker, bauen ihren Druck schneller auf).
 - Ein Stück bringt die Vortex-Punkte seiner Stufe. Nach dem Ende schluckt der Vortex die Form ohne Punkte, damit Reste kein Band verstopfen.
 - Die KI nimmt teil: Sie baut eine Zusatzlinie und reißt sie danach ab.
 

@@ -103,7 +103,21 @@ describe('Missionen', () => {
     return { band, extraktor };
   }
 
-  it('der Boost macht Bänder und Maschinen um ein Fünftel schneller', () => {
+  it('mit Boost verbrauchen Frontposten schneller und drücken stärker', () => {
+    const lauf = (boost: boolean) => {
+      const s = leer();
+      const b = baue(s, 'posten', 40, 40);
+      b.uebung = 1;
+      if (boost) s.boost[0] = 1e9;
+      for (let i = 0; i < 400; i++) s.schritt();
+      return b;
+    };
+    const ohne = lauf(false), mit = lauf(true);
+    expect(mit.schub / ohne.schub).toBeCloseTo(1 + MISSION.boost / 100, 1);
+    expect(mit.aufbau / ohne.aufbau).toBeCloseTo(1 + MISSION.boost / 100, 1);
+  });
+
+  it('der Boost macht Bänder und Maschinen um ein Viertel schneller', () => {
     const ohne = rate(false), mit = rate(true);
     expect(ohne.extraktor).toBeGreaterThanOrEqual(59);
     expect(mit.extraktor / ohne.extraktor).toBeCloseTo(1 + MISSION.boost / 100, 1);
