@@ -1,7 +1,7 @@
 // Zielformen je Partie: ausgeloste Bauschritte, Formen und Farben.
 import { describe, expect, it } from 'vitest';
 import { AB_STUFE, FARBE, STUFEN } from '../src/config';
-import { canon, code, parse } from '../src/sim/formen';
+import { canon, code, parse, istForm } from '../src/sim/formen';
 import { artVon, FOLGEN, grundfarben, KLASSISCH, malt, mische, stufenFarbe, stufenFormen, stufenWaren, vorkommenWare, zieheSatz } from '../src/sim/satz';
 import { Sim } from '../src/sim/sim';
 
@@ -38,7 +38,7 @@ describe('Zielformen je Partie', () => {
       formen.slice(0, 3).forEach((f) => expect(f).not.toMatch(/[CRS][^u]/));
       expect(stufenFarbe(s, 4)).toBe(s.farben[0]);
       expect([FARBE.orange, FARBE.gruen]).toContain(s.mix);
-      expect(formen[4]).toContain(`S${' rbvog'[s.mix]}`);
+      expect(formen[4]).toContain(`S${' rbyvog'[s.mix]}`);
     }
     expect(new Set(VIELE.map((s) => s.mix)).size).toBe(2);
   });
@@ -76,7 +76,7 @@ describe('Zielformen je Partie', () => {
   it('jede Folge ergibt fünf verschiedene Formen aus höchstens drei Ebenen', () => {
     for (const schritte of FOLGEN) {
       const w = stufenWaren({ ...KLASSISCH, schritte });
-      expect(w.every((n) => n > 3)).toBe(true);
+      expect(w.every(istForm)).toBe(true);
       expect(new Set(w.map(canon)).size).toBe(5);
       expect(w.every((n) => code(n).split(':').length <= 3)).toBe(true);
     }

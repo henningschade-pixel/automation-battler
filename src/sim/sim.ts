@@ -2,7 +2,7 @@
 import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingaenge, vortexEingaenge } from './anschluss';
-import { canon } from './formen';
+import { canon, istForm } from './formen';
 import { lochKarte, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
 import { kartenInhalt, kartePasst, Landkarte } from './landkarte';
 import { Auftrag, Mission, altlast, missionLiefern, missionSchritt, zieheMissionen } from './mission';
@@ -99,7 +99,7 @@ export function gueltigeTeams(t?: readonly number[]): number[] {
   return ok ? [...t] : [0, 1];
 }
 
-const filterWert = (w = 0) => (Number.isSafeInteger(w) && w > 0 ? w : 0);
+const filterWert = (w = 0) => (Number.isSafeInteger(w) && (w > 0 || istForm(w)) ? w : 0);
 
 export class Sim {
   tick = 0;

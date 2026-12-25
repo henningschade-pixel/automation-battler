@@ -6,7 +6,6 @@ import { nachbar } from './raster';
 import type { Bau, Sim } from './sim';
 import type { Werte } from './werte';
 
-const istAnstrich = (w: number) => istFarbe(w) && w !== FARBE.gelb;
 const istGrundfarbe = (w: number) => w === FARBE.rot || w === FARBE.blau || w === FARBE.gelb;
 
 type Maschine = {
@@ -18,7 +17,7 @@ const MASCHINEN: Partial<Record<Bau['art'], Maschine>> = {
   zerschneider: { eingaenge: [istForm], ergebnis: ([w]) => cut(w) }, // links Osthälfte, rechts Westhälfte
   rotor: { eingaenge: [istForm], ergebnis: ([w]) => [rotate(w)] },
   stapler: { eingaenge: [istForm, istForm], ergebnis: ([unten, oben]) => [stack(unten, oben)] },
-  faerber: { eingaenge: [istForm, istAnstrich], ergebnis: ([form, farbe]) => [paint(form, farbe)] },
+  faerber: { eingaenge: [istForm, istFarbe], ergebnis: ([form, farbe]) => [paint(form, farbe)] },
   mischer: { eingaenge: [istGrundfarbe, istGrundfarbe], ergebnis: ([a, b]) => [mische(a, b)] },
 };
 

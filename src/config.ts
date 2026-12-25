@@ -1,11 +1,10 @@
 // Alle Spielwerte des neuen Spiels. Außerhalb dieser Datei stehen keine Zahlen zum Spielgleichgewicht.
 
 /**
- * Farben als Ware und, außer Gelb, als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts.
- * Rot, Blau und Gelb sind Grundfarben aus Vorkommen und mischen subtraktiv wie im Malkasten (Henning, 25.12.2026).
- * Gelb allein färbt nicht: es wird immer gemischt.
+ * Farben als Ware und als Anstrich eines Viertels (0 = ungefärbt), siehe sim/formen.ts.
+ * Rot, Blau und Gelb sind Grundfarben aus Vorkommen, färben direkt und mischen subtraktiv wie im Malkasten (Henning, 25.12.2026).
  */
-export const FARBE = { ohne: 0, rot: 1, blau: 2, violett: 3, orange: 4, gruen: 5, gelb: 6 } as const;
+export const FARBE = { ohne: 0, rot: 1, blau: 2, gelb: 3, violett: 4, orange: 5, gruen: 6 } as const;
 /** Mischer: diese zwei Grundfarben ergeben die dritte Zahl; zweimal dieselbe Farbe bleibt, wie sie ist */
 export const MISCHUNGEN = [
   [FARBE.rot, FARBE.blau, FARBE.violett],
