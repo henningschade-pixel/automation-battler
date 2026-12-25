@@ -32,6 +32,18 @@ describe('KI-Gegner', () => {
     expect(s.seiten[1].geliefert[1]).toBeGreaterThan(0);
   });
 
+  it('baut auf Stufe 1 nur ein Band je Linie, ohne sich zu teilen und wieder zu treffen', { timeout: 60000 }, async () => {
+    const s = new Sim(1), ki = new KI(0, 'normal') as any;
+    await spiele(s, [ki], MINUTE);
+    const erste = ki.linien.map((l: any) => l.module[0]);
+    expect(erste.length).toBeGreaterThan(0);
+    for (const m of erste) {
+      expect(m.befehle.filter((c: { art?: string }) => c.art === 'verteiler').length).toBe(1);
+      expect(m.breite).toBeGreaterThan(1); // die Breite bleibt: mehrere Extraktoren auf dem einen Band
+      expect(m.zuleitungen.length).toBe(m.breite);
+    }
+  });
+
   it('gräbt nur unter echten Hindernissen und ebnet verwaiste Brücken ein', () => {
     const s = new Sim(1), ki = new KI(0, 'normal') as any;
     s.seiten[0].forschung.tunnel = 1; // ohne Ausbau gäbe es keine Brücken
