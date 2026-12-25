@@ -1,5 +1,5 @@
 // Extraktor, Zerschneider, Rotor, Stapler, Färber.
-import { FARBE, FOERDER_PLUS, MASCHINEN_PLUS, MISSION } from '../config';
+import { FARBE, FOERDER_PLUS, MASCHINEN_PLUS } from '../config';
 import { cut, istFarbe, istForm, paint, rotate, stack } from './formen';
 import { mische } from './satz';
 import { nachbar } from './raster';
@@ -44,7 +44,7 @@ export function maschinenFertig(s: Sim) {
     const brauch = s.werte.takt[b.art] * 100;
     const f = s.seiten[b.p].forschung;
     const tempo = 100 + (b.art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine);
-    b.fortschritt += s.boostet(b.p) ? Math.floor((tempo * (100 + MISSION.boost)) / 100) : tempo;
+    b.fortschritt += Math.floor((tempo * (100 + s.plus(b.p))) / 100);
     if (b.fortschritt < brauch) continue;
     b.fortschritt -= brauch; // Rest zählt für den nächsten Takt, damit die Rate genau stimmt
     const aus = MASCHINEN[b.art]!.ergebnis(b.arbeit);

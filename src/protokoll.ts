@@ -77,7 +77,7 @@ export interface Auswertung {
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[]; missionen: ({ satz: Satz; ware: number } | null)[] }
+  | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[]; missionen: boolean }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';
@@ -104,7 +104,7 @@ export type VonWorker =
       sieg: Sieg;
       ich: number; // eigene Seite
       /** laufende Mission, Boost je Team und wie lange noch (Ticks) */
-      auftrag: { nr: number; rest: number; stand: number[] } | null;
+      auftrag: { nr: number; stufe: number; ware: number; rest: number; stand: number[] } | null;
       boost: number[];
       gewonnen: number[];
       auswertung: Auswertung | null; // erst nach Spielende

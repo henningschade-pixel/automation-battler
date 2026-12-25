@@ -73,6 +73,8 @@ export function postenSchritt(s: Sim) {
   for (const b of s.bauten.values()) {
     if (b.art !== 'posten') continue;
     const tempo = s.seiten[b.p].forschung.frontTempo;
+    // mit Boost verbraucht der Posten schneller und drückt entsprechend stärker (Henning: Durchbrüche)
+    const takt = Math.floor((FRONTPOSTEN_TAKT[tempo] * 100) / (100 + s.plus(b.p)));
     if (b.brennt > 0) b.brennt--;
     if (!b.brennt) {
       let stufe = b.uebung;
@@ -81,11 +83,11 @@ export function postenSchritt(s: Sim) {
         b.vorrat.splice(b.vorrat.indexOf(stufe), 1);
       }
       b.kraft = stufe ? STUFEN[stufe - 1].wert : 0;
-      if (stufe) b.brennt = FRONTPOSTEN_TAKT[tempo];
+      if (stufe) b.brennt = takt;
     }
-    if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau++;
+    if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau = Math.min(FRONTPOSTEN.aufbau, b.aufbau + s.zaehltakte(b.p));
     // wer doppelt so schnell verbraucht, drückt doppelt so stark
-    const ziel = Math.trunc((1000 * b.kraft * FRONTPOSTEN_TAKT[0]) / FRONTPOSTEN_TAKT[tempo]);
+    const ziel = Math.trunc((1000 * b.kraft * FRONTPOSTEN_TAKT[0]) / takt);
     // ausgebautes Tempo ohne genug Nachschub liefe stoßweise: geglättet zählt nur, was wirklich verbraucht wird
     b.schub += tempo ? Math.trunc((ziel - b.schub) / 32) : ziel - b.schub;
   }

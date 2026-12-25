@@ -83,7 +83,8 @@ let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
 let satz: Satz = KLASSISCH;
-let missionen: Extract<VonWorker, { t: 'karte' }>['missionen'] = []; // je Stufe eine, leer ohne Missionen
+let missionen = false; // läuft die Partie mit Missionen?
+let missionsWare = 0; // Form der laufenden, für die Filterwahl
 let werte: Werte = STANDARD; // Takte der laufenden Partie
 let zielText = '';
 let forschText = '';
@@ -771,18 +772,18 @@ let sieger: number[] = []; // zuletzt gesehene Gewinner
 /** Tafel links unter den Zielformen: laufende Mission und wer gerade schneller ist */
 function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
   const el = $('mission');
-  el.hidden = !missionen.length;
+  el.hidden = !missionen;
   if (el.hidden) return;
   const liste = teamListe(), farbe = (t: number) => karte.farben.team[t].farbe;
   const a = m.auftrag;
   const boost = liste.filter((t) => m.boost[t] > 0).map((t) => ({ t, rest: uhr(m.boost[t]) }));
-  const bild = a ? missionen[a.nr]!.ware : 0;
+  const bild = a?.ware ?? 0;
   // die Namen kommen von den Mitspielern: nur als Text einsetzen
   const zeilen = [
-    ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.nr]}`, klasse: '' })) : []),
-    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % Tempo ${rest}`, klasse: 'boost' })),
+    ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.stufe - 1]}`, klasse: '' })) : []),
+    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % ${rest}`, klasse: 'boost' })),
   ];
-  const preis = `Wer zuerst fertig ist, ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller.`;
+  const preis = `Wer zuerst fertig ist, bekommt ${MISSION.dauer === 1200 ? 'eine Minute' : `${MISSION.dauer / 1200} Minuten`} lang +${MISSION.boost} % auf alles.`;
   const html = `${bild ? warenBild(bild, 34) : ''}<div>${a ? `<b>Mission ${a.nr + 1} · ${uhr(a.rest)}</b>` : ''}<div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
   const texte = zeilen.map((z) => z.text(teamName(z.t)));
   el.hidden = !a && !boost.length; // zwischen zwei Missionen steht hier nichts (Henning: kein Countdown)
@@ -794,10 +795,11 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
   if (a && a.nr !== laufend) {
     if (laufend >= -1 && m.tick > 1) toast(`Mission ${a.nr + 1} läuft: ${preis}`);
     laufend = a.nr;
+    missionsWare = a.ware;
     baueFilterwahl(); // die Missionsform lässt sich filtern
   }
   m.gewonnen.forEach((t, i) => {
-    if (t >= 0 && sieger[i] === -1) toast(`${teamName(t)}: Mission ${i + 1} geschafft, +${MISSION.boost} % Tempo.`);
+    if (t >= 0 && sieger[i] === -1) toast(`${teamName(t)}: Mission ${i + 1} geschafft, +${MISSION.boost} % auf alles.`);
   });
   sieger = m.gewonnen;
 }
@@ -865,9 +867,9 @@ function zeigeAb() {
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, satz.mix, ...(missionen[laufend] ? [missionen[laufend]!.ware] : [])]
+  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, satz.mix, ...(missionsWare ? [missionsWare] : [])]
     .filter((w, i, alle) => alle.indexOf(w) === i); // Stufe 1 ist eine Grundform: nur einmal zeigen
-  const mission = missionen[laufend]?.ware;
+  const mission = missionsWare;
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
   $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')
     + waren.map((w, i) => knopf(w, i < 5 ? `Nur Stufe ${i + 1}` : w === mission ? 'Nur die Missionsform' : `Nur ${vorkommenName(w)}`, warenBild(w, 24) + (i < 5 ? i + 1 : ''))).join('');
@@ -1180,6 +1182,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     gehoert = null;
     zeigeNamen();
     missionen = m.missionen;
+    missionsWare = 0;
     missionText = '';
     laufend = -1;
     sieger = [];
