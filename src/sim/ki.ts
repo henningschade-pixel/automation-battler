@@ -463,7 +463,10 @@ export class KI {
       // erst einmal ein einzelner Grundriss
       const ohneBruecken = !s.seiten[this.p].forschung.tunnel && basis.eingaenge.length > 1;
       if (ohneBruecken && breite > 1) continue;
-      const m = this.setzeBlock(s, stufe, satz, vor, ohneBruecken ? basis : parallel(basis, breite), breite, anker, sperre);
+      // ohne Maschine (Stufe 1) gibt es nichts nebeneinanderzustellen: die Breite sind nur mehr Extraktoren auf dem
+      // einen Band. parallel() würde das Band bloß teilen und wieder zusammenführen
+      const roh = basis.teile.every((q) => !s.werte.takt[q.art]);
+      const m = this.setzeBlock(s, stufe, satz, vor, roh || ohneBruecken ? basis : parallel(basis, breite), breite, anker, sperre);
       if (m) return m;
     }
     return null;
