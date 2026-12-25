@@ -740,17 +740,6 @@ function zeigeForschung() {
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
 
-/** Bauschritte zur Mission in der Rezeptkarte */
-function zeigeMissionsRezept(nr: number) {
-  const el = $('rezeptkarte'), m = missionen[nr]!, zu = !el.hidden && el.dataset.stufe === `m${nr}`;
-  zeigeRezept(-1);
-  if (zu) return;
-  el.hidden = false;
-  el.dataset.stufe = `m${nr}`;
-  $('forschung').hidden = true;
-  el.innerHTML = `${warenBild(m.ware, 56)}<div><b>Mission ${nr + 1}</b>${rezepte(m.satz)[nr].replace(`ist Stufe ${nr + 1}`, 'ist die Missionsform').replace(`Das ist Stufe ${nr + 1}`, 'Das ist die Missionsform')}<small>An den Vortex liefern. Vortex-Punkte wie Stufe ${nr + 1}.</small></div>`;
-}
-
 // ---------- Missionen ----------
 const uhr = (ticks: number) => { const s = Math.ceil(ticks / 20); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 let missionText = '';
@@ -766,22 +755,21 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
   const nr = Math.max(0, naechste);
   const boost = liste.filter((t) => m.boost[t] > 0).map((t) => ({ t, rest: uhr(m.boost[t]) }));
   const bild = a ? missionen[a.nr]!.ware : 0;
-  const titel = a ? `Mission ${a.nr + 1}: ${MISSION.stueck[a.nr]} Stück an den Vortex · noch ${uhr(a.rest)}`
-    : nr < missionen.length && missionen[nr] ? `Mission ${nr + 1} beginnt in ${uhr(MISSION.erste + nr * MISSION.abstand - m.tick)}`
+  const titel = a ? `Mission ${a.nr + 1} · ${uhr(a.rest)}`
+    : nr < missionen.length && missionen[nr] ? `Mission ${nr + 1} in ${uhr(MISSION.erste + nr * MISSION.abstand - m.tick)}`
       : 'Keine weitere Mission';
   // die Namen kommen von den Mitspielern: nur als Text einsetzen
   const zeilen = [
     ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.nr]}`, klasse: '' })) : []),
-    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % Tempo, noch ${rest}`, klasse: 'boost' })),
+    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % Tempo ${rest}`, klasse: 'boost' })),
   ];
   const preis = `Wer zuerst fertig ist, ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller.`;
-  const html = `${bild ? `<button title="So entsteht sie">${warenBild(bild, 34)}</button>` : ''}<div><b>${titel}</b><div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div>${a || !boost.length ? `<small>${preis}</small>` : ''}</div>`;
+  const html = `${bild ? warenBild(bild, 34) : ''}<div><b>${titel}</b><div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
   const texte = zeilen.map((z) => z.text(teamName(z.t)));
   if (html + texte !== missionText) {
     missionText = html + texte;
     el.innerHTML = html;
     el.querySelectorAll('.stand span').forEach((s, i) => (s.textContent = texte[i]));
-    if (a) el.querySelector('button')!.addEventListener('click', () => zeigeMissionsRezept(a.nr));
   }
   if (a && a.nr !== laufend) {
     if (laufend >= -1 && m.tick > 1) toast(`Mission ${a.nr + 1} läuft: ${preis}`);
