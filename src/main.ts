@@ -2,7 +2,7 @@
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import './stil.css';
-import { FORSCHUNG, Forschung, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
+import { FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart } from './ansicht/auswahl';
@@ -83,6 +83,7 @@ let infoId = 0;
 let info: InfoBild | null = null;
 let tempo = 1;
 let satz: Satz = KLASSISCH;
+let missionen: Extract<VonWorker, { t: 'karte' }>['missionen'] = []; // je Stufe eine, leer ohne Missionen
 let werte: Werte = STANDARD; // Takte der laufenden Partie
 let zielText = '';
 let forschText = '';
@@ -739,6 +740,60 @@ function zeigeForschung() {
   $('ziele').querySelectorAll('button').forEach((k, i) => k.classList.toggle('gesperrt', i >= stand.stufe));
 }
 
+/** Bauschritte zur Mission in der Rezeptkarte */
+function zeigeMissionsRezept(nr: number) {
+  const el = $('rezeptkarte'), m = missionen[nr]!, zu = !el.hidden && el.dataset.stufe === `m${nr}`;
+  zeigeRezept(-1);
+  if (zu) return;
+  el.hidden = false;
+  el.dataset.stufe = `m${nr}`;
+  $('forschung').hidden = true;
+  el.innerHTML = `${warenBild(m.ware, 56)}<div><b>Mission ${nr + 1}</b>${rezepte(m.satz)[nr].replace(`ist Stufe ${nr + 1}`, 'ist die Missionsform').replace(`Das ist Stufe ${nr + 1}`, 'Das ist die Missionsform')}<small>An den Vortex liefern. Vortex-Punkte wie Stufe ${nr + 1}.</small></div>`;
+}
+
+// ---------- Missionen ----------
+const uhr = (ticks: number) => { const s = Math.ceil(ticks / 20); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+let missionText = '';
+let laufend = -1; // Nummer der angezeigten Mission
+let sieger: number[] = []; // zuletzt gesehene Gewinner
+/** Tafel unter der Frontanzeige: laufende oder nächste Mission und wer gerade schneller ist */
+function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
+  const el = $('mission');
+  el.hidden = !missionen.length;
+  if (el.hidden) return;
+  const liste = teamListe(), farbe = (t: number) => karte.farben.team[t].farbe;
+  const a = m.auftrag, naechste = Math.floor((m.tick - MISSION.erste + MISSION.abstand - 1) / MISSION.abstand);
+  const nr = Math.max(0, naechste);
+  const boost = liste.filter((t) => m.boost[t] > 0).map((t) => ({ t, rest: uhr(m.boost[t]) }));
+  const bild = a ? missionen[a.nr]!.ware : 0;
+  const titel = a ? `Mission ${a.nr + 1}: ${MISSION.stueck[a.nr]} Stück an den Vortex · noch ${uhr(a.rest)}`
+    : nr < missionen.length && missionen[nr] ? `Mission ${nr + 1} beginnt in ${uhr(MISSION.erste + nr * MISSION.abstand - m.tick)}`
+      : 'Keine weitere Mission';
+  // die Namen kommen von den Mitspielern: nur als Text einsetzen
+  const zeilen = [
+    ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck[a.nr]}`, klasse: '' })) : []),
+    ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % Tempo, noch ${rest}`, klasse: 'boost' })),
+  ];
+  const preis = `Wer zuerst fertig ist, ist ${MISSION.dauer / 1200} Minuten lang ${MISSION.boost} % schneller.`;
+  const html = `${bild ? `<button title="So entsteht sie">${warenBild(bild, 34)}</button>` : ''}<div><b>${titel}</b><div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div>${a || !boost.length ? `<small>${preis}</small>` : ''}</div>`;
+  const texte = zeilen.map((z) => z.text(teamName(z.t)));
+  if (html + texte !== missionText) {
+    missionText = html + texte;
+    el.innerHTML = html;
+    el.querySelectorAll('.stand span').forEach((s, i) => (s.textContent = texte[i]));
+    if (a) el.querySelector('button')!.addEventListener('click', () => zeigeMissionsRezept(a.nr));
+  }
+  if (a && a.nr !== laufend) {
+    if (laufend >= -1 && m.tick > 1) toast(`Mission ${a.nr + 1} läuft: ${preis}`);
+    laufend = a.nr;
+    baueFilterwahl(); // die Missionsform lässt sich filtern
+  }
+  m.gewonnen.forEach((t, i) => {
+    if (t >= 0 && sieger[i] === -1) toast(`${teamName(t)}: Mission ${i + 1} geschafft, +${MISSION.boost} % Tempo.`);
+  });
+  sieger = m.gewonnen;
+}
+
 /** Bauschritte zur angeklickten Zielform, -1 schließt */
 function zeigeRezept(i: number) {
   const el = $('rezeptkarte'), zu = i < 0 || (!el.hidden && el.dataset.stufe === String(i));
@@ -802,7 +857,7 @@ function zeigeAb() {
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix];
+  const waren = [...stufenFormen(satz).map(parse), ...(missionen[laufend] ? [missionen[laufend]!.ware] : []), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, stufenFarbe(satz, 4), satz.mix];
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;
   $('filterwahl').innerHTML = '<span>Durchlassen:</span>' + knopf(0, 'Jede Zielform, die gerade zählt', 'Zielformen')
     + waren.map((w, i) => knopf(w, i < 5 ? `Nur Stufe ${i + 1}` : `Nur ${vorkommenName(w)}`, warenBild(w, 24) + (i < 5 ? i + 1 : ''))).join('');
@@ -1113,6 +1168,10 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     horcher.neu();
     gehoert = null;
     zeigeNamen();
+    missionen = m.missionen;
+    missionText = '';
+    laufend = -1;
+    sieger = [];
     baueZiele(m.satz);
     if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);
   }
@@ -1144,6 +1203,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     const s = Math.floor(m.tick / 20);
     zeigeUhr(s, m.sieg);
     zeigeAnteil(m.herr, m.sieg);
+    zeigeMission(m);
     if (m.sieger >= 0 && !beendet) {
       beendet = true;
       const zu = zuschaut(), gewonnen = m.sieger === teams[ich];

@@ -56,6 +56,16 @@ Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jed
 - Am Vortex und am Frontposten ist jede Form gleich viel wert und verdoppelt sich je Stufe: 1, 2, 4, 8, 16 (Henning, 25.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
+### Missionen (Henning, 25.12.2026)
+
+Fünf befristete Wettrennen, Stufe 1 bis 5, für alle Seiten dieselben (`src/sim/mission.ts`, Werte in `MISSION`).
+
+- Die erste beginnt nach 4 Minuten, dann alle 7 Minuten; jede läuft, bis die nächste kommt.
+- Gefragt ist eine Form außerhalb der Stufenfolge: die Vorstufe der Partie mit einem anderen Schritt, nur mit Geräten, die auf dieser Stufe frei sind.
+- Wer im Team zuerst genug Stück an den Vortex liefert (30, 30, 30, 25, 20), ist 5 Minuten lang 20 % schneller: Extraktoren, Bänder, Maschinen. Frontposten verbrauchen nicht schneller.
+- Ein Stück bringt die Vortex-Punkte seiner Stufe. Nach dem Ende schluckt der Vortex die Form ohne Punkte, damit Reste kein Band verstopfen.
+- Die KI nimmt teil: Sie baut eine Zusatzlinie und reißt sie danach ab.
+
 ### Gebäude
 
 Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links“ und „rechts“ gelten in Blickrichtung. Zerschneider, Stapler, Färber und Mischer sind zwei Felder breit und ein Feld tief.

@@ -1,11 +1,12 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, STARTFARBE, MAX_SPIELER, KARTE4, POSTEN_MAX } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, STARTFARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingang, vortexEingaenge } from './anschluss';
 import { canon } from './formen';
 import { drehbilder, lochKarte, startFarbe, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
 import { gegenstuecke, kartenInhalt, kartePasst, Landkarte } from './landkarte';
 import { abStufe } from './bauplan';
+import { Auftrag, Mission, altlast, missionLiefern, missionSchritt, zieheMissionen } from './mission';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
 import { Art, DX, DY, felder, gegen, H, inKarte, richtung, setzeMasse, W } from './raster';
 import { bauverbot } from './regeln';
@@ -82,6 +83,7 @@ export interface Optionen {
   frei?: boolean; // Werkbank: kein Gebiet, alles freigeschaltet (Tests und Lasttest)
   uebung?: boolean; // Seite 1 ist der Übungsgegner
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
+  missionen?: boolean; // Missionen im Lauf der Partie; ohne Angabe wie wechselnd
   raten?: RatenOption; // zufällige oder eigene Takte und Farbmenge (Spieloption), sonst Standard
   karte?: Landkarte; // Karte statt der eingebauten: mit zwei Vortexen zu zweit, mit vier für zwei gegen zwei
   /** Team je Spieler; die Länge ist die Spielerzahl. Ohne Angabe zwei Spieler gegeneinander */
@@ -128,6 +130,11 @@ export class Sim {
   readonly satz: Satz;
   readonly werte: Werte;
   private readonly ziele: number[];
+  /** je Stufe eine; leer, wenn die Partie ohne läuft */
+  readonly missionen: (Mission | null)[];
+  auftrag: Auftrag | null = null; // die laufende
+  gewonnen = [-1, -1, -1, -1, -1]; // Siegerteam je Mission
+  boost = [0, 0, 0, 0]; // je Team: Tick, bis zu dem es schneller ist
   /** ab welcher Stufe es welches Gebäude gibt */
   readonly abStufe: Partial<Record<Art, number>>;
 
@@ -177,6 +184,7 @@ export class Sim {
       }
     }
     this.ziele = stufenWaren(this.satz);
+    this.missionen = (opt.missionen ?? !!opt.wechselnd) ? zieheMissionen(seed, this.satz) : [];
     this.abStufe = abStufe(this.satz);
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
     for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);
@@ -221,6 +229,11 @@ export class Sim {
     return this.eingaenge(b).some((e) => e.f === f && e.d === d);
   }
 
+
+  /** hat das Team von p gerade den Boost einer Mission? */
+  boostet(p: number) {
+    return this.boost[this.teams[p]] > this.tick;
+  }
 
   /** höchste erforschte Stufe */
   stufe(p: number) {
@@ -399,8 +412,14 @@ export class Sim {
         return true;
       }
       case 'vortex': {
+        if (!this.istEingang(b, f, d)) return false;
         const stufe = this.zaehlt(p, ware);
-        if (!stufe || !this.istEingang(b, f, d)) return false;
+        const nr = this.auftrag?.nr;
+        if (!stufe) { // eine Missionsform bringt die Punkte ihrer Stufe, zählt aber nicht als Zielform
+          if (!missionLiefern(this, p, ware)) return altlast(this, ware);
+          this.seiten[p].punkte += STUFEN[nr!].wert;
+          return true;
+        }
         this.seiten[p].punkte += STUFEN[stufe - 1].wert;
         this.seiten[p].geliefert[stufe - 1]++;
         return true;
@@ -447,6 +466,7 @@ export class Sim {
     const befehle = this.befehle;
     this.befehle = [];
     for (const c of befehle) this.anwenden(c);
+    missionSchritt(this);
     maschinenFertig(this);
     transportSchritt(this);
     tunnelAusgeben(this);
@@ -483,6 +503,9 @@ export class Sim {
     this.gebiet.herr.forEach(add);
     this.gebiet.anspruch.forEach(add);
     add(this.sieger);
+    this.boost.forEach(add);
+    this.gewonnen.forEach(add);
+    if (this.auftrag) { add(this.auftrag.nr); add(this.auftrag.ware); add(this.auftrag.bis); liste(this.auftrag.stand); }
     return h >>> 0;
   }
 }
