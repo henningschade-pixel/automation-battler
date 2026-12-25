@@ -35,24 +35,26 @@ Jede Stufe enthält die vorige vollständig. Eine alte Fertigungslinie wird desh
 
 **Jede Partie lost Formen, Farben und Bauschritte neu aus** (`src/sim/satz.ts`; Henning, 23.12.2026), für beide Seiten dieselben. Regeln seit dem 25.12.2026 (Henning):
 
-- Jede Stufe bringt genau einen Schritt dazu. Ob zuerst die Form oder die Farbe kommt, ist offen, auch schon auf Stufe 1 (Hälfte, Viertel oder ganze Form gefärbt). Ein gefärbtes Stück wird erst gestapelt, wenn das Färben schon da ist.
-- Stufe 1 bis 3 gehen nur mit Vorräten nahe der eigenen Basis. Färbt Stufe 1 oder 2, liegt ein Vorkommen der nahen Farbe schon im Startgebiet.
-- Stufe 4 mischt Violett (Rot und Blau, eines davon an der Mittellinie).
-- Stufe 5 nimmt den Stern aus der Kartenmitte in Gelb oder Türkis (Grün mit Rot oder Blau).
-- Stapler und Färber gibt es ab der ersten Stufe, die sie braucht, den Mischer ab Stufe 4. Keine Zielform verlangt ein Gerät, das auf ihrer Stufe noch nicht frei ist.
+- Jede Stufe bringt genau ein neues Gerät dazu (Henning, 25.12.2026):
+  1. Kreis oder Quadrat, wie sie aus dem Vorkommen kommen (Extraktor und Band).
+  2. Zerschneider und Rotor: die Vorstufe halbieren oder vierteln.
+  3. Stapler: ein Viertel, eine Hälfte, ein Dreiviertel oder eine ganze Form dazu.
+  4. Färber: die oberste Ebene in der nahen Grundfarbe.
+  5. Mischer: den Stern aus der Kartenmitte in Gelb oder Türkis aufsetzen (Grün mit Rot oder Blau).
+- Je Partie ausgelost: Kreis oder Quadrat, der Schnitt auf Stufe 2, das Stück auf Stufe 3, Rot oder Blau und die Mischfarbe.
 
 Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jeden Satz.
 
 | Stufe | Form | Neuer Schritt | Rohstoff je Stück | Wert (Druckfaktor und Forschungspunkte) |
 |---|---|---|---|---|
-| 1 | `CuCu----` | Kreis zerschneiden | 0,5 | 1 |
-| 2 | `CuCuRuRu` | halbes Quadrat dazustapeln | 1 | 2 |
-| 3 | `CrCrRrRr` | rot färben | 2 | 4 |
-| 4 | `CrCrRrRr:--CvCv--` | halben violetten Kreis drehen und als zweite Ebene stapeln | 3 | 8 |
-| 5 | `CrCrRrRr:--CvCv--:SySySySy` | ganzen gelben Stern als dritte Ebene stapeln | 5 | 16 |
+| 1 | `CuCuCuCu` | Kreis fördern | 1 Kreis | 1 |
+| 2 | `CuCu----` | zerschneiden | 1 Kreis | 2 |
+| 3 | `CuCuRuRu` | halbes Quadrat stapeln | + 1 Quadrat | 4 |
+| 4 | `CrCrRrRr` | rot färben | + Farbe Rot | 8 |
+| 5 | `CrCrRrRr:SySySySy` | gelben Stern stapeln | + 1 Stern, Rot und Grün | 16 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
-- Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: In Stufe 4 sitzt der violette Halbkreis quer über der Naht.
+- Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: Ein halber Kreis bleibt in jeder Lage derselbe halbe Kreis.
 - Am Vortex und am Frontposten ist jede Form gleich viel wert und verdoppelt sich je Stufe: 1, 2, 4, 8, 16 (Henning, 25.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
@@ -129,10 +131,10 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
-| Stufe 2 | Form 2 | 50 |
-| Stufe 3 | Form 3 | 150 |
-| Stufe 4 | Mischer, Form 4 | 400 |
-| Stufe 5 | Form 5 | 800 |
+| Stufe 2 | Zerschneider, Rotor, Form 2 | 50 |
+| Stufe 3 | Stapler, Form 3 | 150 |
+| Stufe 4 | Färber, Form 4 | 400 |
+| Stufe 5 | Mischer, Form 5 | 800 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 25, 50, 200, 600 |
 | Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 75, 345, 525, 2.000 |
 | Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 100, 250, 500, 1.000 |
@@ -140,7 +142,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 100, 250, 500, 1.000 |
 | Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 100, 250, 500, 1.000 |
 
-Zu Beginn verfügbar sind Extraktor, Zerschneider, Rotor, Frontposten und alle Transportteile; Stapler und Färber richten sich nach den Zielformen der Partie. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
+Zu Beginn verfügbar sind Extraktor, Frontposten und alle Transportteile; die Maschinen kommen mit ihren Stufen. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
 
 ### Karte
 
@@ -148,9 +150,9 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 | Vorkommen | Lage | Extraktoren | Reicht für |
 |---|---|---|---|
-| Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | gut 30 (8 Bänder) | Stufe 1 und 2 |
-| Rot | eigene Hälfte, weiter vorn an der Front | 13 (3 Bänder) | Stufe 3 |
-| Blau | nahe der Mittellinie, umkämpft | 10 (2 Bänder) | Stufe 4 |
+| Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | gut 30 (8 Bänder) | Stufe 1 bis 3 |
+| Rot | eigene Hälfte, weiter vorn an der Front | 13 (3 Bänder) | Stufe 4 und 5 |
+| Blau | nahe der Mittellinie, umkämpft | 10 (2 Bänder) | Stufe 5 |
 | Stern, Grün | Kartenmitte, umkämpft | 4 (1 Band) | Stufe 5 |
 
 **Höhere Stufe, weniger Ausgänge (Henning, 23.12.2026):** Es gibt keine feste Obergrenze. Die Rohstoffe sind so bemessen, dass sich auf Stufe 5 nur ein Ausgang rechnet: Jedes Stück braucht eine Farbe aus der Kartenmitte, und dort passen nur vier Extraktoren hin.

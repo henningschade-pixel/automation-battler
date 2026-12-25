@@ -1,9 +1,8 @@
 // Zielformen je Partie: ausgeloste Bauschritte, Formen und Farben.
 import { describe, expect, it } from 'vitest';
-import { FARBE, STUFEN } from '../src/config';
+import { AB_STUFE, FARBE, STUFEN } from '../src/config';
 import { canon, code, parse } from '../src/sim/formen';
 import { artVon, FOLGEN, grundfarben, KLASSISCH, malt, mische, stufenFarbe, stufenFormen, stufenWaren, vorkommenWare, zieheSatz } from '../src/sim/satz';
-import { abStufe } from '../src/sim/bauplan';
 import { Sim } from '../src/sim/sim';
 
 const VIELE = Array.from({ length: 500 }, (_, i) => zieheSatz(i * 977 + 1));
@@ -16,8 +15,8 @@ describe('Zielformen je Partie', () => {
 
   it('gleicher Startwert, gleiche Formen; die Partien unterscheiden sich auch im Aufbau', () => {
     expect(zieheSatz(7)).toEqual(zieheSatz(7));
-    expect(new Set(VIELE.map((s) => s.schritte.map((q) => q.bau).join())).size).toBeGreaterThan(100);
-    for (let i = 0; i < 5; i++) expect(new Set(VIELE.map((s) => s.schritte[i].bau)).size, `Stufe ${i + 1}`).toBeGreaterThan(1);
+    expect(new Set(VIELE.map((s) => s.schritte.map((q) => q.bau).join())).size).toBeGreaterThan(50);
+    for (const s of VIELE) expect(s.schritte.map(artVon)).toEqual(['roh', expect.stringMatching(/halb|viertel/), expect.anything(), 'faerben', expect.anything()]);
   });
 
   it('Kreis und Quadrat bleiben Grundformen, der Stern kommt erst auf Stufe 5', () => {
@@ -32,13 +31,12 @@ describe('Zielformen je Partie', () => {
     }
   });
 
-  it('Stufe 1 bis 3 färben nur mit der nahen Farbe, 4 bringt Violett, 5 eine Grünmischung', () => {
-    const erlaubt = (s: (typeof VIELE)[number], i: number) => ['u', ...[1, 2, 3, 4, 5].slice(0, i + 1).map((n) => ' rbvyc'[stufenFarbe(s, n)])];
+  it('gefärbt wird erst ab Stufe 4 mit der nahen Farbe, 5 bringt eine Grünmischung', () => {
     for (const s of VIELE) {
       const formen = stufenFormen(s);
-      formen.forEach((f, i) => { for (const [, farbe] of f.matchAll(/[CRS]([urbvyc])/g)) expect(erlaubt(s, i)).toContain(farbe); });
-      expect(stufenFarbe(s, 3)).toBe(s.farben[0]);
-      expect(formen[3]).toMatch(/[CR]v/);
+      expect(s.schritte.findIndex(malt)).toBe(3);
+      formen.slice(0, 3).forEach((f) => expect(f).not.toMatch(/[CRS][^u]/));
+      expect(stufenFarbe(s, 4)).toBe(s.farben[0]);
       expect([FARBE.gelb, FARBE.tuerkis]).toContain(s.mix);
       expect(formen[4]).toContain(`S${' rbvyc'[s.mix]}`);
     }
@@ -47,58 +45,32 @@ describe('Zielformen je Partie', () => {
 
   it('gemischt wird aus den Grundfarben der Vorkommen', () => {
     for (const s of VIELE) {
-      expect(grundfarben(s, 3)).toEqual([s.farben[0]]);
-      expect(grundfarben(s, 4).sort()).toEqual([FARBE.rot, FARBE.blau].sort());
+      expect(grundfarben(s, 4)).toEqual([s.farben[0]]);
       expect(grundfarben(s, 5)).toContain(FARBE.gruen);
-      for (const stufe of [4, 5]) expect(mische(...(grundfarben(s, stufe) as [number, number]))).toBe(stufenFarbe(s, stufe));
+      expect(mische(...(grundfarben(s, 5) as [number, number]))).toBe(stufenFarbe(s, 5));
     }
   });
 
-  it('Farbe kann vor der Form kommen, auch schon auf Stufe 1, und ist vor Stufe 4 immer da', () => {
-    for (const art of [0, 1, 2]) expect(VIELE.filter((s) => malt(s.schritte[art])).length, `Stufe ${art + 1}`).toBeGreaterThan(50);
-    for (const s of VIELE) expect(s.schritte.slice(0, 3).some(malt)).toBe(true);
+  it('je Stufe kommt ein Gerät dazu', () => {
+    expect(AB_STUFE).toEqual({ zerschneider: 2, rotor: 2, stapler: 3, faerber: 4, mischer: 5 });
+    const s = new Sim(1, { wechselnd: true });
+    expect(stufenFormen(s.satz)[0]).toMatch(/^(CuCuCuCu|RuRuRuRu)$/);
   });
 
-  it('ein gefärbtes Stück kommt erst, wenn das Färben schon da ist: je Stufe nur ein neuer Schritt', () => {
-    for (const s of VIELE)
-      s.schritte.slice(1, 3).forEach((q, i) => q.bau.endsWith('Farbig') && expect(s.schritte.slice(0, i + 1).some(malt)).toBe(true));
-  });
-
-  it('Stapler und Färber gibt es ab der Stufe, die sie zuerst braucht, den Mischer ab 4', () => {
-    expect(abStufe(KLASSISCH)).toMatchObject({ stapler: 2, faerber: 3, mischer: 4 });
-    for (const s of VIELE) {
-      expect(abStufe(s).faerber).toBe(s.schritte.findIndex(malt) + 1);
-      expect(abStufe(s).mischer).toBe(4);
+  it('Stufe 2 ist zur Hälfte ein Viertel und zur Hälfte eine Hälfte', () => {
+    for (const bau of ['halb', 'viertel']) {
+      const n = VIELE.filter((s) => s.schritte[1].bau === bau).length;
+      expect(n, bau).toBeGreaterThan(200);
     }
   });
 
-  it('der Anfang ist zu je einem Drittel ein Viertel, eine Hälfte oder eine gefärbte Form', () => {
-    for (const bau of ['halb', 'viertel', 'anstrich']) {
-      const n = VIELE.filter((s) => s.schritte[0].bau === bau).length;
-      expect(n, bau).toBeGreaterThan(125);
-      expect(n, bau).toBeLessThan(210);
-    }
-  });
-
-  it('kommt die Farbe früh, liegt sie im Startgebiet jeder Seite', () => {
-    let gesehen = 0;
-    for (let seed = 1; seed < 60; seed++) {
-      const s = new Sim(seed, { wechselnd: true });
-      if (!s.satz.schritte.slice(0, 2).some(malt)) continue;
-      gesehen++;
-      for (const p of [0, 1]) expect(s.vorkommen.some((w, f) => w === s.satz.farben[0] && s.eigen(p, f)), `${seed}/${p}`).toBe(true);
-    }
-    expect(gesehen).toBeGreaterThan(10);
-  });
-
-  it('Stufe 2 setzt Viertel, Hälften, Dreiviertel oder ganze Formen auf, auch über Eck und mit beiden Formen', () => {
-    const arten = VIELE.map((s) => artVon(s.schritte[1]));
+  it('Stufe 3 setzt Viertel, Hälften, Dreiviertel oder ganze Formen auf, auch über Eck und mit beiden Formen', () => {
+    const arten = VIELE.map((s) => artVon(s.schritte[2]));
     for (const art of ['viertel', 'halb', 'dreiviertel', 'ganz']) expect(arten.filter((a) => a === art).length, art).toBeGreaterThan(60);
-    const zweite = VIELE.map((s) => stufenFormen(s)[1]);
-    expect(zweite.some((f) => /^--[CR]u--[CR]u$|^[CR]u--[CR]u--$/.test(f))).toBe(true); // über Eck
-    expect(zweite.some((f) => f.length === 8 && f.split('--').length === 2)).toBe(true); // drei Viertel in einer Ebene
-    expect(zweite.some((f) => f.includes('C') && f.includes('R'))).toBe(true);
-    expect(new Set(zweite).size).toBeGreaterThan(40);
+    const dritte = VIELE.map((s) => stufenFormen(s)[2]);
+    expect(dritte.some((f) => /^--[CR]u--[CR]u$|^[CR]u--[CR]u--$/.test(f))).toBe(true); // über Eck
+    expect(dritte.some((f) => f.includes('C') && f.includes('R'))).toBe(true);
+    expect(new Set(dritte).size).toBeGreaterThan(20);
   });
 
   it('jede Folge ergibt fünf verschiedene Formen aus höchstens drei Ebenen', () => {
@@ -110,9 +82,9 @@ describe('Zielformen je Partie', () => {
     }
   });
 
-  it('keine Stufe lässt sich unbearbeitet aus einem Vorkommen liefern', () => {
+  it('ab Stufe 2 lässt sich keine Form unbearbeitet aus einem Vorkommen liefern', () => {
     const roh = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
-    for (const schritte of FOLGEN) for (const w of stufenWaren({ ...KLASSISCH, schritte })) expect(roh, code(w)).not.toContain(w);
+    for (const schritte of FOLGEN) for (const w of stufenWaren({ ...KLASSISCH, schritte }).slice(1)) expect(roh, code(w)).not.toContain(w);
   });
 
   it('die Partie nimmt ihre eigenen Formen an und zeigt passende Vorkommen', () => {

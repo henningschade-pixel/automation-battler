@@ -1,11 +1,11 @@
 // Missionen: befristete Wettrennen um Formen außerhalb der Stufenfolge (Henning, 25.12.2026). Fünf nacheinander,
 // Stufe 1 bis 5, für alle Seiten dieselben. Wer im Team zuerst genug davon an den Vortex liefert, ist eine Zeit lang
 // schneller.
-import { MISSION } from '../config';
-import { abStufe, planDerStufe } from './bauplan';
+import { AB_STUFE, MISSION } from '../config';
+import { planDerStufe } from './bauplan';
 import { canon, parse } from './formen';
 import { rng } from './rng';
-import { FOLGEN, malt, Satz, Schritt, stufenWaren } from './satz';
+import { FOLGEN, malt, Satz, Schritt, Stueck, stufenWaren } from './satz';
 import type { Sim } from './sim';
 
 export interface Mission {
@@ -24,8 +24,11 @@ export interface Auftrag {
 
 const ROH = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
 const gleich = (a: Schritt, b: Schritt) => a.bau === b.bau && a.form === b.form;
-/** Schritte, die eine Form ohne Vorstufe ergeben, mit beiden Grundformen */
-const EINFACH: Schritt[] = (['halb', 'viertel', 'anstrich'] as const).flatMap((bau) => ([0, 1] as const).map((form) => ({ bau, form })));
+/** alle Schritte, die eine Mission nehmen kann, auch solche, die auf dieser Stufe sonst nicht vorkommen */
+const ALLE: Schritt[] = [
+  ...FOLGEN.flat(),
+  ...([0, 1] as const).flatMap((form) => (['ost', 'west', 'sued', 'ganz'] as Stueck[]).flatMap((t): Schritt[] => [{ bau: t, form }, { bau: `${t}Farbig`, form }])),
+];
 
 /**
  * Je Stufe eine Form, die aus der Vorstufe der Partie mit einem anderen Schritt entsteht: so baut man sie mit
@@ -33,25 +36,23 @@ const EINFACH: Schritt[] = (['halb', 'viertel', 'anstrich'] as const).flatMap((b
  */
 export function zieheMissionen(seed: number, satz: Satz): (Mission | null)[] {
   const zufall = rng(seed ^ 0x3155);
-  const ab = abStufe(satz);
   const stufen = stufenWaren(satz).map(canon);
-  const alle = FOLGEN.flatMap((f) => f);
   return satz.schritte.map((eigener, i) => {
     const wahl: Mission[] = [];
-    // erst Schritte, wie sie auf dieser Stufe vorkommen; geht dort keiner, jeder, der sich auf die Vorstufe setzen lässt.
-    // Ganz am Anfang (noch kein Stapler) bleibt nur eine einfache Form neben der Stufenfolge
-    for (const liste of [i ? FOLGEN.filter((f) => satz.schritte.slice(0, i).every((q, k) => gleich(q, f[k]))).map((f) => f[i]) : EINFACH, alle, EINFACH]) {
+    // erst Schritte, wie sie auf dieser Stufe vorkommen; geht dort keiner, jeder, der sich auf die Vorstufe setzen lässt
+    const hier = FOLGEN.filter((f) => satz.schritte.slice(0, i).every((q, k) => gleich(q, f[k]))).map((f) => f[i]);
+    for (const liste of [hier, ALLE]) {
       const gesehen = new Set<string>();
       for (const w of liste) {
         const name = `${w.bau} ${w.form ?? ''}`;
         // ab Stufe 2 baut die Mission auf der Vorstufe auf
-        if (gesehen.has(name) || gleich(w, eigener) || (i && liste !== EINFACH && EINFACH.some((e) => e.bau === w.bau))) continue;
-        if (i > 2 && !malt(w)) continue; // ab Stufe 4 gehört die Mischfarbe dazu
+        if (gesehen.has(name) || gleich(w, eigener) || (i && w.bau === 'roh')) continue;
+        if (i > 3 && !malt(w)) continue; // auf Stufe 5 gehört die Mischfarbe dazu
         gesehen.add(name);
         const neu = { ...satz, schritte: [...satz.schritte.slice(0, i), w] };
         const ware = stufenWaren(neu)[i];
-        if (!ware || ROH.includes(ware) || stufen.includes(canon(ware))) continue;
-        if (planDerStufe(neu, i + 1).teile.some((t) => (ab[t.art] ?? 1) > i + 1)) continue;
+        if (!ware || (i && ROH.includes(ware)) || stufen.includes(canon(ware))) continue;
+        if (planDerStufe(neu, i + 1).teile.some((t) => (AB_STUFE[t.art] ?? 1) > i + 1)) continue;
         wahl.push({ satz: neu, ware });
       }
       if (wahl.length) break;

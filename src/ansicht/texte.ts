@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN } from '../config';
+import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code, istFarbe } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -51,13 +51,13 @@ const FARBWORT = ['', 'rot', 'blau', 'violett', 'gelb', 'türkis', 'grün'];
 /** Bauschritte je Stufe, für die Zielleiste */
 export function rezepte(satz: Satz): string[] {
   const { formen, schritte } = satz;
-  return schritte.map((schritt, i) => rezept(schritt, i) + (i > 2 ? ` Die Farbe entsteht im Mischer aus ${grundfarben(satz, i + 1).map((f) => FARBNAMEN[f]).join(' und ')}.` : ''));
+  return schritte.map((schritt, i) => rezept(schritt, i) + (i > 3 ? ` Die Farbe entsteht im Mischer aus ${grundfarben(satz, i + 1).map((f) => FARBNAMEN[f]).join(' und ')}.` : ''));
   function rezept({ bau, form }: Satz['schritte'][number], i: number): string {
     const typ = formen[form ?? 0], farbe = FARBWORT[stufenFarbe(satz, i + 1)], ganz = GANZ[typ], halb = HALB[typ];
     const vor = `Stufe ${i}`;
-    if (bau === 'halb') return `${ganz} fördern und zerschneiden. Die linke Ausgabe ist Stufe 1, die rechte in den Müll.`;
-    if (bau === 'viertel') return `${ganz} zerschneiden, die linke Ausgabe einmal drehen und noch einmal zerschneiden. Die linke Ausgabe ist Stufe 1.`;
-    if (bau === 'anstrich') return `${ganz} fördern und in den Färber (links), Farbe ${farbe} rechts. Das ist Stufe 1.`;
+    if (bau === 'roh') return `${ganz} fördern und so liefern, wie ${typ === 'R' ? 'es' : 'er'} aus dem Vorkommen kommt.`;
+    if (bau === 'halb') return `${vor} in den Zerschneider. Die linke Ausgabe ist Stufe ${i + 1}, die rechte in den Müll.`;
+    if (bau === 'viertel') return `${vor} zerschneiden, die linke Ausgabe einmal drehen und noch einmal zerschneiden. Die linke Ausgabe ist Stufe ${i + 1}.`;
     if (bau === 'faerben') return `${vor} in den Färber (links), Farbe ${farbe} rechts.`;
     const mal = (n: number) => (n ? `, dann ${['', 'einmal', 'zweimal', 'dreimal'][n]} drehen` : '');
     if (bau.startsWith('eck'))
@@ -77,15 +77,15 @@ const SEITE = ['links', 'rechts'];
 const seite = (i: InfoBild, k: number) => SEITE[i.spiegel ? 1 - k : k];
 
 const jeMinute = (ticks: number) => (60 * TICKS_PRO_SEKUNDE) / ticks;
-/** was die nächste Stufe bringt: welche Geräte in dieser Partie mit ihr frei werden, und die Form */
-function naechsteStufe(n: number, ab: Partial<Record<Art, number>>) {
+/** was die nächste Stufe bringt: welche Geräte mit ihr frei werden, und die Form */
+function naechsteStufe(n: number) {
   const stufe = n + 2;
   if (stufe > STUFEN.length) return 'alle Stufen frei';
-  const neu = (['stapler', 'faerber', 'mischer'] as const).filter((art) => ab[art] === stufe).map((art) => NAMEN[art]);
+  const neu = (['zerschneider', 'rotor', 'stapler', 'faerber', 'mischer'] as const).filter((art) => AB_STUFE[art] === stufe).map((art) => NAMEN[art]);
   return [...neu, `Form ${stufe}`].join(', ').replace(/, (?=Form)/, ' und ');
 }
 
-export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number, ab: Partial<Record<Art, number>>) => string }[] = [
+export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) => string }[] = [
   { was: 'stufe', name: 'Nächste Stufe', wirkung: naechsteStufe },
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${POSTEN_MAX[n]}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },

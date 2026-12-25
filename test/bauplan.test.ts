@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { abStufe, BAUPLAENE, Bauplan, bedarf, gedreht, groessterBedarf, jeMinute, mitMischer, parallel, planRate, Zutat } from '../src/sim/bauplan';
+import { BAUPLAENE, Bauplan, bedarf, gedreht, groessterBedarf, jeMinute, mitMischer, parallel, planRate, Zutat } from '../src/sim/bauplan';
 import { code, parse } from '../src/sim/formen';
 import { DX, DY, gegen } from '../src/sim/raster';
 import { FOLGEN, grundfarben, KLASSISCH, Schritt, stufenWaren, Typ } from '../src/sim/satz';
-import { FARBE } from '../src/config';
+import { AB_STUFE, FARBE } from '../src/config';
 import { baue, lauf, leer, quelle } from './hilfen';
 
 const FORMEN: [Typ, Typ, Typ] = ['C', 'R', 'S'];
 const SATZ = { formen: FORMEN, farben: [FARBE.rot, FARBE.blau, FARBE.gruen] as [number, number, number], mix: FARBE.gelb };
-/** der Grundriss, wie ihn die KI auf dieser Stufe baut: ab 4 mit Mischer */
-const planVon = (q: Schritt, stufe: number) => (stufe > 3 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]);
+/** der Grundriss, wie ihn die KI auf dieser Stufe baut: ab 5 mit Mischer */
+const planVon = (q: Schritt, stufe: number) => (stufe > 4 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]);
 const zutat = (z: Zutat, q: Schritt, vor: number, stufe: number) =>
   z === 'vorstufe' ? vor : z === 'form' ? parse(`${FORMEN[q.form!]}u`.repeat(4)) : grundfarben(SATZ, stufe)[z === 'farbe' ? 0 : 1];
 
@@ -104,15 +104,14 @@ describe('Baupläne', () => {
   it.each([0, 1, 2, 3])('liefern auch %i-mal gedreht', (n) => {
     const waren = stufenWaren(KLASSISCH);
     KLASSISCH.schritte.forEach((q, i) => expect(code(liefert(q, waren[i - 1] ?? 0, i + 1, n))).toBe(code(waren[i])));
-    for (const [q, vor, stufe, ziel] of [...faelle.values()].filter(([q]) => ['viertel', 'anstrich', 'ost', 'west', 'sued', 'westFarbig'].includes(q.bau)).filter((_, i) => i % 9 === 0))
+    for (const [q, vor, stufe, ziel] of [...faelle.values()].filter(([q]) => ['viertel', 'roh', 'ost', 'west', 'sued', 'westFarbig'].includes(q.bau)).filter((_, i) => i % 9 === 0))
       expect(code(liefert(q, vor, stufe, n))).toBe(code(ziel));
   });
 
   it('kommen ohne Maschinen aus, die erst später erforscht werden', () => {
     for (const schritte of FOLGEN) {
-      const ab = abStufe({ ...SATZ, schritte });
-      schritte.forEach((q, i) => BAUPLAENE[q.bau] && (i > 3 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]).teile
-        .forEach((t) => (ab[t.art] ?? 1) > i + 1 && expect.fail(`${t.art} erst ab ${ab[t.art]}, gebraucht auf ${i + 1}`)));
+      schritte.forEach((q, i) => (i > 3 ? mitMischer(BAUPLAENE[q.bau]) : BAUPLAENE[q.bau]).teile
+        .forEach((t) => (AB_STUFE[t.art] ?? 1) > i + 1 && expect.fail(`${t.art} erst ab ${AB_STUFE[t.art]}, gebraucht auf ${i + 1}`)));
     }
   });
 });

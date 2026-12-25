@@ -50,19 +50,11 @@ export function fabrikStufe5(s: Sim) {
   weg(s, [[22, 8], [24, 8], [24, 5], [25, 5]]);
   // rot färben
   baue(s, 'faerber', 28, 4); weg(s, [[26, 4], [28, 4]]); quelle(s, FARBE.rot, 27, 5);
-  // blauer Halbkreis, gedreht
-  quelle(s, 'CuCuCuCu', 20, 12); baue(s, 'zerschneider', 21, 12); baue(s, 'muell', 22, 13);
-  // violett aus Rot und Blau
-  weg(s, [[22, 12], [26, 12]]); baue(s, 'faerber', 26, 12); baue(s, 'rotor', 27, 12);
-  baue(s, 'mischer', 24, 13); quelle(s, FARBE.rot, 23, 13); quelle(s, FARBE.blau, 23, 14); baue(s, 'band', 25, 13);
-  baue(s, 'stapler', 31, 4);
-  weg(s, [[29, 4], [31, 4]]);
-  weg(s, [[28, 12], [30, 12], [30, 5], [31, 5]]);
   // gelber Stern aus Rot und Grün
   quelle(s, 'SuSuSuSu', 20, 16); weg(s, [[21, 16], [24, 16]]); baue(s, 'faerber', 24, 16);
   baue(s, 'mischer', 22, 17); quelle(s, FARBE.rot, 21, 17); quelle(s, FARBE.gruen, 21, 18); baue(s, 'band', 23, 17);
   baue(s, 'stapler', 35, 4);
-  weg(s, [[32, 4], [35, 4]]);
+  weg(s, [[29, 4], [35, 4]]);
   weg(s, [[25, 16], [34, 16], [34, 5], [35, 5]]);
   weg(s, [[36, 4], [38, 4], [38, 28], [11, 28]]);
 }

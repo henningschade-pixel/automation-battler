@@ -95,7 +95,7 @@ describe('Frontposten', () => {
     const s = neu();
     const b = posten(s, 0, 15, 27);
     expect(liefere(s, b, parse(STUFEN[1].form))).toBe(false);
-    expect(liefere(s, b, parse('CuCuCuCu'))).toBe(false);
+    expect(liefere(s, b, parse('RuRuRuRu'))).toBe(false);
     for (let i = 0; i < 4; i++) expect(liefere(s, b, parse(STUFEN[0].form))).toBe(true);
     expect(liefere(s, b, parse(STUFEN[0].form))).toBe(false); // voll
     lauf(s, 121);
@@ -136,13 +136,16 @@ describe('Forschung', () => {
     expect(liefere(s, posten(s, 0, 15, 27), form)).toBe(true);
   });
 
-  it('Stufe 2 gibt den Stapler frei, Stufe 3 den Färber', () => {
+  it('je Stufe wird ein Gerät frei: Zerschneider, Stapler, Färber', () => {
     const s = reich();
-    expect([s.darfSetzen('stapler', 15, 25, 0), s.darfSetzen('faerber', 15, 25, 0)]).toEqual([false, false]);
+    const frei = () => (['zerschneider', 'stapler', 'faerber'] as const).map((art) => s.darfSetzen(art, 15, 25, 0));
+    expect(frei()).toEqual([false, false, false]);
     forsche(s, 'stufe');
-    expect([s.darfSetzen('stapler', 15, 25, 0), s.darfSetzen('faerber', 15, 25, 0)]).toEqual([true, false]);
+    expect(frei()).toEqual([true, false, false]);
     forsche(s, 'stufe');
-    expect(s.darfSetzen('faerber', 15, 25, 0)).toBe(true);
+    expect(frei()).toEqual([true, true, false]);
+    forsche(s, 'stufe');
+    expect(frei()).toEqual([true, true, true]);
   });
 
   it('jeder Pfad hat fünf Stufen: Start und vier Käufe', () => {
@@ -167,6 +170,7 @@ describe('Forschung', () => {
 
   it('Bandtempo und Maschinentempo wirken', () => {
     const s = reich();
+    forsche(s, 'stufe'); // der Rotor kommt mit Stufe 2
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 15, y: 25, dir: 0 });
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 16, y: 25, dir: 0 });
     s.anwenden({ t: 'place', p: 0, art: 'rotor', x: 15, y: 30, dir: 0 });
