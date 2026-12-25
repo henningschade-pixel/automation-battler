@@ -247,8 +247,8 @@ export const UEBUNG = [
  */
 export const MISSION = {
   erste: 4 * 60 * TICKS_PRO_SEKUNDE,
-  abstand: 8 * 60 * TICKS_PRO_SEKUNDE,
-  stueck: [150, 120, 100, 80, 60],
+  abstand: 7 * 60 * TICKS_PRO_SEKUNDE,
+  stueck: [100, 60, 40, 20, 10],
   boost: 20,
   dauer: 5 * 60 * TICKS_PRO_SEKUNDE,
 } as const;
