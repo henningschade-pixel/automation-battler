@@ -1,6 +1,6 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
 import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX } from '../config';
-import { postenEingang, vortexEingaenge } from './anschluss';
+import { postenEingaenge, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, Zutat, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { grundfarben, malt, Satz, vorkommenWare } from './satz';
 import { turmZone } from './gebiet';
@@ -242,7 +242,7 @@ export class KI {
       for (const dir of [heim, (heim + 1) % 4, (heim + 3) % 4, (heim + 2) % 4]) {
         const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir }], fehltSeit: 0 };
         if (!this.baue(s, posten.befehle)) break;
-        const { f, d } = postenEingang(x, y, dir);
+        const { f, d } = postenEingaenge(x, y, dir)[0]; // die KI beliefert die Rückseite
         const weg = this.weg(s, this.ausgaenge(m), new Set([f]), undefined, -1, new Map([[f, d]]));
         if (weg && this.baue(s, weg.befehle)) {
           l.abnehmer.push({ art: 'posten', befehle: weg.befehle, fehltSeit: 0, posten });

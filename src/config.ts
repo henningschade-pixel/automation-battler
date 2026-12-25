@@ -215,7 +215,7 @@ export const POSTEN_MAX = [1, 3, 5, 7, 10] as const;
 export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
 /**
  * Ticks je verbrauchter Form am Frontposten, je Forschungsschritt (FORSCHUNG.frontTempo): 20, 30, 43, 60, 80 je Minute.
- * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 begrenzt es.
+ * Schneller verbrauchen heißt entsprechend mehr Druck. Ein Grundband bringt 60 je Minute: ab Schritt 4 braucht es einen zweiten Eingang.
  */
 export const FRONTPOSTEN_TAKT = [60, 40, 28, 20, 15] as const;
 /**

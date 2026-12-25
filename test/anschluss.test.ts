@@ -1,4 +1,4 @@
-// Vortex: vier Eingänge. Frontposten: ein Eingang in der Mitte der Rückseite.
+// Vortex: vier Eingänge. Frontposten: vier, je Seite in der Mitte.
 import { describe, expect, it } from 'vitest';
 import { VORTEX_PLAETZE } from '../src/config';
 import { parse } from '../src/sim/formen';
@@ -34,10 +34,12 @@ describe('Eingänge', () => {
     expect(VORTEX_PLAETZE).toHaveLength(4);
   });
 
-  it.each([0, 1, 2, 3])('der Frontposten nimmt nur hinten in der Mitte an (Richtung %i)', (dir) => {
+  it.each([0, 1, 2, 3])('der Frontposten nimmt in der Mitte jeder Seite an (Richtung %i)', (dir) => {
     const s = leer();
     const b = s.setze('posten', 0, 30, 30, dir);
-    const hinten = [[30, 31], [31, 30], [32, 31], [31, 32]][dir];
-    expect(offene(s, b.id)).toEqual([[feld(hinten[0], hinten[1]), dir]]);
+    const offen = offene(s, b.id);
+    expect(offen).toHaveLength(4);
+    expect(new Set(offen.map(([f]) => f))).toEqual(new Set([[30, 31], [31, 30], [32, 31], [31, 32]].map(([x, y]) => feld(x, y))));
+    expect(new Set(offen.map(([, d]) => d)).size).toBe(4);
   });
 });

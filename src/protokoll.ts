@@ -35,7 +35,7 @@ export interface BauBild {
   spiegel: boolean;
   filter: number;
   felder: number[];
-  eingaenge?: { f: number; d: number }[]; // Vortex: gesetzte Eingänge
+  eingaenge?: { f: number; d: number }[]; // Vortex und Frontposten: ihre Eingänge
   einstieg: boolean;
   partner: number;
   weg: number[];

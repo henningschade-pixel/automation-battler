@@ -26,7 +26,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   faerber: 'Links die Form, rechts die Farbe: färbt die oberste Ebene. Grün allein nimmt er nicht: erst mischen.',
   mischer: 'Mischt die Grundfarben von beiden Eingängen: Rot und Blau geben Violett, Rot und Grün Gelb, Blau und Grün Türkis.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
-  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er hat einen Eingang in der Mitte einer Seite, beim Setzen mit R drehbar.',
+  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er nimmt in der Mitte jeder Seite an, hat also vier Eingänge.',
 };
 
 /** Erklärung in der Infokarte; die Farbmenge des Färbers hängt von der Partie ab */

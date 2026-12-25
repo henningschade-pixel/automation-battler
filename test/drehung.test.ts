@@ -18,8 +18,8 @@ describe('automatisch drehen', () => {
     // nach Norden gedreht liegt das zweite Feld östlich vom Anker
     expect(passendeRichtung('stapler', 10, 10, 0, false, liefern([11, 10, 3]))).toBe(3);
   });
-  it('nimmt beim Frontposten den Eingang in der Mitte der Rückseite', () => {
-    expect(passendeRichtung('posten', 10, 10, 2, false, liefern([10, 11, 0]))).toBe(0);
+  it('lässt den Frontposten stehen: er nimmt von allen Seiten an', () => {
+    expect(passendeRichtung('posten', 10, 10, 2, false, liefern([10, 11, 0]))).toBe(2);
   });
   it('lässt ein Band am Ausgang immer von ihm weg laufen', () => {
     expect(passendeRichtung('band', 10, 10, 1, false, liefern([10, 10, 0]))).toBe(0);
