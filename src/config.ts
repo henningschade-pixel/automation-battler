@@ -245,9 +245,9 @@ export const MISSION = {
   erste: 4 * 60 * TICKS_PRO_SEKUNDE,
   laufzeit: 7 * 60 * TICKS_PRO_SEKUNDE,
   pause: 60 * TICKS_PRO_SEKUNDE,
-  stueck: [100, 60, 40, 20, 10],
+  stueck: [100, 40, 40, 20, 10],
   boost: 25,
-  dauer: 60 * TICKS_PRO_SEKUNDE,
+  dauer: 120 * TICKS_PRO_SEKUNDE,
 } as const;
 
 /** so viele gleiche Maschinen stellt die KI nebeneinander, der erste passende Wert zählt, aber nie mehr, als ein Band trägt */
