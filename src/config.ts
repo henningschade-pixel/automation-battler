@@ -236,18 +236,21 @@ export const UEBUNG = [
 
 /**
  * Missionen (Henning, 25.12.2026): fünf befristete Wettrennen um Formen außerhalb der Stufenfolge. Die Stufe einer
- * Mission ist beim Start die niedrigste, die ein Spieler erforscht hat.
- * erste: Ticks bis zur ersten; laufzeit: so lange ist eine offen; pause: Ticks bis zur nächsten, nachdem eine
- * verfallen ist oder der Boost des Siegers endet (Henning: nie während des Boosts); stueck: je Stufe 1 bis 5 an den Vortex, so dass der Aufwand ähnlich bleibt; boost: Prozent schneller für Extraktoren, Bänder und Maschinen des Siegerteams, dauer: so lange
+ * Mission ist beim Start die niedrigste, die ein Spieler erforscht hat, höchstens die letzte hier; vor der ersten
+ * (Zerschneider bei allen) kommt keine.
+ * erste: frühester Start; laufzeit: so lange ist eine offen, je nach Stufe; pause: Ticks bis zur nächsten, nachdem eine
+ * verfallen ist oder der Boost des Siegers endet (Henning: nie während des Boosts); stueck: je Stufe an den Vortex,
+ * so dass der Aufwand ähnlich bleibt; boost: Prozent schneller für Extraktoren, Bänder und Maschinen des Siegerteams, dauer: so lange, je nach Stufe
  */
 export const MISSION = {
   anzahl: 5,
   erste: 4 * 60 * TICKS_PRO_SEKUNDE,
-  laufzeit: 7 * 60 * TICKS_PRO_SEKUNDE,
+  stufen: { min: 2, max: 4 },
+  laufzeit: { 2: 5 * 60 * TICKS_PRO_SEKUNDE, 3: 7 * 60 * TICKS_PRO_SEKUNDE, 4: 9 * 60 * TICKS_PRO_SEKUNDE },
   pause: 60 * TICKS_PRO_SEKUNDE,
-  stueck: [100, 40, 40, 20, 10],
+  stueck: { 2: 40, 3: 40, 4: 20 },
   boost: 25,
-  dauer: 120 * TICKS_PRO_SEKUNDE,
+  dauer: { 2: 30 * TICKS_PRO_SEKUNDE, 3: 60 * TICKS_PRO_SEKUNDE, 4: 120 * TICKS_PRO_SEKUNDE },
 } as const;
 
 /** so viele gleiche Maschinen stellt die KI nebeneinander, der erste passende Wert zählt, aber nie mehr, als ein Band trägt */
