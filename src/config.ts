@@ -185,12 +185,15 @@ export const SIEG: Sieg = { art: 'zeit', wert: 40 };
 
 /**
  * staerke: Druck in der Mitte; halbwert: Felder, nach denen er halb so stark ist. Nach außen fällt er invers-quadratisch,
- * halbwert² / (halbwert² + Abstand²), ohne harte Grenze (Henning).
+ * halbwert² / (halbwert² + Abstand²).
  */
 export const FRONTPOSTEN = { staerke: 16, halbwert: 7, vorrat: 4, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
+/**
+ * Weiter als so viele Felder wirkt ein Frontposten nicht, je Stufe der Form, die er gerade verbraucht
+ * (Henning, 25.12.2026: Reichweite soll mit der Stufe wachsen; Werte von Claude).
+ */
+export const FRONTPOSTEN_REICHWEITE = [12, 16, 22, 30, 40] as const;
 export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
-/** Ringe um den Frontposten: dort ist der Druck auf 1/n gefallen. Nur Anzeige */
-export const POSTEN_RINGE = [2, 4, 10] as const;
 
 export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'frontTempo' | 'tunnel';
 /**

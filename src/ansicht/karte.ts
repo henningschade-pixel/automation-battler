@@ -1,6 +1,6 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { FRONTPOSTEN, POSTEN_RINGE, GEBAEUDE, GEBIET, TURM } from '../config';
+import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TURM } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { istFarbe } from '../sim/formen';
@@ -466,16 +466,18 @@ export class Karte {
   }
 
   /** Bauvorschau: halbtransparente Gebäude, Brückenweg und Abriss-Markierung */
-  vorschau(geister: Geist[], weg: number[] = [], abriss: { felder: number[] } | null = null, reichweite: [number, number] | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
+  vorschau(geister: Geist[], weg: number[] = [], abriss: { felder: number[] } | null = null, reichweite: [x: number, y: number, stufe: number] | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
     this.oben.removeChildren().forEach((c) => c.destroy());
     const g = new Graphics();
     this.oben.addChild(g);
-    // Wirkung des Frontpostens: Ringe, wo sein Druck auf 1/n gefallen ist, nach außen blasser
-    if (reichweite)
-      POSTEN_RINGE.forEach((n, i) => {
-        const x = (reichweite[0] + 0.5) * T, y = (reichweite[1] + 0.5) * T, radius = FRONTPOSTEN.halbwert * Math.sqrt(n - 1) * T;
-        g.circle(x, y, radius).fill({ color: 0x3aa0ff, alpha: 0.05 }).stroke({ width: 4 - i, color: 0x3aa0ff, alpha: [0.85, 0.5, 0.25][i] });
+    // Reichweite des Frontpostens je Stufe; kräftig die der höchsten eigenen
+    if (reichweite) {
+      const [rx, ry, stufe] = reichweite, x = (rx + 0.5) * T, y = (ry + 0.5) * T;
+      FRONTPOSTEN_REICHWEITE.forEach((r, i) => {
+        const eigen = i === stufe - 1;
+        g.circle(x, y, r * T).fill({ color: 0x3aa0ff, alpha: eigen ? 0.08 : 0 }).stroke({ width: eigen ? 4 : 2, color: 0x3aa0ff, alpha: eigen ? 0.85 : 0.25 });
       });
+    }
     for (const f of weg) g.circle(((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, 5).fill({ color: 0x3aa0ff, alpha: 0.9 });
     for (const q of geister) {
       const breit = GEBAEUDE[q.art as Art].breit === 2 ? 2 : 1;

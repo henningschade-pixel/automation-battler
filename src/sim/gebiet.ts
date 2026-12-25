@@ -1,5 +1,5 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
-import { FRONTPOSTEN, FRONTPOSTEN_TAKT, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, VORTEX_DRUCK } from '../config';
+import { FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, VORTEX_DRUCK } from '../config';
 import { W, ZH, ZW } from './raster';
 
 export { ZH, ZW };
@@ -83,7 +83,7 @@ export function postenSchritt(s: Sim) {
         b.vorrat.splice(b.vorrat.indexOf(stufe), 1);
       }
       b.kraft = stufe ? STUFEN[stufe - 1].wert : 0;
-      if (stufe) b.brennt = takt;
+      if (stufe) b.brennt = takt, b.reich = FRONTPOSTEN_REICHWEITE[stufe - 1];
     }
     if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau = Math.min(FRONTPOSTEN.aufbau, b.aufbau + s.zaehltakte(b.p));
     // wer doppelt so schnell verbraucht, drückt doppelt so stark
@@ -104,9 +104,11 @@ export function gebietSchritt(s: Sim) {
     const [staerke, halbwert] = druckVon(s, b);
     if (!staerke) continue;
     const [x, y] = bauMitte(b), eigener = druck[s.teams[b.p]];
+    const grenze = b.art === 'posten' ? b.reich * b.reich : Infinity;
     for (let z = 0; z < zonen; z++) {
       const [a, c] = mitten[z];
-      eigener[z] += abfall(staerke, halbwert, (a - x) ** 2 + (c - y) ** 2);
+      const d2 = (a - x) ** 2 + (c - y) ** 2;
+      if (d2 <= grenze) eigener[z] += abfall(staerke, halbwert, d2);
     }
   }
   // Türme: wer die Zone hält, lässt von fremdem Druck im Umkreis nur einen Teil durch

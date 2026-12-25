@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN } from '../config';
+import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code, istFarbe } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -125,7 +125,7 @@ export function raten(art: Art, f: Record<Forschung, number>, spiegel = false, w
 export function lageText(i: InfoBild, ziele?: number[], werte: Werte = STANDARD): { text: string; warnung: boolean } {
   const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
   if (i.art === 'vortex') return ok('Liefere Zielformen per Band in einen grünen Eingang.');
-  if (i.art === 'posten') return i.kraft ? ok('drückt') : w('Kein Nachschub: liefere Zielformen per Band in den grünen Eingang.');
+  if (i.art === 'posten') return i.kraft ? ok(`drückt, bis ${FRONTPOSTEN_REICHWEITE[STUFEN.findIndex((s) => s.wert === i.kraft)]} Felder weit`) : w('Kein Nachschub: liefere Zielformen per Band in den grünen Eingang.');
   if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund' || i.art === 'filter') {
     if (!i.ware) return ok('leer');
     if (!i.wartet) return ok('befördert');
