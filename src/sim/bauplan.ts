@@ -204,6 +204,18 @@ const gedrehtUm = (k: Knoten, n: number): Knoten => (n ? { op: 'dreh', n, a: k }
 
 /** Der Weg mit den wenigsten Maschinen, die einlagige Form `ziel` aus diesen Vorkommen zu schneiden, oder null */
 export function ausMischform(ziel: number, quellen: readonly number[]): Knoten | null {
+  // die Suche ist teuer und hängt nur von den Vorkommen ab: je Vorrat einmal
+  const schluessel = quellen.join();
+  let alle = gefunden.get(schluessel);
+  if (!alle) gefunden.set(schluessel, (alle = suche(quellen)));
+  return alle.get(ziel)?.k ?? null;
+}
+const gefunden = new Map<string, Map<number, { k: Knoten; kosten: number }>>();
+/** welche Viertel belegt sind, als Bits */
+const belegung = (w: number) => [0, 1, 2, 3].reduce((n, i) => (quarter(toLayers(w)[0] ?? 0, i) ? n | (1 << i) : n), 0);
+
+/** jede einlagige Form, die sich aus den Vorkommen bauen lässt, mit ihrem billigsten Weg */
+function suche(quellen: readonly number[]) {
   const best = new Map<number, { k: Knoten; kosten: number }>();
   let neu = true;
   const merke = (w: number, kosten: number, k: () => Knoten) => {
@@ -219,14 +231,15 @@ export function ausMischform(ziel: number, quellen: readonly number[]): Knoten |
       }
       for (const [b, y] of [...best])
         for (let r = 0, w = b; r < 4; r++, w = rotate(w)) {
-          const n = stack(a, w);
           // nur nebeneinander: eine zweite Ebene bringt nichts
+          if (belegung(a) & belegung(w)) continue;
+          const n = stack(a, w);
           if (toLayers(n).length === 1 && viertelZahl(n) === viertelZahl(a) + viertelZahl(w))
             merke(n, x.kosten + y.kosten + r + 1, () => ({ op: 'stapeln', a: x.k, b: gedrehtUm(y.k, r) }));
         }
     }
   }
-  return best.get(ziel)?.k ?? null;
+  return best;
 }
 
 /** Formen im Rezept, die nirgends rein liegen, werden aus den Mischformen geschnitten */

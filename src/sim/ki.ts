@@ -32,7 +32,12 @@ const ware = (s: Sim, stufe: number, e: Bauplan['eingaenge'][number]) =>
 const vorraete = new WeakMap<Sim, number[]>();
 const vorrat = (s: Sim) => vorraete.get(s) ?? vorraete.set(s, [...new Set(s.vorkommen.filter(istForm))]).get(s)!;
 /** der Grundriss der Stufe in dieser Partie */
-const planFuer = (s: Sim, stufe: number) => planDerStufe(s.satz, stufe, vorrat(s));
+// gemerkt: die KI fragt jede Sekunde mehrmals, und aus Mischformen zu schneiden muss erst gesucht werden
+const plaene = new WeakMap<Sim, Bauplan[]>();
+const planFuer = (s: Sim, stufe: number) => {
+  const p = plaene.get(s) ?? plaene.set(s, []).get(s)!;
+  return (p[stufe] ??= planDerStufe(s.satz, stufe, vorrat(s)));
+};
 /** i: an welchem Eingang des Blocks gemessen wird */
 interface Anker { f: number; i: number }
 const abstand = (f: number, x: number, y: number) => Math.abs((f % W) - x) + Math.abs(Math.floor(f / W) - y);
