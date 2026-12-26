@@ -6,6 +6,7 @@ import type { Aufstellung } from './net/lobby';
 import type { Landkarte } from './sim/landkarte';
 import type { Art } from './sim/raster';
 import type { Satz } from './sim/satz';
+import type { Erfolg, Messpunkt } from './statistik';
 import type { Befehl } from './sim/sim';
 import type { RatenOption, Werte } from './sim/werte';
 
@@ -65,13 +66,16 @@ export interface InfoBild {
   aufbau: number; // Prozent
 }
 
-/** Zahlen nach der Partie, je Spieler; zonen und verlauf je Team 0..3 */
+/** Zahlen nach der Partie, je Spieler; zonen, verlauf und missionen je Team 0..3 */
 export interface Auswertung {
   geliefert: number[][]; // an den Vortex, je Stufe
   forschung: Record<Forschung, number>[];
   posten: number[];
   zonen: number[];
-  verlauf: [tick: number, ...zonen: number[]][]; // Gebiet in Zonen je Team
+  verlauf: Messpunkt[];
+  missionen: Erfolg[]; // die gewonnenen
+  verdient: number[]; // Forschungspunkte, auch die aus Missionen
+  felder: number; // Zonen auf der Karte
 }
 
 export type VonWorker =
