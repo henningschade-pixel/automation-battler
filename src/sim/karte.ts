@@ -1,11 +1,11 @@
 import { GEBAEUDE, GEBIET, KARTE, KARTE4 } from '../config';
 import { feld, H, W } from './raster';
-import { MISCHZEICHEN, zieheMisch } from './misch';
+import { Mischzeichen, MISCHZEICHEN, zieheMisch } from './misch';
 import { rng } from './rng';
 import { KLASSISCH, Satz, vorkommenWare } from './satz';
 
 // die Einträge der Karte benennen Stellen; was dort liegt, sagt der Satz der Partie
-const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gelb: 'gelb', misch1: '1', misch2: '2' } as const;
+const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gelb: 'gelb', misch1: '1', misch2: '2', misch3: '3', misch4: '4', misch5: '5', misch6: '6' } as const;
 
 /** (x, y) und seine Gegenstücke: bei zwei Spielern um 180° gedreht, sonst um je 90° (dafür ist die Karte quadratisch) */
 export function drehbilder(spieler: number, x: number, y: number): [number, number][] {
@@ -19,7 +19,8 @@ export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2
   const out = new Array<number>(W * H).fill(0);
   for (const v of vorlageFuer(spieler).vorkommen) {
     const stelle = STELLE[v.ware], r = Math.ceil(v.r);
-    const w = stelle === '1' || stelle === '2' ? misch[MISCHZEICHEN.indexOf(stelle)] : vorkommenWare(satz, stelle);
+    const nr = (MISCHZEICHEN as readonly string[]).indexOf(stelle);
+    const w = nr >= 0 ? misch[nr] : vorkommenWare(satz, stelle as Exclude<typeof stelle, Mischzeichen>);
     for (let y = v.y - r; y <= v.y + r; y++)
       for (let x = v.x - r; x <= v.x + r; x++) {
         const d2 = (x - v.x) ** 2 + (y - v.y) ** 2;

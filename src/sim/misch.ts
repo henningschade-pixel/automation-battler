@@ -5,14 +5,14 @@ import { canon, parse } from './formen';
 import { rng } from './rng';
 import { Satz, stufenWaren } from './satz';
 
-/** die Zeichen der drei Mischfelder einer Karte */
-export const MISCHZEICHEN = ['1', '2', '3'] as const;
+/** die Zeichen der sechs Mischfelder einer Karte */
+export const MISCHZEICHEN = ['1', '2', '3', '4', '5', '6'] as const;
 export type Mischzeichen = (typeof MISCHZEICHEN)[number];
 
 /** K: erste Grundform (Kreis), Q: zweite (Quadrat), -: leeres Viertel. Mindestens zwei davon */
 export const MISCH_ARTEN = ['KQ', 'KQ-', 'K-', 'Q-'] as const;
 export type MischArt = (typeof MISCH_ARTEN)[number];
-export const MISCH_STANDARD: readonly MischArt[] = ['KQ', 'KQ-', 'Q-'];
+export const MISCH_STANDARD: readonly MischArt[] = ['KQ', 'KQ-', 'Q-', 'KQ', 'K-', 'KQ-'];
 
 /**
  * Je Mischfeld eine Form dieser Partie. Jedes erlaubte Element kommt darin vor, und keine ist so wie eine Zielform:
@@ -29,7 +29,7 @@ export function zieheMisch(seed: number, satz: Satz, arten: readonly MischArt[] 
     const waren = folgen.filter((f) => elemente.every((e) => e === '-' || f.includes(e)))
       .map((f) => parse(f.map((e) => (e === '-' ? '--' : `${form[e as 'K' | 'Q']}u`)).join('')))
       .filter((w) => w && !ziele.has(canon(w)));
-    // möglichst drei verschiedene
+    // möglichst lauter verschiedene
     const neu = waren.filter((w) => !schon.has(canon(w)));
     const wahl = neu.length ? neu : waren;
     const ware = wahl[Math.floor(zufall() * wahl.length)];

@@ -28,7 +28,7 @@ export interface Landkarte {
   vortex: Punkt[];
   tuerme?: Punkt[]; // linke obere Ecke je Turm; ältere Karten haben keine
   punkte?: Punkt[]; // linke obere Ecke je Siegpunkt (nur im Modus Capture); ältere Karten haben keine
-  misch?: MischArt[]; // welche Elemente die Mischfelder 1 bis 3 verbinden; ältere Karten haben keine
+  misch?: MischArt[]; // welche Elemente die Mischfelder 1 bis 6 verbinden; ältere Karten haben keine
 }
 
 const SEITE: number = GEBAEUDE.vortex.breit;
@@ -286,7 +286,7 @@ export function pruefeKarte(roh: unknown): Landkarte | null {
   if (!k || typeof k !== 'object' || k.v !== 1 || typeof k.name !== 'string') return null;
   const mass = (n: number, g: { von: number; bis: number }) => Number.isInteger(n) && n >= g.von && n <= g.bis && n % GEBIET.zone === 0;
   if (!mass(k.breite, KARTEN_GRENZEN.breite) || !mass(k.hoehe, KARTEN_GRENZEN.hoehe) || !SYMMETRIEN.includes(k.symmetrie)) return null;
-  if (typeof k.felder !== 'string' || k.felder.length !== k.breite * k.hoehe || /[^.#KQSrbg123]/.test(k.felder)) return null;
+  if (typeof k.felder !== 'string' || k.felder.length !== k.breite * k.hoehe || /[^.#KQSrbg1-6]/.test(k.felder)) return null;
   const ecke = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((n, i) => Number.isInteger(n) && raste(n, i ? k.hoehe : k.breite) === n);
   if (!Array.isArray(k.vortex) || (k.vortex.length !== 2 && k.vortex.length !== 4) || !k.vortex.every(ecke)) return null;
   const tuerme: unknown = k.tuerme ?? [];
@@ -294,7 +294,8 @@ export function pruefeKarte(roh: unknown): Landkarte | null {
   const punkte: unknown = k.punkte ?? [];
   if (!Array.isArray(tuerme) || tuerme.length > KARTEN_GRENZEN.tuerme || !tuerme.every(aufZone)) return null;
   if (!Array.isArray(punkte) || punkte.length > KARTEN_GRENZEN.punkte || !punkte.every(aufZone)) return null;
-  const misch: unknown = k.misch ?? MISCH_STANDARD;
+  // Karten mit nur drei Mischfeldern (26.12.2026) bekommen die übrigen dazu
+  const misch: unknown = Array.isArray(k.misch) && k.misch.length === 3 ? [...k.misch, ...MISCH_STANDARD.slice(3)] : k.misch ?? MISCH_STANDARD;
   if (!Array.isArray(misch) || misch.length !== MISCHZEICHEN.length || !misch.every((a) => (MISCH_ARTEN as readonly unknown[]).includes(a))) return null;
   return { v: 1, name: k.name.slice(0, 40), breite: k.breite, hoehe: k.hoehe, symmetrie: k.symmetrie, auslosen: !!k.auslosen, felder: k.felder, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (tuerme as Punkt[]).map((t): Punkt => [...t]), punkte: (punkte as Punkt[]).map((t): Punkt => [...t]), misch: [...(misch as MischArt[])] };
 }
