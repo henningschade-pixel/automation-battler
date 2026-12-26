@@ -1,5 +1,5 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
-import { FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, VORTEX_DRUCK } from '../config';
+import { FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME, VORTEX_DRUCK } from '../config';
 import { W, ZH, ZW } from './raster';
 
 export { ZH, ZW };
@@ -10,7 +10,7 @@ export const zoneVon = (f: number) => Math.floor(Math.floor(f / W) / GEBIET.zone
 const zonenMitte = (z: number): [number, number] => [(z % ZW) * GEBIET.zone + 1, Math.floor(z / ZW) * GEBIET.zone + 1];
 const bauMitte = (b: Bau): [number, number] => [b.x + 1, b.y + 1];
 
-/** die Zone, die ein Turm füllt */
+/** die Zone, die ein Turm oder Siegpunkt füllt */
 export const turmZone = ([x, y]: readonly [number, number]) => zoneVon(y * W + x);
 
 /** Gebiet gehört Teams, nicht einzelnen Spielern */
@@ -111,13 +111,11 @@ export function gebietSchritt(s: Sim) {
       if (d2 <= grenze) eigener[z] += abfall(staerke, halbwert, d2);
     }
   }
-  // Türme: wer die Zone hält, lässt von fremdem Druck im Umkreis nur einen Teil durch
-  const turmZonen = new Set<number>(), gedaempft = teams.map(() => new Uint8Array(zonen));
-  for (const turm of s.tuerme) {
-    const tz = turmZone(turm), herr = g.herr[tz];
-    turmZonen.add(tz);
-    if (!herr) continue;
-    const [x, y] = mitten[tz];
+  // Türme: wer ihn übernommen hat, lässt von fremdem Druck im Umkreis nur einen Teil durch
+  const gedaempft = teams.map(() => new Uint8Array(zonen));
+  for (const { art, x: tx, y: ty, herr } of s.staetten) {
+    if (art !== 'turm' || !herr) continue;
+    const [x, y] = mitten[turmZone([tx, ty])];
     for (let z = 0; z < zonen; z++) {
       const [a, c] = mitten[z];
       if ((a - x) ** 2 + (c - y) ** 2 > TURM.radius ** 2) continue;
@@ -146,33 +144,29 @@ export function gebietSchritt(s: Sim) {
         g.anspruch[z] = vorn;
       }
     }
-    // ein gehaltener Turm wechselt erst unten, wenn alle Zonen verrechnet sind
-    if (g.wert[z] >= GEBIET.kritisch && g.anspruch[z] && g.anspruch[z] !== herr && !(herr && turmZonen.has(z))) {
+    if (g.wert[z] >= GEBIET.kritisch && g.anspruch[z] && g.anspruch[z] !== herr) {
       g.herr[z] = g.anspruch[z];
       gewechselt = true;
     }
   }
-  // erst alle prüfen, dann wechseln: die Reihenfolge der Türme darf nichts ausmachen
-  const faellt = [...turmZonen].filter((z) => g.herr[z] && g.anspruch[z] && g.anspruch[z] !== g.herr[z] && g.wert[z] >= GEBIET.kritisch && umzingelt(g, z, g.anspruch[z]));
-  for (const z of faellt) {
-    g.herr[z] = g.anspruch[z];
-    gewechselt = true;
-  }
   if (gewechselt) verliere(s);
+  uebernimm(s);
   entscheide(s);
 }
 
-/** Hält team (+1) genug Zonen rund um z? Am Kartenrand gibt es weniger Nachbarn */
-function umzingelt(g: Gebiet, z: number, team: number) {
-  let da = 0, seine = 0;
-  for (let j = -1; j <= 1; j++)
-    for (let i = -1; i <= 1; i++) {
-      const x = (z % ZW) + i, y = Math.floor(z / ZW) + j;
-      if ((!i && !j) || x < 0 || y < 0 || x >= ZW || y >= ZH) continue;
-      da++;
-      if (g.herr[y * ZW + x] === team) seine++;
+/** Türme und Siegpunkte: wem die Zone lange genug gehört, dem gehört danach das Gebäude */
+function uebernimm(s: Sim) {
+  for (const q of s.staetten) {
+    const herr = s.gebiet.herr[turmZone([q.x, q.y])];
+    if (herr && herr !== q.herr) {
+      if (q.anspruch !== herr) q.anspruch = herr, q.zeit = 0; // jeder beginnt von vorn
+      q.zeit += GEBIET.alle;
+      if (q.zeit >= UEBERNAHME.dauer) q.herr = herr, q.anspruch = q.zeit = 0;
+    } else if (q.anspruch) {
+      q.zeit = Math.max(0, q.zeit - GEBIET.alle);
+      if (!q.zeit) q.anspruch = 0;
     }
-  return seine >= Math.min(TURM.ring, da);
+  }
 }
 
 /** Gebäude auf verlorenem Gebiet verschwinden */
@@ -196,6 +190,10 @@ function scheideAus(s: Sim, p: number) {
     if (g.herr[z] === team + 1) g.herr[z] = 0;
     if (g.anspruch[z] === team + 1) g.wert[z] = g.anspruch[z] = 0;
   }
+  for (const q of s.staetten) {
+    if (q.herr === team + 1) q.herr = 0;
+    if (q.anspruch === team + 1) q.anspruch = q.zeit = 0;
+  }
 }
 
 function entscheide(s: Sim) {
@@ -210,6 +208,16 @@ function entscheide(s: Sim) {
     }
   }
   const { art, wert } = s.sieg;
+  if (art === 'capture') {
+    const hat = new Array<number>(MAX_SPIELER).fill(0);
+    for (const q of s.staetten) if (q.art === 'punkt' && q.herr) hat[q.herr - 1]++;
+    const meist = Math.max(...hat);
+    if (meist >= wert) {
+      s.sieger = hat.filter((n) => n === meist).length > 1 ? UNENTSCHIEDEN : hat.indexOf(meist);
+      s.grund = 'punkte';
+    }
+    return;
+  }
   const anteile = s.gebiet.anteile(), meist = Math.max(...anteile);
   const am = art === 'zeit' && s.tick >= wert * 60 * TICKS_PRO_SEKUNDE;
   const erreicht = art === 'gebiet' && meist * 100 >= wert * ZW * ZH;

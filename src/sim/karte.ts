@@ -29,10 +29,11 @@ export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2
   return out;
 }
 
-/** linke obere Ecken der Türme, drehsymmetrisch: gedreht wird die Mitte */
-export function turmLagen(spieler = 2): [number, number][] {
-  return vorlageFuer(spieler).tuerme.flatMap((t) => drehbilder(spieler, t.x + 1, t.y + 1).map(([x, y]): [number, number] => [x - 1, y - 1]));
-}
+/** linke obere Ecken der Türme bzw. Siegpunkte, drehsymmetrisch: gedreht wird die Mitte */
+const lagen = (spieler: number, liste: readonly { x: number; y: number }[]) =>
+  liste.flatMap((t) => drehbilder(spieler, t.x + 1, t.y + 1).map(([x, y]): [number, number] => [x - 1, y - 1]));
+export const turmLagen = (spieler = 2) => lagen(spieler, vorlageFuer(spieler).tuerme);
+export const punktLagen = (spieler = 2) => lagen(spieler, vorlageFuer(spieler).punkte);
 
 /** 1 = Loch, drehsymmetrisch */
 export function lochKarte(spieler = 2): Uint8Array {

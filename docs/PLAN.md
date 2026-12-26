@@ -119,11 +119,17 @@ Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 2
 ### Türme auf der Karte (Henning, 24.12.2026)
 
 - Türme stehen fest auf der Karte, je eine Zone groß, und sind am Anfang neutral. Auf ihnen kann man nicht bauen, ausgebaute Brücken führen darüber.
-- Wem die Zone gehört, dem gehört der Turm. Er drückt selbst nicht und dehnt kein Gebiet aus.
+- Der Turm gehört dem, der ihn zuletzt übernommen hat. Er drückt selbst nicht und dehnt kein Gebiet aus.
 - Er dämpft den Druck aller Gegner im Umkreis (auch in deren eigenen Zonen). Mehrere Türme zählen an derselben Stelle nicht doppelt.
-- Ein neutraler Turm fällt wie jede Zone. Ein gehaltener wechselt erst, wenn der Gegner die Zone beansprucht **und** die meisten Nachbarzonen hält.
+- Übernahme (Henning, 26.12.2026, für alle festen Gebäude der Karte): Die Zone wechselt wie jede andere. Wer sie 30 Sekunden hält, dem gehört danach das Gebäude; vorher läuft der Fortschritt im selben Tempo zurück. Die frühere Umzingelungs-Regel für Türme entfällt.
 - Zwei Türme auf der Mittellinie (zu dritt und viert vier, zwischen den Nachbarn). Im Map-Designer setzbar (höchstens 8).
-- Werte (von Claude gesetzt) in `TURM`: Umkreis 18 Felder, es bleiben 70 % des Drucks, 5 von 8 Nachbarzonen.
+- Werte (von Claude gesetzt) in `TURM`: Umkreis 18 Felder, es bleiben 70 % des Drucks. Dauer der Übernahme: `UEBERNAHME`.
+
+### Modus Capture (Henning, 26.12.2026)
+
+- Auf der Karte stehen Siegpunkte: je eine Zone groß, neutral, nicht bebaubar, ohne Wirkung. Übernommen werden sie wie Türme. Nur in diesem Modus sichtbar.
+- Je Partie wählbar, wie viele Punkte man zum Sieg halten muss (Vorgabe: mehr als die Hälfte). Verbündete zählen zusammen. Ein gefallener Vortex beendet weiter, ein Zeitlimit gibt es nicht (Annahme von Claude).
+- Karten: die Standardkarten haben Punkte (`KARTE.punkte`, `KARTE4.punkte`), dazu vier eigene in `vorlagen.ts`. Im Map-Designer setzbar (höchstens 13).
 
 ### Forschung im Vortex
 

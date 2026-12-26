@@ -758,8 +758,22 @@ export class KI {
     return da;
   }
 
+  /** Capture: der nächste fremde Siegpunkt, außer ein fehlendes Vorkommen liegt näher */
+  private punktZiel(s: Sim): [number, number] | null {
+    const v = s.vortex(this.p).felder[4], meins = s.teams[this.p] + 1;
+    const weit = (f: number) => (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
+    const punkte = s.punkte.filter((t) => s.gebiet.herr[turmZone(t)] !== meins).map(([x, y]) => feld(x + 1, y + 1));
+    if (!punkte.length) return null;
+    const fehlt = (['rot', 'blau', 'stern', 'gelb'] as const).map((z) => vorkommenWare(s.satz, z)).filter((w) => !this.quellen(s, w).length);
+    for (let f = 0; f < W * H; f++) if (fehlt.includes(s.vorkommen[f]) && this.zuLande(s)[f]) punkte.push(f);
+    punkte.sort((a, b) => weit(a) - weit(b) || this.rang(a) - this.rang(b));
+    return [punkte[0] % W, Math.floor(punkte[0] / W)];
+  }
+
   /** Wohin die Front soll: zum nächsten fehlenden Vorkommen, sonst zum gegnerischen Vortex */
   private ziel(s: Sim): [number, number] {
+    const punkt = this.punktZiel(s);
+    if (punkt) return punkt;
     for (const ware of (['rot', 'blau', 'stern', 'gelb'] as const).map((z) => vorkommenWare(s.satz, z))) {
       if (this.quellen(s, ware).length) continue;
       let beste = -1, wert = Infinity;

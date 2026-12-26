@@ -36,7 +36,7 @@ let abweichungGemeldet = false;
 const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
-  t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, satz: sim.satz, teams: sim.teams, missionen: sim.missionen.length > 0,
+  t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, punkte: sim.punkte, satz: sim.satz, teams: sim.teams, missionen: sim.missionen.length > 0,
   vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 
@@ -158,7 +158,7 @@ function melde() {
     herr: sim.gebiet.herr, wert: sim.gebiet.wert, anspruch: sim.gebiet.anspruch, lebt: sim.lebt, sperre: sim.sperre, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
     auftrag: sim.auftrag && { nr: sim.auftrag.nr, stufe: sim.auftrag.stufe, ware: sim.auftrag.ware, rest: sim.auftrag.bis - sim.tick, stand: [...sim.auftrag.stand] },
     boost: sim.boost.map((bis) => Math.max(0, bis - sim.tick)), gewonnen: [...sim.gewonnen],
-    warnungen: warnungen(), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,
+    warnungen: warnungen(), staetten: sim.staetten.map((q) => [q.herr, q.anspruch, q.zeit]), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,
   });
 }
 

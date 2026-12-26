@@ -1,6 +1,6 @@
 // Eigene Karten aus dem Map-Designer: Format, Zeichnen mit Symmetrie, Prüfen. Ohne Bezug zur Oberfläche.
 import { GEBAEUDE, GEBIET, KARTE, KARTEN_GRENZEN } from '../config';
-import { lochKarte, turmLagen, vorkommenKarte } from './karte';
+import { lochKarte, punktLagen, turmLagen, vorkommenKarte } from './karte';
 import { setzeMasse, W, H } from './raster';
 import { KLASSISCH, Satz, vorkommenWare } from './satz';
 
@@ -26,11 +26,14 @@ export interface Landkarte {
   /** linke obere Ecke. Zwei: Blau, Rot. Vier (2 gegen 2): Blau, Blau, Rot, Rot, in der Reihenfolge der Plätze */
   vortex: Punkt[];
   tuerme?: Punkt[]; // linke obere Ecke je Turm; ältere Karten haben keine
+  punkte?: Punkt[]; // linke obere Ecke je Siegpunkt (nur im Modus Capture); ältere Karten haben keine
 }
 
 const SEITE: number = GEBAEUDE.vortex.breit;
 const zonen = (n: number, von: number, bis: number) => Math.max(von, Math.min(bis, Math.round(n / GEBIET.zone) * GEBIET.zone));
-export const kopie = (k: Landkarte): Landkarte => ({ ...k, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (k.tuerme ?? []).map((t): Punkt => [...t]) });
+/** feste Gebäude der Karte: beide füllen eine Zone */
+const BAUWERKE = ['tuerme', 'punkte'] as const;
+export const kopie = (k: Landkarte): Landkarte => ({ ...k, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (k.tuerme ?? []).map((t): Punkt => [...t]), punkte: (k.punkte ?? []).map((t): Punkt => [...t]) });
 const TURM_SEITE = GEBIET.zone;
 /** Überschneidet das Quadrat (x, y, n) das Quadrat (a, b, m)? */
 const trifft = (x: number, y: number, n: number, [a, b]: Punkt, m: number) => x < a + m && a < x + n && y < b + m && b < y + n;
@@ -83,24 +86,29 @@ export function male(k: Landkarte, x: number, y: number, zeichen: string, groess
 }
 
 const raeumeTuerme = (k: Landkarte, [x, y]: Punkt, n: number) => {
-  k.tuerme = (k.tuerme ?? []).filter((t) => !trifft(x, y, n, t, TURM_SEITE));
+  for (const was of BAUWERKE) k[was] = (k[was] ?? []).filter((t) => !trifft(x, y, n, t, TURM_SEITE));
 };
 const ohneDoppelte = (punkte: Punkt[]) => punkte.filter(([x, y], i) => punkte.findIndex(([a, b]) => a === x && b === y) === i);
 const amVortex = (k: Landkarte, t: Punkt) => k.vortex.some((v) => trifft(t[0], t[1], TURM_SEITE, v, SEITE));
 
 /** Turm auf die Zone bei (x, y) setzen oder, steht dort schon einer, wegnehmen. Mit Symmetrie samt Gegenstück */
-export function setzeTurm(k: Landkarte, x: number, y: number) {
+export const setzeTurm = (k: Landkarte, x: number, y: number) => setzeBauwerk(k, 'tuerme', x, y);
+/** Siegpunkt: wie ein Turm */
+export const setzePunkt = (k: Landkarte, x: number, y: number) => setzeBauwerk(k, 'punkte', x, y);
+
+/** ein Bauwerk verdrängt, was auf der Zone stand */
+function setzeBauwerk(k: Landkarte, was: (typeof BAUWERKE)[number], x: number, y: number) {
   const auf = (n: number, mass: number) => Math.max(0, Math.min(mass - TURM_SEITE, Math.floor(n / TURM_SEITE) * TURM_SEITE));
   const ecke: Punkt = [auf(x, k.breite), auf(y, k.hoehe)];
   const beide = ohneDoppelte([ecke, ...gegenstuecke(k, ...ecke, TURM_SEITE)]);
-  const alle = k.tuerme ?? [];
-  const da = alle.some(([a, b]) => a === ecke[0] && b === ecke[1]);
+  const vorher = { tuerme: k.tuerme ?? [], punkte: k.punkte ?? [] };
+  const da = vorher[was].some(([a, b]) => a === ecke[0] && b === ecke[1]);
   for (const t of beide) raeumeTuerme(k, t, TURM_SEITE);
-  if (da || beide.some((t) => amVortex(k, t)) || k.tuerme!.length + beide.length > KARTEN_GRENZEN.tuerme) {
-    if (!da) k.tuerme = alle;
+  if (da || beide.some((t) => amVortex(k, t)) || k[was]!.length + beide.length > KARTEN_GRENZEN[was]) {
+    if (!da) Object.assign(k, vorher);
     return;
   }
-  k.tuerme!.push(...beide);
+  k[was]!.push(...beide);
   const felder = k.felder.split('');
   for (const [a, b] of beide) for (let j = 0; j < TURM_SEITE; j++) for (let i = 0; i < TURM_SEITE; i++) felder[(b + j) * k.breite + a + i] = LEER;
   k.felder = felder.join('');
@@ -121,11 +129,11 @@ export function setzeVortex(k: Landkarte, p: number, x: number, y: number) {
   const felder = k.felder.split('');
   for (const [a, b] of k.vortex) for (let j = 0; j < SEITE; j++) for (let i = 0; i < SEITE; i++) felder[(b + j) * k.breite + a + i] = LEER;
   k.felder = felder.join('');
-  k.tuerme = (k.tuerme ?? []).filter((t) => !amVortex(k, t));
+  for (const was of BAUWERKE) k[was] = (k[was] ?? []).filter((t) => !amVortex(k, t));
 }
 
 export function neueKarte(name: string, breite: number, hoehe: number, symmetrie: Symmetrie, vortexe: 2 | 4 = 2): Landkarte {
-  const k: Landkarte = { v: 1, name, breite, hoehe, symmetrie, auslosen: true, felder: LEER.repeat(breite * hoehe), vortex: Array.from({ length: vortexe }, (): Punkt => [0, 0]), tuerme: [] };
+  const k: Landkarte = { v: 1, name, breite, hoehe, symmetrie, auslosen: true, felder: LEER.repeat(breite * hoehe), vortex: Array.from({ length: vortexe }, (): Punkt => [0, 0]), tuerme: [], punkte: [] };
   const mitte = Math.floor((hoehe - SEITE) / 2);
   if (vortexe === 4) {
     // zwei gegen zwei: links das eine Team, rechts das andere, die Verbündeten übereinander
@@ -174,9 +182,9 @@ export function neueMasse(k: Landkarte, breite: number, hoehe: number): Landkart
     const x = (f % b) - sx, y = Math.floor(f / b) - sy;
     return x >= 0 && y >= 0 && x < k.breite && y < k.hoehe && teil.enthaelt(x, y) ? k.felder[y * k.breite + x] : LEER;
   }).join('');
-  const tuerme = (k.tuerme ?? []).filter(([x, y]) => teil.enthaelt(x + 1, y + 1)).map(([x, y]): Punkt => [x + sx, y + sy])
+  const bleiben = (liste: Punkt[] = []) => liste.filter(([x, y]) => teil.enthaelt(x + 1, y + 1)).map(([x, y]): Punkt => [x + sx, y + sy])
     .filter(([x, y]) => x >= 0 && y >= 0 && x + TURM_SEITE <= b && y + TURM_SEITE <= h);
-  const n: Landkarte = { ...k, breite: b, hoehe: h, felder, vortex: k.vortex.map(([x, y]): Punkt => [raste(x + sx, b), raste(y + sy, h)]), tuerme };
+  const n: Landkarte = { ...k, breite: b, hoehe: h, felder, vortex: k.vortex.map(([x, y]): Punkt => [raste(x + sx, b), raste(y + sy, h)]), tuerme: bleiben(k.tuerme), punkte: bleiben(k.punkte) };
   spiegleNeu(n);
   return n;
 }
@@ -191,8 +199,10 @@ export function spiegleNeu(k: Landkarte) {
         for (const [a, b] of gegenstuecke(k, x, y)) felder[b * k.breite + a] = felder[y * k.breite + x];
       }
     k.felder = felder.join('');
-    const blau = (k.tuerme ?? []).filter(([x, y]) => enthaelt(x + 1, y + 1));
-    k.tuerme = ohneDoppelte(blau.flatMap((t) => [t, ...gegenstuecke(k, ...t, TURM_SEITE)])).slice(0, KARTEN_GRENZEN.tuerme);
+    for (const was of BAUWERKE) {
+      const blau = (k[was] ?? []).filter(([x, y]) => enthaelt(x + 1, y + 1));
+      k[was] = ohneDoppelte(blau.flatMap((t) => [t, ...gegenstuecke(k, ...t, TURM_SEITE)])).slice(0, KARTEN_GRENZEN[was]);
+    }
   }
   for (const p of eigene(k)) setzeVortex(k, p, ...k.vortex[p]);
 }
@@ -203,7 +213,7 @@ export function standardVorlage(): Landkarte {
   const loch = lochKarte(), zeichen = new Map(Object.entries(VORKOMMEN).map(([z, stelle]) => [vorkommenWare(KLASSISCH, stelle), z]));
   const felder = vorkommenKarte(1, KLASSISCH).map((w, f) => (loch[f] ? LOCH : w ? zeichen.get(w)! : LEER)).join('');
   const { x, y } = KARTE.vortex;
-  return { v: 1, name: 'Meine Karte', breite: W, hoehe: H, symmetrie: 'dreh', auslosen: true, felder, vortex: [[x, y], [W - x - SEITE, H - y - SEITE]], tuerme: turmLagen() };
+  return { v: 1, name: 'Meine Karte', breite: W, hoehe: H, symmetrie: 'dreh', auslosen: true, felder, vortex: [[x, y], [W - x - SEITE, H - y - SEITE]], tuerme: turmLagen(), punkte: [] };
 }
 
 /** Vorkommen und Löcher für die Simulation */
@@ -272,6 +282,8 @@ export function pruefeKarte(roh: unknown): Landkarte | null {
   if (!Array.isArray(k.vortex) || (k.vortex.length !== 2 && k.vortex.length !== 4) || !k.vortex.every(ecke)) return null;
   const tuerme: unknown = k.tuerme ?? [];
   const aufZone = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((n, i) => Number.isInteger(n) && n >= 0 && n % GEBIET.zone === 0 && n + GEBIET.zone <= (i ? k.hoehe : k.breite));
+  const punkte: unknown = k.punkte ?? [];
   if (!Array.isArray(tuerme) || tuerme.length > KARTEN_GRENZEN.tuerme || !tuerme.every(aufZone)) return null;
-  return { v: 1, name: k.name.slice(0, 40), breite: k.breite, hoehe: k.hoehe, symmetrie: k.symmetrie, auslosen: !!k.auslosen, felder: k.felder, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (tuerme as Punkt[]).map((t): Punkt => [...t]) };
+  if (!Array.isArray(punkte) || punkte.length > KARTEN_GRENZEN.punkte || !punkte.every(aufZone)) return null;
+  return { v: 1, name: k.name.slice(0, 40), breite: k.breite, hoehe: k.hoehe, symmetrie: k.symmetrie, auslosen: !!k.auslosen, felder: k.felder, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (tuerme as Punkt[]).map((t): Punkt => [...t]), punkte: (punkte as Punkt[]).map((t): Punkt => [...t]) };
 }
