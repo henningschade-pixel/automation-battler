@@ -248,9 +248,9 @@ export const MISSION = {
   anzahl: 5,
   erste: 4 * 60 * TICKS_PRO_SEKUNDE,
   stufen: { min: 2, max: 4 },
-  laufzeit: { 2: 5 * 60 * TICKS_PRO_SEKUNDE, 3: 7 * 60 * TICKS_PRO_SEKUNDE, 4: 9 * 60 * TICKS_PRO_SEKUNDE },
+  laufzeit: { 2: 5 * 60 * TICKS_PRO_SEKUNDE, 3: 8 * 60 * TICKS_PRO_SEKUNDE, 4: 11 * 60 * TICKS_PRO_SEKUNDE },
   pause: 60 * TICKS_PRO_SEKUNDE,
-  stueck: { 2: 40, 3: 40, 4: 20 },
+  stueck: { 2: 40, 3: 25, 4: 12 },
   boost: 25,
   dauer: { 2: 30 * TICKS_PRO_SEKUNDE, 3: 60 * TICKS_PRO_SEKUNDE, 4: 120 * TICKS_PRO_SEKUNDE },
 } as const;
