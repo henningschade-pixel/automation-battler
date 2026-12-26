@@ -159,7 +159,7 @@ body:has(#forschung:not([hidden])) #info { left: auto; right: 10px; }
 .schleier { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: #0a0d1ccc; padding: 12px; }
 #online { z-index: 7; }
 #raten { z-index: 6; }
-#raten .blatt { width: min(1280px, 100%); gap: 12px; padding: 18px 22px; }
+#raten .blatt { width: min(1040px, 100%); gap: 12px; padding: 18px 22px; }
 .leiste-raten { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
 .masch { display: grid; grid-template-columns: 28px 1fr; gap: 2px 8px; align-content: start; align-items: center; background: var(--nacht); border-radius: 12px; padding: 8px 10px; }
 .masch > img { width: 28px; height: 28px; object-fit: contain; }
@@ -171,26 +171,6 @@ body:has(#forschung:not([hidden])) #info { left: auto; right: 10px; }
 .masch em.weniger { color: var(--signal); }
 .teile { display: flex; gap: 2px; }
 .teile i { flex: 1; height: 7px; border-radius: 2px; background: var(--blau); }
-.filterzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.filterzeile > span { min-width: 8.5em; color: var(--leise); }
-.filterzeile .werte span span, .filterzeile .werte label > span { display: flex; align-items: center; gap: 6px; border-color: transparent; }
-.nur-ton { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.rahmen { overflow-x: auto; }
-.kette { position: relative; transform-origin: 0 0; }
-.kette > svg { position: absolute; inset: 0; fill: none; stroke: var(--leise); stroke-width: 2; }
-.glied { position: absolute; width: 138px; height: 118px; display: grid; gap: 1px; align-content: space-between; justify-items: center; background: var(--nacht); border: 2px solid var(--linie); border-radius: 12px; padding: 6px 8px; }
-.glied.ende { border-color: var(--signal); }
-.glied .kopf { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
-.glied .kopf img { width: 20px; height: 20px; object-fit: contain; }
-.glied p { display: flex; align-items: center; gap: 8px; }
-.glied b { font: 700 24px var(--titel); }
-.glied small { font-size: 11px; color: var(--leise); }
-.last { position: relative; width: 100%; height: 15px; border-radius: 5px; overflow: hidden; background: #8884; }
-.last i { position: absolute; inset: 0 auto 0 0; }
-.last.voll i { background: #2f9e63; }
-.last.teils i { background: #b07d10; }
-.last.leer i { background: #c2493a; }
-.last span { position: relative; display: block; text-align: center; font: 700 11px/15px system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 .blatt { background: var(--tafel); border: 1px solid var(--linie); border-radius: 18px; box-shadow: 0 24px 60px #000a; width: min(620px, 100%); max-height: calc(100vh - 24px); overflow: auto; padding: 24px 28px; display: grid; gap: 16px; align-content: start; }
 .mitte { text-align: center; }
 .blatt h1 { font-size: 38px; }

@@ -1014,7 +1014,7 @@ function zeigeRaten(vorStart = false) {
     ratenHaelt = true;
     setzeTempo(0);
   }
-  uebersicht.zeige(satz, werte, vorStart ? 'Los geht’s' : 'Weiter');
+  uebersicht.zeige(werte, vorStart ? 'Los geht’s' : 'Weiter');
   meldeTempo();
 }
 function schliesseRaten() {
