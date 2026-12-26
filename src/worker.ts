@@ -10,9 +10,9 @@ import type { Landkarte } from './sim/landkarte';
 import { H, nachbar, W } from './sim/raster';
 import { Sim } from './sim/sim';
 import type { RatenOption } from './sim/werte';
+import { Mitschrift, verdient } from './statistik';
 
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
-const PROBE = 10 * TICKS_PRO_SEKUNDE; // Abstand der Punkte im Gebietsverlauf
 
 let sim: Sim;
 let kis: KI[] = [];
@@ -21,7 +21,7 @@ let tempo = 1;
 let infoId = 0;
 let gesendet = -1;
 let messung = new Map<number, { an: number; ticks: number; wert: number }>();
-let verlauf: Auswertung['verlauf'] = [];
+let mitschrift = new Mitschrift();
 let auswertung: Auswertung | null = null;
 // Online-Partie: beim Gastgeber läuft die Partie frei, der Gast rechnet nach
 let gastgeber: Gastgeber | null = null;
@@ -56,7 +56,7 @@ function lasttest() {
 /** alles zurücksetzen, was zur Anzeige der vorigen Partie gehört */
 function frisch() {
   messung = new Map();
-  verlauf = [];
+  mitschrift = new Mitschrift();
   auswertung = null;
   gesendet = -1;
 }
@@ -162,9 +162,9 @@ function melde() {
   });
 }
 
-/** Gebietsverlauf mitschreiben */
+/** Verlauf mitschreiben, nach jedem Tick */
 function proben(s: Sim) {
-  if (s.tick % PROBE === 0 || s.sieger >= 0) verlauf.push([s.tick, ...s.gebiet.anteile()]);
+  mitschrift.merke(s);
 }
 
 function werteAus(): Auswertung {
@@ -173,7 +173,10 @@ function werteAus(): Auswertung {
     forschung: sim.seiten.map((s) => ({ ...s.forschung })),
     posten: sim.seiten.map((_, p) => sim.posten(p)),
     zonen: sim.gebiet.anteile(),
-    verlauf,
+    verlauf: mitschrift.punkte,
+    missionen: mitschrift.missionen,
+    verdient: sim.seiten.map((_, p) => verdient(sim, p)),
+    felder: sim.gebiet.herr.length,
   };
 }
 

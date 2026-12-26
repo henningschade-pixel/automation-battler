@@ -4,6 +4,7 @@ import '@fontsource-variable/fredoka';
 import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { boostDauer, missionZiel } from './sim/mission';
+import { BILD, GROESSEN, Groesse, verlaufsBild, wert, werteBei, zahl, zeit } from './ansicht/verlaufsbild';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
@@ -1026,7 +1027,7 @@ function zeigeRaten(vorStart = false) {
     ratenHaelt = true;
     setzeTempo(0);
   }
-  uebersicht.zeige(satz, werte, vorStart ? 'Los geht’s' : 'Weiter');
+  uebersicht.zeige(werte, vorStart ? 'Los geht’s' : 'Weiter');
   meldeTempo();
 }
 function schliesseRaten() {
@@ -1218,19 +1219,50 @@ function netzStart() {
 }
 
 // ---------- Auswertung ----------
+const verlaufAn: Record<Groesse, boolean> = { punkte: true, druck: true, zonen: true };
+
+/** die Kurven samt Schaltern, Missionsliste und Ablesen mit der Maus */
+function zeigeVerlauf(a: Auswertung, el: HTMLElement) {
+  if (a.verlauf.length < 2) return;
+  const liste = teamListe(), farbe = karte.farben.team;
+  el.innerHTML = `<h3>Verlauf</h3><div class="schalter">${GROESSEN.map(({ was, name }) => `<label><input type="checkbox" data-was="${was}"${verlaufAn[was] ? ' checked' : ''}> ${name}</label>`).join('')}</div>`
+    + `<div class="legende">${liste.map((t) => `<span style="color:${farbe[t].farbe}"></span>`).join('')}</div>`
+    + '<div class="felder"></div><p class="ablesen"></p>'
+    + `<ul class="erfolge">${a.missionen.map((m) => `<li style="color:${farbe[m.team].farbe}">${warenBild(m.ware, 20)} Mission ${m.nr + 1} · ${zeit(m.tick)} · <b></b></li>`).join('')}</ul>`;
+  // die Namen kommen von den Mitspielern: nur als Text einsetzen
+  el.querySelectorAll('.legende span').forEach((s, i) => (s.textContent = teamName(liste[i])));
+  el.querySelectorAll('.erfolge b').forEach((s, i) => (s.textContent = teamName(a.missionen[i].team)));
+  const felder = el.querySelector<HTMLElement>('.felder')!, ablesen = el.querySelector<HTMLElement>('.ablesen')!;
+  const zeichne = () => {
+    felder.innerHTML = verlaufsBild({ punkte: a.verlauf, missionen: a.missionen, teams: liste.map((t) => ({ t, farbe: farbe[t].farbe })), felder: a.felder, an: verlaufAn });
+    ablesen.textContent = GROESSEN.some((g) => verlaufAn[g.was]) ? `Spielzeit ${zeit(a.verlauf[a.verlauf.length - 1].tick)} · zum Ablesen über eine Kurve fahren` : 'Alles ausgeblendet.';
+  };
+  zeichne();
+  el.querySelectorAll('input').forEach((i) => (i.onchange = () => { verlaufAn[i.dataset.was as Groesse] = i.checked; zeichne(); }));
+  felder.onpointermove = felder.onpointerdown = (e) => {
+    const svg = (e.target as Element).closest('svg');
+    if (!svg) return;
+    const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * BILD.breite;
+    const p = werteBei(a.verlauf, (x - BILD.links) / (BILD.breite - BILD.links - BILD.rechts))!;
+    const stelle = String(BILD.links + ((BILD.breite - BILD.links - BILD.rechts) * p.tick) / a.verlauf[a.verlauf.length - 1].tick);
+    felder.querySelectorAll('.zeiger').forEach((z) => { z.setAttribute('x1', stelle); z.setAttribute('x2', stelle); });
+    ablesen.textContent = `${zeit(p.tick)} · ` + GROESSEN.filter((g) => verlaufAn[g.was])
+      .map(({ was, name }) => `${name}: ${liste.map((t) => `${teamName(t)} ${zahl(wert(p, was, t, a.felder))}${was === 'zonen' ? ' %' : ''}`).join(', ')}`).join(' · ');
+  };
+}
+
 function zeigeAuswertung(a: Auswertung) {
   const zeile = (name: string, werte: (string | number)[]) => `<tr><td>${name}</td>${werte.map((w) => `<td>${w}</td>`).join('')}</tr>`;
-  const ende = a.verlauf.length ? a.verlauf[a.verlauf.length - 1][0] : 0;
-  const max = Math.max(1, ...a.verlauf.flatMap(([, ...z]) => z));
-  const linie = (t: number) => a.verlauf.map((v) => `${((300 * v[0]) / ende).toFixed(1)},${(78 - (70 * v[t + 1]) / max).toFixed(1)}`).join(' ');
-  const kurve = a.verlauf.length < 2 ? '' : `<p>Gebiet im Verlauf</p><svg class="kurve" viewBox="0 0 300 80">${teamListe().map((t) => `<polyline fill="none" stroke="${karte.farben.team[t].farbe}" stroke-width="2" points="${linie(t)}"/>`).join('')}</svg>`;
-  $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((n, p) => `<th style="color:${karte.farben.spieler[p].farbe}">${n}</th>`).join('')}</tr>`
+  $('auswertung').innerHTML = `<table><tr><th></th>${namen().map((_, p) => `<th style="color:${karte.farben.spieler[p].farbe}"></th>`).join('')}</tr>`
     + stufenFormen(satz).map((f, i) => zeile(`${warenBild(parse(f), 18)} an den Vortex`, a.geliefert.map((g) => g[i]))).join('')
-    + zeile('Punkte verdient', a.geliefert.map((g) => g.reduce((n, anzahl, i) => n + anzahl * STUFEN[i].wert, 0)))
+    + zeile('Punkte verdient', a.verdient)
     + FORSCHUNGEN.map(({ was, name }) => zeile(`Forschung: ${name}`, a.forschung.map((f) => f[was]))).join('')
     + zeile('Frontposten am Ende', a.posten)
     + zeile('Zonen (Team)', teams.map((t) => a.zonen[t]))
-    + '</table>' + kurve;
+    + zeile('Missionen gewonnen (Team)', teams.map((t) => a.missionen.filter((m) => m.team === t).length))
+    + '</table><div id="verlaufsbild"></div>';
+  $('auswertung').querySelectorAll('th[style]').forEach((th, p) => (th.textContent = namen()[p]));
+  zeigeVerlauf(a, $('verlaufsbild'));
 }
 
 worker.onmessage = (e: MessageEvent<VonWorker>) => {
