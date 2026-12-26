@@ -36,6 +36,10 @@ export function transportSchritt(s: Sim) {
     (erfolg ? gezogen : steht).add(b);
   };
 
+  // Mit Boost zählt ein Tick auch doppelt. Was dabei über den Takt hinausgeht, bleibt auf dem Feld und
+  // zählt für die nächste Ware mit, sonst käme der Bonus am Band nicht voll an (ohne Boost immer 0)
+  const merke = (b: Bau) => { b.rest = Math.min(b.alter - takt(s, b.p), s.zaehltakte(b.p) - 1); };
+
   const ziehe = (start: Bau) => {
     oeffne(start);
     while (pfad.length) {
@@ -45,6 +49,7 @@ export function transportSchritt(s: Sim) {
         if (platz) {
           b.schlange.push([b.ware, s.tick + Math.floor((b.weg.length * takt(s, b.p) * 100) / (100 + s.plus(b.p)))]);
           b.ware = 0;
+          merke(b);
         }
         schliesse(platz);
         continue;
@@ -74,6 +79,7 @@ export function transportSchritt(s: Sim) {
         continue;
       }
       b.ware = 0;
+      merke(b);
       if (verteiler) b.rr = (d + 1) % 4;
       schliesse(true);
     }
@@ -82,11 +88,12 @@ export function transportSchritt(s: Sim) {
   const ring = (ab: number) => {
     const glieder = pfad.slice(ab).map((g) => g.b);
     const waren = glieder.map((g) => g.ware);
+    glieder.forEach(merke);
     glieder.forEach((g, i) => {
       const t = glieder[(i + 1) % glieder.length];
       if (g.art === 'verteiler') g.rr = (richtungZu(g, t) + 1) % 4;
       t.ware = waren[i];
-      t.alter = 0;
+      t.alter = t.rest;
       t.her = richtungZu(g, t);
     });
     while (pfad.length > ab) schliesse(true);
@@ -104,7 +111,7 @@ export function tunnelAusgeben(s: Sim) {
     const ein = s.bauten.get(b.partner)!;
     if (ein.schlange.length && ein.schlange[0][1] <= s.tick) {
       b.ware = ein.schlange.shift()![0];
-      b.alter = 0;
+      b.alter = b.rest;
     }
   }
 }
