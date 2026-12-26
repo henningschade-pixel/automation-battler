@@ -1,6 +1,6 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
-import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME } from '../config';
+import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
+import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TURM, UEBERNAHME } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { istFarbe } from '../sim/formen';
@@ -33,8 +33,6 @@ export class Karte {
   /** Besitzer und Übernahme je Turm und Siegpunkt, in der Reihenfolge der Simulation */
   private staetten: [herr: number, anspruch: number, zeit: number][] = [];
   private staettenStand = '';
-  private fristen: Text[] = []; // Sekunden bis zur Übernahme, je Turm und Siegpunkt
-  private fristenEbene = new Container();
   private warnt = new Graphics();
   private sperren = new Graphics();
   private sperrBild = '';
@@ -59,7 +57,6 @@ export class Karte {
   private warenSprites: Sprite[] = [];
   // Bilder laden nachträglich: diese Sprites bekommen ihres, sobald es da ist
   private offen: { s: Sprite; ware: number; groesse: number }[] = [];
-  private schriften: Text[] = []; // Schrift auf der Karte: die Übernahmefristen
   private zulaeufe = new Map<number, number>();
   private tex = new Map<string, Texture>();
   private waren: Float64Array = new Float64Array(0);
@@ -73,7 +70,7 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.fristenEbene, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -121,7 +118,6 @@ export class Karte {
     this.land.clear();
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
-    this.schriften = [];
     const boden = new TilingSprite({ texture: this.textur('boden', bodenBild), width: W * T, height: H * T });
     boden.tileScale.set(MASS);
     this.grund.addChild(boden);
@@ -138,16 +134,6 @@ export class Karte {
       if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(rand);
     });
     this.grund.addChild(grube);
-    const schild = (text: string, x: number, y: number) => {
-      const t = new Text({ text, style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
-      t.anchor.set(0.5, 0);
-      t.position.set(x, y);
-      this.schriften.push(t);
-      return t;
-    };
-    // über den Gebäuden, damit die Frist lesbar bleibt
-    this.fristenEbene.removeChildren().forEach((c) => c.destroy());
-    this.fristen = [...tuerme, ...punkte].map(([x, y]) => this.fristenEbene.addChild(schild('', (x + GEBIET.zone / 2) * T, (y + GEBIET.zone) * T)));
     this.zeichneStaetten();
     vorkommen.forEach((w, f) => {
       if (!w) return;
@@ -204,11 +190,6 @@ export class Karte {
         g.circle(cx, cy, r).stroke({ width: 8, color: 0x0b0e12, alpha: 0.7 });
         g.moveTo(cx, cy - r).arc(cx, cy, r, von, bis).stroke({ width: 8, color: zahl(anspruch) });
       }
-      const frist = this.fristen[i];
-      if (frist) {
-        frist.text = anspruch ? `Übernahme ${Math.ceil((UEBERNAHME.dauer - zeit) / TICKS_PRO_SEKUNDE)} s` : '';
-        frist.style.fill = anspruch ? this.farben.team[anspruch - 1].farbe : '#ffffff';
-      }
     });
   }
 
@@ -231,9 +212,6 @@ export class Karte {
       s.visible = true;
       return false;
     });
-    // Fristen bleiben beim Herauszoomen lesbar
-    const mass = Math.max(1, 0.9 / this.welt.scale.x);
-    for (const t of this.schriften) t.scale.set(mass);
   }
 
   private lege(s: Sprite, art: BauBild['art'], felder: number[], dir: number, spiegel = false) {
