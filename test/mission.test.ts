@@ -41,11 +41,12 @@ describe('Missionen', () => {
     expect([s.auftrag?.nr, s.auftrag?.stufe]).toEqual([0, 2]);
   });
 
-  it('gehen über Stufe 2 bis 4 und sind je nach Stufe 5, 7 oder 9 Minuten offen, der Boost läuft 30, 60 oder 120 s', () => {
-    for (const [erreicht, stufe, minuten] of [[2, 2, 5], [3, 3, 7], [4, 4, 9], [5, 4, 9]]) {
+  it('gehen über Stufe 2 bis 4 und sind je nach Stufe 5, 8 oder 11 Minuten offen, der Boost läuft 30, 60 oder 120 s', () => {
+    for (const [erreicht, stufe, minuten] of [[2, 2, 5], [3, 3, 8], [4, 4, 11], [5, 4, 11]]) {
       const s = mitMission(undefined, erreicht);
       bis(s, MISSION.erste + 1);
       expect([s.auftrag!.stufe, s.auftrag!.bis - MISSION.erste]).toEqual([stufe, minuten * 60 * TICKS_PRO_SEKUNDE]);
+      expect(missionZiel(stufe)).toBe({ 2: 40, 3: 25, 4: 12 }[stufe]);
       for (let i = 0; i < missionZiel(stufe); i++) liefere(s, s.vortex(0), s.auftrag!.ware);
       expect(s.boost[0] - s.tick).toBe({ 2: 30, 3: 60, 4: 120 }[stufe]! * TICKS_PRO_SEKUNDE);
     }
