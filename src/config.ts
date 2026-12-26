@@ -264,7 +264,7 @@ export const MISSION = {
   laufzeit: { 2: 5 * 60 * TICKS_PRO_SEKUNDE, 3: 8 * 60 * TICKS_PRO_SEKUNDE, 4: 11 * 60 * TICKS_PRO_SEKUNDE },
   pause: 60 * TICKS_PRO_SEKUNDE,
   stueck: { 2: 40, 3: 25, 4: 12 },
-  boost: 25,
+  boost: 50,
   dauer: { 2: 30 * TICKS_PRO_SEKUNDE, 3: 60 * TICKS_PRO_SEKUNDE, 4: 120 * TICKS_PRO_SEKUNDE },
 } as const;
 
