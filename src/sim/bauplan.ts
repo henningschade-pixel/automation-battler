@@ -1,8 +1,9 @@
 // Die Baupläne der KI: ein fester Grundriss je Bauart, und parallel() stellt mehrere davon zu einem Block
 // zusammen. Eingänge sind Bandstummel, der Ausgang ist ein Verteiler, von dem die KI zu den Abnehmern weiterbaut.
 import { TICKS_PRO_SEKUNDE } from '../config';
+import { cut, paint, parse, rotate, stack } from './formen';
 import type { Art } from './raster';
-import { Satz } from './satz';
+import { mische, Satz } from './satz';
 import type { Bauart } from './satz';
 import { STANDARD, Werte } from './werte';
 
@@ -15,7 +16,8 @@ export interface Bauplan {
   hoch: number;
   teile: Teil[];
   bruecken: Bruecke[];
-  eingaenge: { x: number; y: number; dir: number; zutat: Zutat }[]; // Feld des Stummels und Laufrichtung der Ware
+  // Feld des Stummels und Laufrichtung der Ware; ware: steht fest, sonst folgt sie aus Stufe und Satz
+  eingaenge: { x: number; y: number; dir: number; zutat: Zutat; ware?: number }[];
   ausgang: { x: number; y: number }; // der Verteiler
 }
 
@@ -125,6 +127,91 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
     ausgang: { x: 3, y: 0 },
   },
 };
+
+// ---------- Rezepte der Missionen (rezepte.ts) ----------
+type Knoten =
+  | { op: 'form'; ware: number }
+  | { op: 'farbe'; ware: number }
+  | { op: 'misch'; a: Knoten; b: Knoten }
+  | { op: 'dreh'; n: number; a: Knoten }
+  | { op: 'schnitt'; haelfte: 0 | 1; a: Knoten }
+  | { op: 'faerben'; a: Knoten; b: Knoten }
+  | { op: 'stapeln'; a: Knoten; b: Knoten };
+
+/** nah: die nahe Grundfarbe der Partie; gelb: die zweite für den Mischer */
+function baum(rezept: string, nah: number, gelb: number): Knoten {
+  const st: Knoten[] = [], farbe = (ware: number): Knoten => ({ op: 'farbe', ware });
+  for (const z of rezept) {
+    if (z === 'k' || z === 'q') st.push({ op: 'form', ware: parse(z === 'k' ? 'CuCuCuCu' : 'RuRuRuRu') });
+    else if (z === 's') { const b = st.pop()!, a = st.pop()!; st.push({ op: 'stapeln', a, b }); }
+    else if (z === 'f') st.push({ op: 'faerben', a: st.pop()!, b: farbe(nah) });
+    else if (z === 'm') st.push({ op: 'faerben', a: st.pop()!, b: { op: 'misch', a: farbe(nah), b: farbe(gelb) } });
+    else if (z === 'o' || z === 'w') st.push({ op: 'schnitt', haelfte: z === 'o' ? 0 : 1, a: st.pop()! });
+    else st.push({ op: 'dreh', n: +z, a: st.pop()! });
+  }
+  return st[0];
+}
+
+function wareVon(k: Knoten): number {
+  switch (k.op) {
+    case 'form': case 'farbe': return k.ware;
+    case 'misch': return mische(wareVon(k.a), wareVon(k.b));
+    case 'dreh': { let w = wareVon(k.a); for (let i = 0; i < k.n; i++) w = rotate(w); return w; }
+    case 'schnitt': return cut(wareVon(k.a))[k.haelfte];
+    case 'faerben': return paint(wareVon(k.a), wareVon(k.b));
+    case 'stapeln': return stack(wareVon(k.a), wareVon(k.b));
+  }
+}
+
+/** was am Ende eines Rezepts herauskommt */
+export const rezeptWare = (rezept: string, nah: number, gelb: number) => wareVon(baum(rezept, nah, gelb));
+
+/** ein Teil des Grundrisses: Ausgang rechts in Zeile zeile, hinter der letzten Spalte */
+interface Block { breit: number; hoch: number; zeile: number; teile: Teil[]; eingaenge: Bauplan['eingaenge'] }
+
+/**
+ * Jeder Schritt des Rezepts ist eine Maschine, die Zutaten stehen übereinander und alle Eingänge am linken Rand:
+ * so kreuzt sich nichts, und es braucht keine Brücken.
+ */
+function block(k: Knoten): Block {
+  if (k.op === 'form' || k.op === 'farbe')
+    return { breit: 1, hoch: 1, zeile: 0, teile: [band(0, 0)], eingaenge: [{ x: 0, y: 0, dir: 0, zutat: k.op, ware: k.ware }] };
+  if (k.op === 'dreh' || k.op === 'schnitt') {
+    const a = block(k.a), { breit: x, zeile: y, teile } = a;
+    if (k.op === 'dreh') {
+      for (let i = 0; i < k.n; i++) teile.push(t('rotor', x + i, y));
+      return { ...a, breit: x + k.n };
+    }
+    // die Osthälfte kommt in der Zeile heraus, die Westhälfte darunter: die andere geht in den Müll
+    teile.push(t('zerschneider', x, y), t('muell', x + 1, y + 1 - k.haelfte), band(x + 1, y + k.haelfte));
+    return { ...a, breit: x + 2, hoch: Math.max(a.hoch, y + 2), zeile: y + k.haelfte };
+  }
+  const a = block(k.a), b = block(k.b);
+  const unten = a.hoch + 1, y = a.zeile, x = Math.max(a.breit, b.breit), yb = unten + b.zeile;
+  const teile = [...a.teile, ...b.teile.map((q) => ({ ...q, y: q.y + unten }))];
+  for (let i = a.breit; i <= x; i++) teile.push(band(i, y));
+  for (let i = b.breit; i < x; i++) teile.push(band(i, yb));
+  for (let j = yb; j > y + 1; j--) teile.push(band(x, j, 3));
+  const art: Art = k.op === 'stapeln' ? 'stapler' : k.op === 'faerben' ? 'faerber' : 'mischer';
+  teile.push(band(x, y + 1), t(art, x + 1, y), band(x + 2, y));
+  const eingaenge = [...a.eingaenge, ...b.eingaenge.map((e) => ({ ...e, y: e.y + unten }))];
+  return { breit: x + 3, hoch: unten + b.hoch, zeile: y, teile, eingaenge };
+}
+
+/** der Grundriss, mit dem die KI eine Mission baut */
+export function rezeptPlan(rezept: string, nah: number, gelb: number): Bauplan {
+  const b = block(baum(rezept, nah, gelb));
+  // zwei Farbeingänge eines Mischers sind für die KI verschiedene Zutaten
+  let farben = 0;
+  return {
+    breit: b.breit + 1,
+    hoch: b.hoch,
+    teile: [...b.teile, t('verteiler', b.breit, b.zeile)],
+    bruecken: [],
+    eingaenge: b.eingaenge.map((e) => (e.zutat === 'farbe' && farben++ ? { ...e, zutat: 'farbe2' as const } : e)),
+    ausgang: { x: b.breit, y: b.zeile },
+  };
+}
 
 /** Stück je Minute bei Grundtempo */
 export const jeMinute = (art: Art, w: Werte = STANDARD) => (60 * TICKS_PRO_SEKUNDE) / w.takt[art];

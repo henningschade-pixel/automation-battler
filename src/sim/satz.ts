@@ -110,7 +110,7 @@ export const FOLGEN: Schritt[][] = AUSWAHL.reduce<{ schritte: Schritt[]; waren: 
     const ware = wende(w, f.waren[i - 1] ?? 0, ['C', 'R', 'S'], stufenFarbe({ farben: [FARBE.rot, FARBE.blau, FARBE.gelb], mix: FARBE.orange }, i + 1));
     if (!ware || (i && ROH.includes(ware))) return [];
     const bild = canon(ware);
-    // der andere Schnitt der Stufe 2 bleibt frei: er ist ihre Mission
+    // der andere Schnitt der Stufe 2 bleibt frei (bis zum 26.12. war er ihre Mission; so bleiben die Sätze wie gehabt)
     const frei = i === 1 ? [canon(wende({ bau: w.bau === 'halb' ? 'viertel' : 'halb' }, f.waren[0], ['C', 'R', 'S'], 0))] : [];
     return f.bilder.includes(bild) ? [] : [{ schritte: [...f.schritte, w], waren: [...f.waren, ware], bilder: [...f.bilder, bild, ...frei] }];
   })),

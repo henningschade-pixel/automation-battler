@@ -37,9 +37,9 @@ describe('Statistik über die Zeit', () => {
 
   it('hält gewonnene Missionen mit Zeit und Team fest, verfallene nicht', () => {
     const s = neu(), m = new Mitschrift();
-    for (const seite of s.seiten) seite.forschung.stufe = 1;
+    for (const seite of s.seiten) seite.forschung.stufe = 2;
     lauf(s, m, MISSION.erste + 1);
-    for (let i = 0; i < MISSION.stueck[2]; i++) liefere(s, s.vortex(1), s.auftrag!.ware, 1);
+    for (let i = 0; i < MISSION.stueck; i++) liefere(s, s.vortex(1), s.auftrag!.ware, 1);
     lauf(s, m, s.tick + 1);
     expect(m.missionen).toEqual([{ nr: 0, team: 1, tick: MISSION.erste + 2, ware: s.gestartet[0].ware }]);
     lauf(s, m, s.wartetBis + 1);

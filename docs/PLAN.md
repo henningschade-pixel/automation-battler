@@ -58,15 +58,16 @@ Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jed
 - Am Vortex und am Frontposten ist jede Form gleich viel wert und verdoppelt sich je Stufe: 1, 2, 4, 8, 16 (Henning, 25.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
-### Missionen (Henning, 25.12.2026)
+### Missionen (Henning, 25. und 26.12.2026)
 
-Fünf befristete Wettrennen für alle Seiten dieselben; jede hat beim Start die niedrigste Stufe, die ein Spieler erforscht hat, höchstens 4 (Henning: 2 bis 4 Schritte). Vorher, also bis alle den Zerschneider haben, kommt keine (`src/sim/mission.ts`, Werte in `MISSION`).
+Fünf befristete Wettrennen für alle Seiten dieselben (`src/sim/mission.ts`, Werte in `MISSION`). Jede Form entsteht in **genau 4 Schritten** und nicht in weniger: Zerschneiden, Stapeln, Färben und Mischen zählen, Drehen nicht.
 
-- Die erste beginnt frühestens nach 4 Minuten. Offen ist eine je nach Stufe 5, 8 oder 11 Minuten. Die nächste kommt 1 Minute, nachdem sie verfallen oder der Boost des Siegers abgelaufen ist (Henning: Pause, nie während des Boosts).
-- Gefragt ist eine Form außerhalb der Stufenfolge: die Vorstufe der Partie mit einem anderen Schritt, nur mit Geräten, die auf dieser Stufe frei sind.
-- Wer im Team zuerst genug Stück an den Vortex liefert (Stufe 2 bis 4: 40, 25, 12; Henning, 26.12.2026: die höheren waren zu schwer), bekommt je nach Stufe 30, 60 oder 120 s lang +50 % auf die ganze Fabrik (Henning, 26.12.2026: von 25 % angehoben; kurz und kräftig, für Durchbrüche; höhere Missionen länger): Extraktoren, Bänder, Maschinen, Frontposten (verbrauchen schneller, drücken entsprechend stärker, bauen ihren Druck schneller auf).
-- Ein Stück bringt die Vortex-Punkte seiner Stufe. Nach dem Ende schluckt der Vortex die Form ohne Punkte, damit Reste kein Band verstopfen.
-- Die KI nimmt teil: Sie baut eine Zusatzlinie und reißt sie danach ab.
+- Erst wenn alle den Stapler haben, frühestens nach 4 Minuten. Die niedrigste Stufe, die ein Spieler erforscht hat, bestimmt die Geräte: mit Stapler grau, mit Färber mit der nahen Grundfarbe, mit Mischer mit der Gelbmischung dieser Farbe.
+- Die möglichen Formen stehen als Rezepte in `src/sim/rezepte.ts` (514, 567 und 84), erzeugt aus `test/rezeptsuche.ts`. Keine Mission ist eine Zielform der Partie.
+- Offen ist jede 8 Minuten. Die nächste kommt 1 Minute, nachdem sie verfallen oder der Boost des Siegers abgelaufen ist (Henning: Pause, nie während des Boosts).
+- Wer im Team zuerst 25 Stück an den Vortex liefert, bekommt 60 s lang +50 % auf die ganze Fabrik: Extraktoren, Bänder, Maschinen, Frontposten (verbrauchen schneller, drücken entsprechend stärker, bauen ihren Druck schneller auf).
+- Ein Stück bringt die Vortex-Punkte der Stufe, deren Geräte die Mission braucht. Nach dem Ende schluckt der Vortex die Form ohne Punkte, damit Reste kein Band verstopfen.
+- Die KI baut dafür eine eigene Zusatzlinie ab den Vorkommen (`rezeptPlan` in `src/sim/bauplan.ts`).
 
 ### Gebäude
 
