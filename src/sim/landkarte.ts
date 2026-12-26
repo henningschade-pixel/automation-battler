@@ -1,5 +1,6 @@
 // Eigene Karten aus dem Map-Designer: Format, Zeichnen mit Symmetrie, Prüfen. Ohne Bezug zur Oberfläche.
 import { GEBAEUDE, GEBIET, KARTE, KARTEN_GRENZEN } from '../config';
+import { MISCH_ARTEN, MISCH_STANDARD, MischArt, MISCHZEICHEN, zieheMisch } from './misch';
 import { lochKarte, punktLagen, turmLagen, vorkommenKarte } from './karte';
 import { setzeMasse, W, H } from './raster';
 import { KLASSISCH, Satz, vorkommenWare } from './satz';
@@ -27,13 +28,14 @@ export interface Landkarte {
   vortex: Punkt[];
   tuerme?: Punkt[]; // linke obere Ecke je Turm; ältere Karten haben keine
   punkte?: Punkt[]; // linke obere Ecke je Siegpunkt (nur im Modus Capture); ältere Karten haben keine
+  misch?: MischArt[]; // welche Elemente die Mischfelder 1 bis 3 verbinden; ältere Karten haben keine
 }
 
 const SEITE: number = GEBAEUDE.vortex.breit;
 const zonen = (n: number, von: number, bis: number) => Math.max(von, Math.min(bis, Math.round(n / GEBIET.zone) * GEBIET.zone));
 /** feste Gebäude der Karte: beide füllen eine Zone */
 const BAUWERKE = ['tuerme', 'punkte'] as const;
-export const kopie = (k: Landkarte): Landkarte => ({ ...k, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (k.tuerme ?? []).map((t): Punkt => [...t]), punkte: (k.punkte ?? []).map((t): Punkt => [...t]) });
+export const kopie = (k: Landkarte): Landkarte => ({ ...k, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (k.tuerme ?? []).map((t): Punkt => [...t]), punkte: (k.punkte ?? []).map((t): Punkt => [...t]), misch: [...(k.misch ?? MISCH_STANDARD)] });
 const TURM_SEITE = GEBIET.zone;
 /** Überschneidet das Quadrat (x, y, n) das Quadrat (a, b, m)? */
 const trifft = (x: number, y: number, n: number, [a, b]: Punkt, m: number) => x < a + m && a < x + n && y < b + m && b < y + n;
@@ -133,7 +135,7 @@ export function setzeVortex(k: Landkarte, p: number, x: number, y: number) {
 }
 
 export function neueKarte(name: string, breite: number, hoehe: number, symmetrie: Symmetrie, vortexe: 2 | 4 = 2): Landkarte {
-  const k: Landkarte = { v: 1, name, breite, hoehe, symmetrie, auslosen: true, felder: LEER.repeat(breite * hoehe), vortex: Array.from({ length: vortexe }, (): Punkt => [0, 0]), tuerme: [], punkte: [] };
+  const k: Landkarte = { v: 1, name, breite, hoehe, symmetrie, auslosen: true, felder: LEER.repeat(breite * hoehe), vortex: Array.from({ length: vortexe }, (): Punkt => [0, 0]), tuerme: [], punkte: [], misch: [...MISCH_STANDARD] };
   const mitte = Math.floor((hoehe - SEITE) / 2);
   if (vortexe === 4) {
     // zwei gegen zwei: links das eine Team, rechts das andere, die Verbündeten übereinander
@@ -210,16 +212,19 @@ export function spiegleNeu(k: Landkarte) {
 /** Die eingebaute Karte als Ausgangspunkt zum Ändern */
 export function standardVorlage(): Landkarte {
   setzeMasse();
-  const loch = lochKarte(), zeichen = new Map(Object.entries(VORKOMMEN).map(([z, stelle]) => [vorkommenWare(KLASSISCH, stelle), z]));
-  const felder = vorkommenKarte(1, KLASSISCH).map((w, f) => (loch[f] ? LOCH : w ? zeichen.get(w)! : LEER)).join('');
+  // die Mischfelder bekommen Platzhalter, die keine Ware sein können
+  const marken = MISCHZEICHEN.map((_, i) => -1 - i);
+  const loch = lochKarte(), zeichen = new Map<number, string>([...Object.entries(VORKOMMEN).map(([z, stelle]) => [vorkommenWare(KLASSISCH, stelle), z] as const), ...marken.map((w, i) => [w, MISCHZEICHEN[i]] as const)]);
+  const felder = vorkommenKarte(1, KLASSISCH, 2, marken).map((w, f) => (loch[f] ? LOCH : w ? zeichen.get(w)! : LEER)).join('');
   const { x, y } = KARTE.vortex;
-  return { v: 1, name: 'Meine Karte', breite: W, hoehe: H, symmetrie: 'dreh', auslosen: true, felder, vortex: [[x, y], [W - x - SEITE, H - y - SEITE]], tuerme: turmLagen(), punkte: [] };
+  return { v: 1, name: 'Meine Karte', breite: W, hoehe: H, symmetrie: 'dreh', auslosen: true, felder, vortex: [[x, y], [W - x - SEITE, H - y - SEITE]], tuerme: turmLagen(), punkte: [], misch: [...MISCH_STANDARD] };
 }
 
 /** Vorkommen und Löcher für die Simulation */
-export function kartenInhalt(k: Landkarte, satz: Satz): { vorkommen: number[]; loch: Uint8Array } {
+export function kartenInhalt(k: Landkarte, satz: Satz, seed = 1): { vorkommen: number[]; loch: Uint8Array } {
   const vorkommen = new Array<number>(k.felder.length).fill(0), loch = new Uint8Array(k.felder.length);
-  const ware = new Map(Object.entries(VORKOMMEN).map(([z, stelle]) => [z, vorkommenWare(satz, stelle)]));
+  const misch = zieheMisch(seed, satz, k.misch);
+  const ware = new Map<string, number>([...Object.entries(VORKOMMEN).map(([z, stelle]) => [z, vorkommenWare(satz, stelle)] as const), ...MISCHZEICHEN.map((z, i) => [z, misch[i]] as const)]);
   for (let f = 0; f < k.felder.length; f++) {
     if (k.felder[f] === LOCH) loch[f] = 1;
     else vorkommen[f] = ware.get(k.felder[f]) ?? 0;
@@ -251,8 +256,12 @@ export function imStartgebiet(k: Landkarte, p: number, x: number, y: number): bo
 /** Warum die Karte noch nicht spielbar ist; leer = spielbar */
 export function maengel(k: Landkarte): string[] {
   const out: string[] = [];
-  const fehlt = (Object.keys(VORKOMMEN) as Zeichen[]).filter((z) => !k.felder.includes(z));
-  if (fehlt.length) out.push(`Es fehlt: ${fehlt.map((z) => NAME_VON[z]).join(', ')}. Die Zielformen brauchen alle drei Formen und Farben.`);
+  const gemalt = [...Object.keys(VORKOMMEN), ...MISCHZEICHEN].filter((z) => k.felder.includes(z));
+  const name = (z: string) => (NAME_VON as Record<string, string>)[z] ?? `Mischfeld ${z}`;
+  // das Quadrat darf auch nur in einem Mischfeld stecken
+  const imMisch = MISCHZEICHEN.some((z, i) => k.felder.includes(z) && (k.misch ?? MISCH_STANDARD)[i].includes('Q'));
+  const fehlt = (Object.keys(VORKOMMEN) as Zeichen[]).filter((z) => !k.felder.includes(z) && !(z === 'Q' && imMisch));
+  if (fehlt.length) out.push(`Es fehlt: ${fehlt.map((z) => NAME_VON[z]).join(', ')}. Die Zielformen brauchen alle drei Formen und Farben${fehlt.includes('Q') ? ' (Quadrat rein oder in einem Mischfeld)' : ''}.`);
   const alle = k.vortex.map((_, p) => p), paare = alle.flatMap((p) => alle.slice(p + 1).map((q) => [k.vortex[p], k.vortex[q]]));
   if (paare.some(([[ax, ay], [bx, by]]) => (ax - bx) ** 2 + (ay - by) ** 2 < KARTEN_GRENZEN.vortexAbstand ** 2))
     out.push(`Die Vortexe stehen zu nah: mindestens ${KARTEN_GRENZEN.vortexAbstand} Felder Abstand.`);
@@ -262,10 +271,10 @@ export function maengel(k: Landkarte): string[] {
       out.push(`${vortexName(k, p)} hat keinen Kreis im Startgebiet: damit beginnt jede Partie.`);
   for (const p of alle) {
     const frei = erreichbar(k, k.vortex[p]);
-    const zu = (Object.keys(VORKOMMEN) as Zeichen[]).filter((z) => k.felder.includes(z) && ![...k.felder].some((c, f) => c === z && frei[f]));
+    const zu = gemalt.filter((z) => ![...k.felder].some((c, f) => c === z && frei[f]));
     const fern = alle.some((q) => gegner(k, p, q) && !frei[k.vortex[q][1] * k.breite + k.vortex[q][0]]);
     if (zu.length || fern) {
-      out.push(`Löcher versperren ${vortexName(k, p)} den Weg${zu.length ? ` zu ${zu.map((z) => NAME_VON[z]).join(', ')}` : ' zum Gegner'}.`);
+      out.push(`Löcher versperren ${vortexName(k, p)} den Weg${zu.length ? ` zu ${zu.map(name).join(', ')}` : ' zum Gegner'}.`);
     }
   }
   return out;
@@ -277,7 +286,7 @@ export function pruefeKarte(roh: unknown): Landkarte | null {
   if (!k || typeof k !== 'object' || k.v !== 1 || typeof k.name !== 'string') return null;
   const mass = (n: number, g: { von: number; bis: number }) => Number.isInteger(n) && n >= g.von && n <= g.bis && n % GEBIET.zone === 0;
   if (!mass(k.breite, KARTEN_GRENZEN.breite) || !mass(k.hoehe, KARTEN_GRENZEN.hoehe) || !SYMMETRIEN.includes(k.symmetrie)) return null;
-  if (typeof k.felder !== 'string' || k.felder.length !== k.breite * k.hoehe || /[^.#KQSrbg]/.test(k.felder)) return null;
+  if (typeof k.felder !== 'string' || k.felder.length !== k.breite * k.hoehe || /[^.#KQSrbg123]/.test(k.felder)) return null;
   const ecke = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((n, i) => Number.isInteger(n) && raste(n, i ? k.hoehe : k.breite) === n);
   if (!Array.isArray(k.vortex) || (k.vortex.length !== 2 && k.vortex.length !== 4) || !k.vortex.every(ecke)) return null;
   const tuerme: unknown = k.tuerme ?? [];
@@ -285,5 +294,7 @@ export function pruefeKarte(roh: unknown): Landkarte | null {
   const punkte: unknown = k.punkte ?? [];
   if (!Array.isArray(tuerme) || tuerme.length > KARTEN_GRENZEN.tuerme || !tuerme.every(aufZone)) return null;
   if (!Array.isArray(punkte) || punkte.length > KARTEN_GRENZEN.punkte || !punkte.every(aufZone)) return null;
-  return { v: 1, name: k.name.slice(0, 40), breite: k.breite, hoehe: k.hoehe, symmetrie: k.symmetrie, auslosen: !!k.auslosen, felder: k.felder, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (tuerme as Punkt[]).map((t): Punkt => [...t]), punkte: (punkte as Punkt[]).map((t): Punkt => [...t]) };
+  const misch: unknown = k.misch ?? MISCH_STANDARD;
+  if (!Array.isArray(misch) || misch.length !== MISCHZEICHEN.length || !misch.every((a) => (MISCH_ARTEN as readonly unknown[]).includes(a))) return null;
+  return { v: 1, name: k.name.slice(0, 40), breite: k.breite, hoehe: k.hoehe, symmetrie: k.symmetrie, auslosen: !!k.auslosen, felder: k.felder, vortex: k.vortex.map(([x, y]): Punkt => [x, y]), tuerme: (tuerme as Punkt[]).map((t): Punkt => [...t]), punkte: (punkte as Punkt[]).map((t): Punkt => [...t]), misch: [...(misch as MischArt[])] };
 }

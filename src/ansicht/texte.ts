@@ -40,7 +40,7 @@ export const FARBNAMEN = ['', 'Rot', 'Blau', 'Gelb', 'Lila', 'Orange', 'Grün'];
 /** auch in der Helligkeit verschieden */
 export const FARBTOENE = ['', '#f0444f', '#3d7bff', '#ffd93d', '#a63fd9', '#ff8c2b', '#4cd964'];
 const GRUNDFORMEN: Record<string, string> = { CuCuCuCu: 'Kreis', RuRuRuRu: 'Quadrat', SuSuSuSu: 'Stern' };
-export const vorkommenName = (w: number) => (istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? code(w)));
+export const vorkommenName = (w: number) => (istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : (GRUNDFORMEN[code(w)] ?? `Mischform ${code(w)}`));
 export const warenName = (w: number) => (!w ? 'nichts' : istFarbe(w) ? `Farbe ${FARBNAMEN[w]}` : code(w));
 
 // die Formen nach Typ, so wie sie im Satz stehen
@@ -51,7 +51,7 @@ const FARBWORT = ['', 'rot', 'blau', 'gelb', 'lila', 'orange', 'grün'];
 /** Bauschritte je Stufe, für die Zielleiste */
 export function rezepte(satz: Satz): string[] {
   const { formen, schritte } = satz;
-  return schritte.map((schritt, i) => rezept(schritt, i) + (i > 3 ? ` Die Farbe entsteht im Mischer aus ${grundfarben(satz, i + 1).map((f) => FARBNAMEN[f]).join(' und ')}.` : ''));
+  return schritte.map((schritt, i) => rezept(schritt, i) + (schritt.form === 1 ? ' Liegt diese Form nirgends rein, schneide das Stück aus den Mischformen.' : '') + (i > 3 ? ` Die Farbe entsteht im Mischer aus ${grundfarben(satz, i + 1).map((f) => FARBNAMEN[f]).join(' und ')}.` : ''));
   function rezept({ bau, form }: Satz['schritte'][number], i: number): string {
     const typ = formen[form ?? 0], farbe = FARBWORT[stufenFarbe(satz, i + 1)], ganz = GANZ[typ], halb = HALB[typ];
     const vor = `Stufe ${i}`;

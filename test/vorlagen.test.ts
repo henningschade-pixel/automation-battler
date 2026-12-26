@@ -72,7 +72,7 @@ describe('neue Standardkarten', () => {
       for (let p = 0; p < k.vortex.length; p++) {
         const [vx, vy] = k.vortex[p];
         const nah = new Set([...k.felder].filter((c, f) => (f % k.breite - vx - 1) ** 2 + (Math.floor(f / k.breite) - vy - 1) ** 2 <= 24 ** 2));
-        expect([nah.has('K'), nah.has('Q'), nah.has('S'), nah.has('g')]).toEqual([true, true, false, false]);
+        expect([nah.has('K'), nah.has('1'), nah.has('2'), nah.has('S'), nah.has('g')]).toEqual([true, true, true, false, false]);
       }
     });
   });

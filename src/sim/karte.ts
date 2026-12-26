@@ -1,10 +1,11 @@
 import { GEBAEUDE, GEBIET, KARTE, KARTE4 } from '../config';
 import { feld, H, W } from './raster';
+import { MISCHZEICHEN, zieheMisch } from './misch';
 import { rng } from './rng';
 import { KLASSISCH, Satz, vorkommenWare } from './satz';
 
 // die Einträge der Karte benennen Stellen; was dort liegt, sagt der Satz der Partie
-const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gelb: 'gelb' } as const;
+const STELLE = { CuCuCuCu: 'kreis', RuRuRuRu: 'quadrat', SuSuSuSu: 'stern', rot: 'rot', blau: 'blau', gelb: 'gelb', misch1: '1', misch2: '2' } as const;
 
 /** (x, y) und seine Gegenstücke: bei zwei Spielern um 180° gedreht, sonst um je 90° (dafür ist die Karte quadratisch) */
 export function drehbilder(spieler: number, x: number, y: number): [number, number][] {
@@ -13,11 +14,12 @@ export function drehbilder(spieler: number, x: number, y: number): [number, numb
 export const vorlageFuer = (spieler: number) => (spieler <= 2 ? KARTE : KARTE4);
 
 /** Vorkommen je Feld (Ware oder 0), drehsymmetrisch. Der Startwert franst nur die Ränder aus. */
-export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2): number[] {
+export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2, misch: readonly number[] = zieheMisch(seed, satz)): number[] {
   const zufall = rng(seed);
   const out = new Array<number>(W * H).fill(0);
   for (const v of vorlageFuer(spieler).vorkommen) {
-    const w = vorkommenWare(satz, STELLE[v.ware]), r = Math.ceil(v.r);
+    const stelle = STELLE[v.ware], r = Math.ceil(v.r);
+    const w = stelle === '1' || stelle === '2' ? misch[MISCHZEICHEN.indexOf(stelle)] : vorkommenWare(satz, stelle);
     for (let y = v.y - r; y <= v.y + r; y++)
       for (let x = v.x - r; x <= v.x + r; x++) {
         const d2 = (x - v.x) ** 2 + (y - v.y) ** 2;

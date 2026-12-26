@@ -20,10 +20,10 @@ import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJ
 import { UNENTSCHIEDEN } from './sim/sim';
 import { zeichneLobby } from './ansicht/lobby';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
-import { parse } from './sim/formen';
+import { istForm, parse } from './sim/formen';
 import { gewaehlteKarte, meineKarte, punktZahl, waehlbar, waehleKarte } from './karten';
 import { vortexeFuer } from './sim/landkarte';
-import { KLASSISCH, Satz, stufenFarbe, stufenFormen, vorkommenWare } from './sim/satz';
+import { KLASSISCH, Satz, stufenFarbe, stufenFormen } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
 import { bauverbot } from './sim/regeln';
@@ -935,7 +935,7 @@ function zeigeAb() {
 
 /** Auswahl, was ein Filter durchlässt: Zielformen, jede Stufe einzeln, Grundformen und Farben dieser Partie */
 function baueFilterwahl() {
-  const waren = [...stufenFormen(satz).map(parse), ...(['kreis', 'quadrat', 'stern'] as const).map((z) => vorkommenWare(satz, z)), ...satz.farben, satz.mix, ...(missionsWare ? [missionsWare] : [])]
+  const waren = [...stufenFormen(satz).map(parse), ...karte.vorkommen.filter(istForm), ...satz.farben, satz.mix, ...(missionsWare ? [missionsWare] : [])]
     .filter((w, i, alle) => alle.indexOf(w) === i); // Stufe 1 ist eine Grundform: nur einmal zeigen
   const mission = missionsWare;
   const knopf = (w: number, titel: string, inhalt: string) => `<button data-ware="${w}" title="${titel}" class="${w === filterWahl ? 'an' : ''}">${inhalt}</button>`;

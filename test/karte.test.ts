@@ -4,15 +4,16 @@ import { feld, H, W } from '../src/sim/raster';
 import { UEBUNG } from '../src/config';
 import { Sim } from '../src/sim/sim';
 import { KLASSISCH, vorkommenWare } from '../src/sim/satz';
+import { zieheMisch } from '../src/sim/misch';
 
 describe('Karte', () => {
   const s = new Sim(1);
   const felderVon = (w: number) => s.vorkommen.flatMap((v, f) => (v === w ? [f] : []));
   const eigene = (w: number) => felderVon(w).filter((f) => f % W < W / 2);
 
-  it('beide Grundformen liegen im Hinterland und ganz im Startgebiet', () => {
-    for (const stelle of ['kreis', 'quadrat'] as const) {
-      const fs = eigene(vorkommenWare(KLASSISCH, stelle));
+  it('die reine Grundform und beide Mischfelder liegen im Hinterland und ganz im Startgebiet', () => {
+    for (const ware of [vorkommenWare(KLASSISCH, 'kreis'), ...zieheMisch(1, KLASSISCH).slice(0, 2)]) {
+      const fs = eigene(ware);
       expect(fs.length).toBeGreaterThan(10);
       for (const f of fs) {
         expect(f % W).toBeLessThan(s.vortex(0).x);
