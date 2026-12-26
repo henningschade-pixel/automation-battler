@@ -143,12 +143,12 @@ describe('Missionen', () => {
     expect(mit.aufbau / ohne.aufbau).toBeCloseTo(1 + MISSION.boost / 100, 1);
   });
 
-  it('der Boost macht Bänder und Maschinen um ein Viertel schneller', () => {
+  it('der Boost macht Bänder und Maschinen um den Bonus schneller', () => {
     const ohne = rate(false), mit = rate(true);
     expect(ohne.extraktor).toBeGreaterThanOrEqual(59);
     expect(mit.extraktor / ohne.extraktor).toBeCloseTo(1 + MISSION.boost / 100, 1);
-    expect(mit.band / ohne.band).toBeGreaterThan(1.1);
-    expect(mit.band / ohne.band).toBeLessThan(1.3);
+    expect(mit.band / ohne.band).toBeGreaterThan(1 + MISSION.boost / 100 - 0.15);
+    expect(mit.band / ohne.band).toBeLessThan(1 + MISSION.boost / 100 + 0.05);
     expect(BAND_TICKS[0]).toBe(20);
   });
 
@@ -182,7 +182,11 @@ describe('Missionen', () => {
         if (s.tick % 200 === 0) await new Promise((r) => setTimeout(r, 1));
       }
       geholt += s.gewonnen.filter((t) => t >= 0).length;
-      // ohne laufende Mission steht nichts mehr davon
+      // ohne laufende Mission steht nichts mehr davon, sobald die KI wieder am Zug war
+      for (let i = 0; i < 100; i++) {
+        for (const k of kis) k.schritt(s);
+        s.schritt();
+      }
       for (const k of kis) if (!s.auftrag) expect((k as unknown as { extra: unknown }).extra).toBeNull();
     }
     // seit der Reichweitengrenze der Frontposten (25.12.) hält die KI weniger Gebiet und liefert weniger: gemessen 112 statt 249
