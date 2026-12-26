@@ -28,6 +28,7 @@
       <button id="ganz" title="Ganze Karte (F)" aria-label="Ganze Karte"><svg viewBox="0 0 16 16"><path d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z"/></svg></button>
       <button id="tonknopf" title="Ton aus (N)" aria-label="Ton stumm"><svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path class="welle" d="M11 5a4 4 0 0 1 0 6v-1.5a2.5 2.5 0 0 0 0-3z"/><path class="kreuz" d="M10.5 6l1-1L13 6.5 14.5 5l1 1L14 7.5 15.5 9l-1 1L13 8.5 11.5 10l-1-1L12 7.5z"/></svg></button>
       <button id="raumchip" hidden></button>
+      <button id="ratenknopf" title="Raten und Fertigungsketten dieser Partie">Raten</button>
       <button id="menueknopf" title="Menü (Esc)"><svg viewBox="0 0 16 16"><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z"/></svg> Menü</button>
     </div>
   </div>
@@ -61,6 +62,7 @@
 <div id="ende" class="schleier" hidden>
   <div class="blatt mitte"><h2 id="endtitel"></h2><p id="endtext"></p><div id="auswertung"></div><p class="reihe"><button id="nochmal" class="haupt">Neue Partie</button> <button id="ansehen">Karte ansehen</button> <button id="endmenue">Hauptmenü</button></p></div>
 </div>
+<div id="raten" class="schleier" hidden><div class="blatt" role="dialog" aria-modal="true" aria-label="Raten dieser Partie"></div></div>
 <div id="online" class="schleier" hidden><div class="blatt mitte"><h2 id="onlinetitel"></h2><div id="onlinetext"></div><p id="onlineknoepfe" class="reihe"></p></div></div>
 <div id="toast" class="tafel" hidden></div>
 <div id="neueversion" class="tafel" hidden>Es gibt eine neuere Version. <button id="neuladen" class="haupt">Neu laden</button></div>

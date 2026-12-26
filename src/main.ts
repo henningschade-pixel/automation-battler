@@ -30,6 +30,7 @@ import { bauverbot } from './sim/regeln';
 import { zoneVon } from './sim/gebiet';
 import { untergrundWeg } from './sim/transport';
 import { liesRaten, RatenOption, STANDARD, Werte } from './sim/werte';
+import { baueUebersicht } from './ansicht/uebersicht';
 
 declare const __BUILD__: string;
 
@@ -94,6 +95,8 @@ let grundhinweis = '';
 let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
 let kartenLage = '';
+let ratenFaellig = false; // eine neue Partie: erst die Raten zeigen
+let ratenHaelt = false; // online: der Gastgeber hat für die Übersicht angehalten
 
 // ---------- Ton ----------
 const ton = leseTon(localStorage.getItem('neu-ton'));
@@ -669,7 +672,7 @@ function setzeTempo(v: number) {
 /** Allein steht das Spiel, solange Menü oder Online-Fenster offen sind; die Wahl des Tempos bleibt dabei erhalten */
 function meldeTempo() {
   if (MP?.started) return; // online bestimmt nur die Tempowahl, offene Fenster halten nichts an
-  const verdeckt = menue.offen() || !$('online').hidden;
+  const verdeckt = menue.offen() || !$('online').hidden || !$('raten').hidden;
   if (verdeckt || !tempo) klaenge.fabrik(0);
   sende({ t: 'tempo', v: verdeckt ? 0 : tempo });
 }
@@ -680,6 +683,7 @@ function zeigeTempo(v: number) {
 function taste(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   if (menue.offen()) { if (k === 'escape') menue.zurueck(); return; }
+  if (!$('raten').hidden) { if (k === 'escape') schliesseRaten(); return; }
   if (e.target instanceof HTMLInputElement) return; // Raumcode tippen ist kein Befehl
   if (!$('online').hidden || !$('ende').hidden) return;
   // wer zuschaut, baut nicht
@@ -962,6 +966,7 @@ function baueLeisten() {
   addEventListener('click', (e) => { if ((e.target as Element).closest('button, label')) klaenge.spiele({ name: 'klick' }); });
   document.addEventListener('visibilitychange', () => (document.hidden ? klaenge.ruhe() : klaenge.wecke()));
   $('menueknopf').addEventListener('click', oeffneMenue);
+  $('ratenknopf').addEventListener('click', () => zeigeRaten());
   $('raumchip').addEventListener('click', raumFenster);
   $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><i class="schritte" id="s-${was}"></i><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
   for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: ich, was: k.dataset.was as Forschung } }));
@@ -983,11 +988,13 @@ function setzeZurueck() {
   auswahl = new Set();
   zeigeAktionen();
   beendet = false;
-  $('ende').hidden = $('forschung').hidden = true;
+  ratenHaelt = false;
+  $('ende').hidden = $('forschung').hidden = $('raten').hidden = true;
 }
 function starte() {
   if (MP?.started) return sende({ t: 'neu', seed: 0, blau: 'mensch', rot: 'uebung' }); // neue Partie im Raum
   setzeZurueck();
+  ratenFaellig = begonnen && !lasttest(); // die Partie hinter dem Menü beim Laden braucht keine
   const { blau, rot, sieg } = wahl;
   const eigene = lasttest() ? undefined : meineKarte();
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
@@ -996,6 +1003,26 @@ function starte() {
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
   sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene, raten: ratenOption() });
   setzeTempo(1);
+}
+
+// ---------- Raten-Übersicht ----------
+const uebersicht = baueUebersicht($('raten'), schliesseRaten);
+/** vor dem Start steht die Partie, bis die Übersicht geschlossen ist; online hält der Gastgeber sie an */
+function zeigeRaten(vorStart = false) {
+  ratenFaellig = false;
+  if (vorStart && MP?.started && MP.host) {
+    ratenHaelt = true;
+    setzeTempo(0);
+  }
+  uebersicht.zeige(satz, werte, vorStart ? 'Los geht’s' : 'Weiter');
+  meldeTempo();
+}
+function schliesseRaten() {
+  $('raten').hidden = true;
+  if (ratenHaelt) {
+    ratenHaelt = false;
+    setzeTempo(1);
+  } else meldeTempo();
 }
 
 // ---------- Menü ----------
@@ -1174,6 +1201,7 @@ function netzStart() {
   zeigeNamen();
   chip();
   if (ich !== vorher || !MP!.upTo) kartenLage = ''; // der Ausschnitt wird mit der Karte neu gesetzt
+  ratenFaellig = !MP!.upTo; // nicht beim Wiedereinstieg in eine laufende Partie
 }
 
 // ---------- Auswertung ----------
@@ -1216,6 +1244,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     sieger = [];
     baueZiele(m.satz);
     if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);
+    if (ratenFaellig) zeigeRaten(true);
   }
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste, ich);
@@ -1256,6 +1285,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
         : `${m.grund === 'zeit' ? 'Zeit abgelaufen' : `${m.sieg.wert} % der Karte erreicht`}. Gebiet: ${zonen}.`;
       if (m.auswertung) zeigeAuswertung(m.auswertung);
       menue.zu();
+      $('raten').hidden = true;
       $('ende').hidden = false;
     }
     if (infoId) zeigeInfo(m.info);
