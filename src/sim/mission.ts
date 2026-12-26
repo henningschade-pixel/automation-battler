@@ -1,17 +1,17 @@
 // Missionen: befristete Wettrennen um Formen außerhalb der Stufenfolge (Henning, 25.12.2026). Fünf nacheinander,
-// auf der niedrigsten erforschten Stufe, für alle Seiten dieselben. Wer im Team zuerst genug davon an den Vortex liefert, ist eine Zeit lang
+// mit den Geräten der niedrigsten erforschten Stufe, für alle Seiten dieselben. Wer im Team zuerst genug davon an den Vortex liefert, ist eine Zeit lang
 // schneller.
-import { AB_STUFE, MISSION } from '../config';
-import { planDerStufe } from './bauplan';
-import { canon, parse } from './formen';
+import { MISSION } from '../config';
+import { rezeptWare } from './bauplan';
+import { canon } from './formen';
+import { REZEPTE } from './rezepte';
 import { rng } from './rng';
-import { FOLGEN, malt, Satz, Schritt, Stueck, stufenWaren } from './satz';
+import { Satz, stufenWaren } from './satz';
 import type { Sim } from './sim';
 
 export interface Mission {
-  stufe: number; // 1..5
-  /** wie die Stufe dieser Nummer, nur mit anderem letzten Schritt: daraus folgen Bauschritte und Grundriss */
-  satz: Satz;
+  stufe: number; // 3..5: welche Geräte sie braucht
+  rezept: string; // wie man sie baut, siehe rezepte.ts
   ware: number;
 }
 
@@ -24,56 +24,30 @@ export interface Auftrag {
   stand: number[]; // gelieferte Stück je Team 0..3
 }
 
-const ROH = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'].map(parse);
-const gleich = (a: Schritt, b: Schritt) => a.bau === b.bau && a.form === b.form;
-/** alle Schritte, die eine Mission nehmen kann, auch solche, die auf dieser Stufe sonst nicht vorkommen */
-const ALLE: Schritt[] = [
-  ...FOLGEN.flat(),
-  ...([0, 1] as const).flatMap((form) => (['ost', 'west', 'sued', 'ganz'] as Stueck[]).flatMap((t): Schritt[] => [{ bau: t, form }, { bau: `${t}Farbig`, form }])),
-];
-
 /**
- * Je Stufe die Formen, die aus der Vorstufe der Partie mit einem anderen Schritt entsteht: so baut man sie mit
- * denselben Geräten wie die Stufe selbst, und keine verlangt eines, das dort noch nicht frei ist (Henning).
+ * Je Stufe so viele Formen, wie eine Partie Missionen hat, gezogen aus allen mit genau 4 Schritten (Henning,
+ * 26.12.2026), keine davon eine Zielform der Partie. Index ist die Stufe minus 1; vor MISSION.stufen.min ist leer.
  */
 export function zieheMissionen(seed: number, satz: Satz): Mission[][] {
   const zufall = rng(seed ^ 0x3155);
-  const stufen = stufenWaren(satz).map(canon);
-  return satz.schritte.map((eigener, i) => {
-    const wahl: Mission[] = [];
-    // erst Schritte, wie sie auf dieser Stufe vorkommen; geht dort keiner, jeder, der sich auf die Vorstufe setzen lässt
-    const hier = FOLGEN.filter((f) => satz.schritte.slice(0, i).every((q, k) => gleich(q, f[k]))).map((f) => f[i]);
-    for (const liste of [hier, ALLE]) {
-      const gesehen = new Set<string>();
-      for (const w of liste) {
-        const name = `${w.bau} ${w.form ?? ''}`;
-        // ab Stufe 2 baut die Mission auf der Vorstufe auf
-        if (gesehen.has(name) || gleich(w, eigener) || (i && w.bau === 'roh')) continue;
-        if (i > 3 && !malt(w)) continue; // auf Stufe 5 gehört die Mischfarbe dazu
-        gesehen.add(name);
-        const neu = { ...satz, schritte: [...satz.schritte.slice(0, i), w] };
-        const ware = stufenWaren(neu)[i];
-        if (!ware || (i && ROH.includes(ware)) || stufen.includes(canon(ware))) continue;
-        if (planDerStufe(neu, i + 1).teile.some((t) => (AB_STUFE[t.art] ?? 1) > i + 1)) continue;
-        // Drehungen zählen an Vortex und Front als dieselbe Form
-        if (!wahl.some((m) => canon(m.ware) === canon(ware))) wahl.push({ stufe: i + 1, satz: neu, ware });
-      }
-      if (wahl.length) break;
-    }
-    // gemischt: Missionen derselben Stufe fragen nacheinander verschiedene Formen
-    for (let k = wahl.length - 1; k > 0; k--) {
-      const j = Math.floor(zufall() * (k + 1));
-      [wahl[k], wahl[j]] = [wahl[j], wahl[k]];
+  const ziele = stufenWaren(satz).map(canon);
+  const [nah, , gelb] = satz.farben;
+  return satz.schritte.map((_, i) => {
+    const stufe = i + 1, wahl: Mission[] = [];
+    if (stufe < MISSION.stufen.min || stufe > MISSION.stufen.max) return wahl;
+    const rest = REZEPTE[stufe as keyof typeof REZEPTE].split(' ');
+    const gesehen = new Set(ziele);
+    while (wahl.length < MISSION.anzahl && rest.length) {
+      const [rezept] = rest.splice(Math.floor(zufall() * rest.length), 1);
+      const ware = rezeptWare(rezept, nah, gelb);
+      // Drehungen zählen an Vortex und Front als dieselbe Form
+      if (gesehen.has(canon(ware))) continue;
+      gesehen.add(canon(ware));
+      wahl.push({ stufe, rezept, ware });
     }
     return wahl;
   });
 }
-
-/** Stufe einer Mission: 2 bis 4 (MISSION.stufen) */
-export type MissionsStufe = keyof typeof MISSION.stueck;
-export const missionZiel = (stufe: number) => MISSION.stueck[stufe as MissionsStufe];
-/** so lange läuft der Boost einer Mission dieser Stufe */
-export const boostDauer = (stufe: number) => MISSION.dauer[stufe as MissionsStufe];
 
 /** die niedrigste erforschte Stufe; der Übungsgegner forscht nicht und zählt nicht mit */
 export function missionStufe(s: Sim): number {
@@ -90,10 +64,10 @@ export function missionSchritt(s: Sim) {
   const nr = s.gestartet.length;
   if (s.auftrag || s.tick < s.wartetBis || nr >= MISSION.anzahl) return;
   if (missionStufe(s) < MISSION.stufen.min) return;
-  const stufe = Math.min(missionStufe(s), MISSION.stufen.max) as MissionsStufe, liste = s.missionen[stufe - 1];
+  const stufe = Math.min(missionStufe(s), MISSION.stufen.max), liste = s.missionen[stufe - 1];
   const m = liste[s.gestartet.filter((q) => q.stufe === stufe).length % liste.length];
   s.gestartet.push(m);
-  s.auftrag = { nr, stufe, ware: m.ware, bis: s.tick + MISSION.laufzeit[stufe], stand: [0, 0, 0, 0] };
+  s.auftrag = { nr, stufe, ware: m.ware, bis: s.tick + MISSION.laufzeit, stand: [0, 0, 0, 0] };
 }
 
 /**
@@ -110,9 +84,9 @@ export function missionLiefern(s: Sim, p: number, ware: number): boolean {
   const a = s.auftrag;
   if (!a || canon(ware) !== canon(a.ware)) return false;
   const team = s.teams[p];
-  if (++a.stand[team] >= missionZiel(a.stufe)) {
+  if (++a.stand[team] >= MISSION.stueck) {
     s.gewonnen[a.nr] = team;
-    s.boost[team] = s.tick + boostDauer(a.stufe);
+    s.boost[team] = s.tick + MISSION.dauer;
     s.wartetBis = s.boost[team] + MISSION.pause;
     s.auftrag = null;
   }
