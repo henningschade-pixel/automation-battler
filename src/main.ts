@@ -14,7 +14,7 @@ import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse'
 import { Klaenge } from './ansicht/klang';
 import { baueMenue, leseModus, leseSieg, siegSatz, Wahl } from './ansicht/menue';
 import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS, PUNKT_HINWEIS } from './ansicht/texte';
-import { warenBild } from './ansicht/formbild';
+import { explosionsBild, teileListe, warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
 import { UNENTSCHIEDEN } from './sim/sim';
@@ -816,12 +816,20 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
     ...(a ? liste.map((t) => ({ t, text: (n: string) => `${n}: ${a.stand[t]} / ${MISSION.stueck}`, klasse: '' })) : []),
     ...boost.map(({ t, rest }) => ({ t, text: (n: string) => `${n}: +${MISSION.boost} % ${rest}`, klasse: 'boost' })),
   ];
-  const html = `${bild ? warenBild(bild, 34) : ''}<div>${a ? `<b>Mission ${a.nr + 1} · ${uhr(a.rest)}</b>` : ''}<div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
+  const html = `<div>${a ? `<b>Mission ${a.nr + 1} · ${uhr(a.rest)}</b>` : ''}<div class="stand">${zeilen.map((z) => `<span class="${z.klasse}" style="color:${farbe(z.t)}"></span>`).join('')}</div></div>`;
   const texte = zeilen.map((z) => z.text(teamName(z.t)));
   el.hidden = !a && !boost.length; // zwischen zwei Missionen steht hier nichts (Henning: kein Countdown)
+  // der Knopf bleibt stehen: würde er mit der Uhr neu gebaut, ginge ein Klick dabei verloren
+  if (!el.firstElementChild) el.innerHTML = '<button title="Mission: Explosionszeichnung zeigen"></button><div></div>';
+  const knopf = el.firstElementChild as HTMLElement;
+  knopf.hidden = !bild;
+  if (knopf.dataset.ware !== String(bild)) {
+    knopf.dataset.ware = String(bild);
+    knopf.innerHTML = bild ? warenBild(bild, 34) : '';
+  }
   if (html + texte !== missionText) {
     missionText = html + texte;
-    el.innerHTML = html;
+    knopf.nextElementSibling!.outerHTML = html;
     el.querySelectorAll('.stand span').forEach((s, i) => (s.textContent = texte[i]));
   }
   if (a && a.nr !== laufend) {
@@ -830,22 +838,38 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
     missionsWare = a.ware;
     baueFilterwahl(); // die Missionsform lässt sich filtern
   }
+  // eine offene Karte folgt der Mission: neue Nummer neu zeichnen, ohne Mission schließen
+  const karteMission = !$('rezeptkarte').hidden && $('rezeptkarte').dataset.stufe === 'mission';
+  if (karteMission && !a) zeigeRezept(-1);
+  else if (karteMission && $('rezeptkarte').querySelector('header b')!.textContent !== `Mission ${a!.nr + 1}`) {
+    $('rezeptkarte').hidden = true;
+    zeigeRezept('mission');
+  }
   m.gewonnen.forEach((t, i) => {
     if (t >= 0 && sieger[i] === -1) toast(`${teamName(t)}: Mission ${i + 1} geschafft, +${MISSION.boost} % auf alles.`);
   });
   sieger = m.gewonnen;
 }
 
-/** Bauschritte zur angeklickten Zielform, -1 schließt */
-function zeigeRezept(i: number) {
-  const el = $('rezeptkarte'), zu = i < 0 || (!el.hidden && el.dataset.stufe === String(i));
+/** Explosionszeichnung mit den Teilen je Schicht daneben in Worten */
+const zeichnung = (ware: number) => `<div class="zeichnung">${explosionsBild(ware, 140)}<ol class="teileliste">${teileListe(ware).map((t) => `<li>${t.replaceAll(', ', '<br>')}</li>`).join('')}</ol></div>`;
+const kartenKopf = (titel: string) => `<header><b>${titel}</b><button data-zu aria-label="Schließen">✕</button></header>`;
+
+/** Karte zur angeklickten Zielform (mit Bauschritten) oder zur laufenden Mission (nur die Zeichnung), -1 schließt */
+function zeigeRezept(i: number | 'mission') {
+  const el = $('rezeptkarte'), wahl = String(i), zu = i === -1 || (!el.hidden && el.dataset.stufe === wahl);
   el.hidden = zu;
-  el.dataset.stufe = String(i);
+  el.dataset.stufe = wahl;
   if (!zu) $('forschung').hidden = true; // sonst läge die Karte verdeckt darunter
   $('ziele').querySelectorAll('button').forEach((k, n) => k.classList.toggle('offen', !zu && n === i));
   if (zu) return;
+  el.scrollTop = 0;
+  if (i === 'mission') {
+    el.innerHTML = `${kartenKopf(`Mission ${laufend + 1}`)}${zeichnung(missionsWare)}`;
+    return;
+  }
   const gesperrt = i >= stand.stufe ? ' (noch nicht erforscht)' : '';
-  el.innerHTML = `${warenBild(parse(stufenFormen(satz)[i]), 56)}<div><b>Stufe ${i + 1}${gesperrt}</b>${rezepte(satz)[i]}<small>Im Vortex: ${STUFEN[i].wert === 1 ? '1 Punkt' : `${STUFEN[i].wert} Punkte`} je Stück</small></div>`;
+  el.innerHTML = `${kartenKopf(`Stufe ${i + 1}${gesperrt}`)}${zeichnung(parse(stufenFormen(satz)[i]))}<p>${rezepte(satz)[i]}</p><small>Im Vortex: ${STUFEN[i].wert === 1 ? '1 Punkt' : `${STUFEN[i].wert} Punkte`} je Stück</small>`;
 }
 const rezeptListe = () => {
   const schritte = rezepte(satz);
@@ -982,7 +1006,10 @@ function baueLeisten() {
   $('raumchip').addEventListener('click', raumFenster);
   $('forschung-liste').innerHTML = FORSCHUNGEN.map(({ was, name }) => `<div><span><b>${name}</b><i class="schritte" id="s-${was}"></i><small id="w-${was}"></small></span><button id="k-${was}" data-was="${was}"></button></div>`).join('');
   for (const k of $('forschung-liste').querySelectorAll<HTMLElement>('button')) k.addEventListener('click', () => sende({ t: 'befehl', c: { t: 'research', p: ich, was: k.dataset.was as Forschung } }));
-  $('forschknopf').addEventListener('click', () => ($('forschung').hidden = !$('forschung').hidden));
+  $('rezeptkarte').addEventListener('click', (e) => { if ((e.target as Element).closest('[data-zu]')) zeigeRezept(-1); });
+// die Tafel wird laufend neu geschrieben, deshalb hört sie selbst auf den Klick
+$('mission').addEventListener('click', (e) => { if ((e.target as Element).closest('button')) zeigeRezept('mission'); });
+$('forschknopf').addEventListener('click', () => ($('forschung').hidden = !$('forschung').hidden));
   $('forschzu').addEventListener('click', () => ($('forschung').hidden = true));
   $('nochmal').addEventListener('click', () => starte());
   $('endmenue').addEventListener('click', () => { $('ende').hidden = true; oeffneMenue(); });
