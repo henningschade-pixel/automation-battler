@@ -164,7 +164,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 **Höhere Stufe, weniger Ausgänge (Henning, 23.12.2026):** Es gibt keine feste Obergrenze. Die Rohstoffe sind so bemessen, dass sich auf Stufe 5 nur ein Ausgang rechnet: Jedes Stück braucht eine Farbe aus der Kartenmitte, und dort passen nur vier Extraktoren hin.
 
-**Mischfelder (Henning, 26.12.2026):** Rein liegt nur die Grundform von Stufe 1 (dazu der Stern). Sonst liegen Mischformen auf der Karte: je Viertel Kreis, Quadrat oder leer. Die Karte legt für bis zu drei Mischfelder fest, welche Elemente verbunden werden dürfen (`KQ`, `KQ-`, `K-`, `Q-`), jede Partie lost die Viertel aus, für beide Seiten gleich (`src/sim/misch.ts`). Was man braucht, schneidet man heraus. Stern und Farben bleiben rein.
+**Mischfelder (Henning, 26.12.2026):** Rein liegt nur die Grundform von Stufe 1 (dazu der Stern). Sonst liegen Mischformen auf der Karte: je Viertel Kreis, Quadrat oder leer. Die Karte legt für bis zu sechs Mischfelder fest, welche Elemente verbunden werden dürfen (`KQ`, `KQ-`, `K-`, `Q-`), jede Partie lost die Viertel aus, für beide Seiten gleich (`src/sim/misch.ts`). Was man braucht, schneidet man heraus. Stern und Farben bleiben rein.
 
 **Löcher (Henning, 23.12.2026):** unbebaubare Flächen, mindestens zwei Felder breit, nur mit ausgebauter Brücke zu überqueren. Um die Riegel geht es außen herum. Zwei Inseln je Spieler sind ganz von Gräben umschlossen und tragen ein zweites Vorkommen der beiden ersten Farben: die nahe Farbe hinter 2 Feldern (zwei Ausbauten), die zweite hinter 3 Feldern (drei Ausbauten). Lage in `KARTE.loecher` und `KARTE4.loecher`.
 
