@@ -4,6 +4,7 @@ import { postenEingaenge, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, rezeptPlan, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { grundfarben, vorkommenWare } from './satz';
 import { turmZone } from './gebiet';
+import { istForm } from './formen';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
 import { untergrundWeg } from './transport';
@@ -27,8 +28,16 @@ const ware = (s: Sim, stufe: number, e: Bauplan['eingaenge'][number]) =>
   e.ware ?? (e.zutat === 'farbe' || e.zutat === 'farbe2'
     ? grundfarben(s.satz, stufe)[e.zutat === 'farbe' ? 0 : 1]
     : vorkommenWare(s.satz, (['kreis', 'quadrat', 'stern'] as const)[s.satz.schritte[stufe - 1].form!]));
+/** die Formen, die auf der Karte liegen: je Partie fest */
+const vorraete = new WeakMap<Sim, number[]>();
+const vorrat = (s: Sim) => vorraete.get(s) ?? vorraete.set(s, [...new Set(s.vorkommen.filter(istForm))]).get(s)!;
 /** der Grundriss der Stufe in dieser Partie */
-const planFuer = (s: Sim, stufe: number) => planDerStufe(s.satz, stufe);
+// gemerkt: die KI fragt jede Sekunde mehrmals, und aus Mischformen zu schneiden muss erst gesucht werden
+const plaene = new WeakMap<Sim, Bauplan[]>();
+const planFuer = (s: Sim, stufe: number) => {
+  const p = plaene.get(s) ?? plaene.set(s, []).get(s)!;
+  return (p[stufe] ??= planDerStufe(s.satz, stufe, vorrat(s)));
+};
 /** i: an welchem Eingang des Blocks gemessen wird */
 interface Anker { f: number; i: number }
 const abstand = (f: number, x: number, y: number) => Math.abs((f % W) - x) + Math.abs(Math.floor(f / W) - y);
@@ -112,7 +121,7 @@ export class KI {
     // erst die eigene Linie, dann die Mission: sonst kostet die Zusatzlinie die KI ihre höheren Stufen
     if (!this.linien.some((l) => l.module.length >= MISSION.stufen.min)) return false;
     const [nah, , gelb] = s.satz.farben;
-    const modul = this.baueModul(s, stufe, null, rezeptPlan(rezept, nah, gelb));
+    const modul = this.baueModul(s, stufe, null, rezeptPlan(rezept, nah, gelb, vorrat(s)));
     if (!modul) return false;
     const weg = this.zumVortex(s, null, modul);
     if (!weg) {

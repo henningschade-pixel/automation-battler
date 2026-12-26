@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PRO_SEKUNDE, Profil } from '../src/config';
 import { KI } from '../src/sim/ki';
+import { parse } from '../src/sim/formen';
 import { feld, gegen, H, nachbar, W } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 
@@ -66,6 +67,9 @@ describe('KI-Gegner', () => {
   it('gräbt nur unter echten Hindernissen und ebnet verwaiste Brücken ein', () => {
     const s = new Sim(1), ki = new KI(0, 'normal') as any;
     s.seiten[0].forschung.tunnel = 1; // ohne Ausbau gäbe es keine Brücken
+    // ein eigenes rechteckiges Vorkommen, damit die Strecke unten nicht vom Kartenbild abhängt
+    s.vorkommen.fill(0);
+    for (let y = 45; y < 48; y++) for (let x = 12; x < 20; x++) s.vorkommen[feld(x, y)] = parse('CuCuCuCu');
     const frei = (f: number) => !s.belegt[f] && !s.vorkommen[f] && !s.loch[f] && s.eigen(0, f);
     const nah = (f: number) => [-2, -1, 0, 1, 2].some((j) => [-2, -1, 0, 1, 2].some((i) => s.vorkommen[f + i + j * W]));
     // eine freie Strecke von 10 Feldern direkt am Vorkommen, mit Platz zum Ausweichen

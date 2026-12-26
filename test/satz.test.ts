@@ -93,7 +93,8 @@ describe('Zielformen je Partie', () => {
       s.seiten[0].forschung.stufe = 4;
       stufenFormen(s.satz).forEach((f, i) => expect(s.zaehlt(0, parse(f))).toBe(i + 1));
       const da = new Set(s.vorkommen.filter(Boolean));
-      for (const stelle of ['kreis', 'quadrat', 'stern', 'rot', 'blau', 'gelb'] as const) expect(da).toContain(vorkommenWare(s.satz, stelle));
+      // das Quadrat liegt nur in den Mischfeldern
+      for (const stelle of ['kreis', 'stern', 'rot', 'blau', 'gelb'] as const) expect(da).toContain(vorkommenWare(s.satz, stelle));
     }
   });
 });

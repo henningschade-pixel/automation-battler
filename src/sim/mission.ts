@@ -3,7 +3,7 @@
 // schneller.
 import { MISSION } from '../config';
 import { rezeptWare } from './bauplan';
-import { canon } from './formen';
+import { canon, istForm } from './formen';
 import { REZEPTE } from './rezepte';
 import { rng } from './rng';
 import { Satz, stufenWaren } from './satz';
@@ -28,9 +28,10 @@ export interface Auftrag {
  * Je Stufe so viele Formen, wie eine Partie Missionen hat, gezogen aus allen mit genau 4 Schritten (Henning,
  * 26.12.2026), keine davon eine Zielform der Partie. Index ist die Stufe minus 1; vor MISSION.stufen.min ist leer.
  */
-export function zieheMissionen(seed: number, satz: Satz): Mission[][] {
+export function zieheMissionen(seed: number, satz: Satz, vorkommen: readonly number[] = []): Mission[][] {
   const zufall = rng(seed ^ 0x3155);
-  const ziele = stufenWaren(satz).map(canon);
+  // weder Zielform noch Vorkommen: die ließen sich sonst mit dem liefern, was ohnehin da ist
+  const ziele = [...stufenWaren(satz), ...new Set(vorkommen.filter(istForm))].map(canon);
   const [nah, , gelb] = satz.farben;
   return satz.schritte.map((_, i) => {
     const stufe = i + 1, wahl: Mission[] = [];

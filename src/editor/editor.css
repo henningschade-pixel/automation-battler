@@ -15,6 +15,10 @@ body.editor { display: grid; grid-template-columns: 340px minmax(0, 1fr); height
 #werkzeug img, #werkzeug i { width: 26px; height: 26px; }
 #werkzeug i { display: block; border-radius: 6px; }
 #pinsel button { min-width: 38px; }
+#misch { display: grid; gap: 6px; }
+#misch div { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#misch label { display: flex; gap: 4px; align-items: center; }
+#misch input { accent-color: var(--signal); }
 #maengel { margin: 0; padding: 0 0 0 18px; color: var(--signal); }
 #maengel:empty::before { content: 'Die Karte ist spielbar.'; color: #59d98e; margin-left: -18px; }
 #flaeche { position: relative; min-width: 0; min-height: 0; overflow: hidden; }

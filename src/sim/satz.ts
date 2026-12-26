@@ -52,7 +52,8 @@ const STUECKE: Stueck[] = ['ost', 'west', 'sued', 'ganz'];
 const stapeln = (farbig: boolean, ...formen: (0 | 1 | 2)[]) => formen.flatMap((f) => STUECKE.map((t) => s(farbig ? `${t}Farbig` : t, f)));
 const ECKEN = (['eck', 'drei'] as const).flatMap((art) => ([0, 1, 2, 3] as const).map((n): Ecke => `${art}${n}`));
 const AUSWAHL: Schritt[][] = [
-  [s('roh', 0), s('roh', 1)],
+  // immer die erste Grundform: nur sie liegt auf den Karten sicher rein vor (welche das ist, wird ausgelost)
+  [s('roh', 0)],
   [s('halb'), s('viertel')],
   [...stapeln(false, 0, 1), ...[0, 1].flatMap((f) => ECKEN.map((e) => s(e, f as 0 | 1)))],
   [s('faerben')],
@@ -70,7 +71,7 @@ const viertelZahl = (w: number) => toLayers(w).reduce((n, l) => n + [0, 1, 2, 3]
 const drehe = (w: number, n: number): number => (n ? drehe(rotate(w), n - 1) : w);
 
 /** Das Stück, so wie es aus den Maschinen kommt. Viertel: Lage 0 bis 3; Dreiviertel: linke Hälfte plus Viertel, n-mal gedreht */
-function stueck(name: Stueck | Ecke, ganz: number): number {
+export function stueck(name: Stueck | Ecke, ganz: number): number {
   const [ost, west] = cut(ganz);
   if (name.startsWith('eck')) return drehe(cut(rotate(ost))[0], (+name[3] + 3) % 4); // das Viertel kommt an Lage 1 heraus
   if (name.startsWith('drei')) return drehe(stack(ost, cut(rotate(west))[1]), +name[4]);

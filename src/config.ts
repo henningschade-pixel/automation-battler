@@ -99,8 +99,10 @@ export const KARTE = {
   // viele Extraktoren: Grundformen gut 30 (8 Bänder), nahe Farbe 13 (3 Bänder), Farbe an der Mittellinie 10
   // (2 Bänder), Kartenmitte 4 (1 Band: genau ein Ausgang für Stufe 5, solange man dem Gegner keines abnimmt).
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 13, y: 46, r: 4 }, // Grundformen im Hinterland, hinter dem Vortex
-    { ware: 'RuRuRuRu', x: 13, y: 70, r: 4 },
+    // Grundformen im Hinterland, hinter dem Vortex: nur die erste liegt rein vor, sonst Mischformen (sim/misch.ts)
+    { ware: 'CuCuCuCu', x: 13, y: 46, r: 3 },
+    { ware: 'misch1', x: 13, y: 70, r: 4 },
+    { ware: 'misch2', x: 11, y: 58, r: 3 },
     { ware: 'rot', x: 58, y: 31, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
     { ware: 'blau', x: 84, y: 20, r: 2 }, // nahe der Mittellinie
     { ware: 'SuSuSuSu', x: 89, y: 52, r: 1 }, // Kartenmitte
@@ -135,8 +137,9 @@ export const KARTE4 = {
   hoehe: 180,
   vortex: { x: 33, y: 36, front: 0 },
   vorkommen: [
-    { ware: 'CuCuCuCu', x: 20, y: 34, r: 4 },
-    { ware: 'RuRuRuRu', x: 33, y: 22, r: 4 },
+    { ware: 'CuCuCuCu', x: 20, y: 34, r: 3 },
+    { ware: 'misch1', x: 33, y: 22, r: 4 },
+    { ware: 'misch2', x: 20, y: 22, r: 3 },
     { ware: 'rot', x: 66, y: 20, r: 2.5 },
     { ware: 'blau', x: 84, y: 45, r: 2 }, // an der Grenze zum Nachbarn
     { ware: 'SuSuSuSu', x: 76, y: 76, r: 1 }, // zur Kartenmitte hin

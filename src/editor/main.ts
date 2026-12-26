@@ -7,6 +7,8 @@ import { GEBIET, KARTEN_GRENZEN, SIEG } from '../config';
 import { leseSieg } from '../ansicht/menue';
 import { warenBild } from '../ansicht/formbild';
 import { ladeKarten, loescheKarte, MITGELIEFERT, speichereKarte, Vortexe, waehleKarte } from '../karten';
+import { MISCH_ARTEN, MISCH_STANDARD, MischArt, MISCHZEICHEN, Mischzeichen } from '../sim/misch';
+import { parse } from '../sim/formen';
 import { STANDARDKARTEN } from '../sim/vorlagen';
 import {
   gegenstuecke, imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, mitVortexen, NAME_VON, neueKarte, neueMasse, pruefeKarte, setzePunkt, setzeTurm, setzeVortex,
@@ -22,10 +24,10 @@ const ZEICHEN = Object.keys(VORKOMMEN) as Zeichen[];
 const FARBE: Partial<Record<Zeichen, string>> = { r: '#f0444f', g: '#ffd93d', b: '#3d7bff' };
 const BLAU = '#3aa0ff', ROT = '#ff5b45';
 
-type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'turm' | 'punkt' | `vortex${number}`;
+type Werkzeug = Zeichen | Mischzeichen | typeof LOCH | typeof LEER | 'turm' | 'punkt' | `vortex${number}`;
 let werkzeug: Werkzeug = 'K';
 let pinsel = 3;
-let werkzeugeFuer = 0; // für so viele Vortexe steht die Werkzeugleiste
+let werkzeugeStand = ''; // für diese Vortexe und Mischfelder steht die Werkzeugleiste
 let k: Landkarte = entwurf() ?? standardVorlage();
 const zurueck: Landkarte[] = []; // Stände zum Zurücknehmen
 let maus: [number, number] | null = null;
@@ -50,6 +52,46 @@ const symbole = new Map(ZEICHEN.map((z) => {
   img.onload = () => zeichne();
   return [z, img] as const;
 }));
+
+const istMisch = (z: string): z is Mischzeichen => (MISCHZEICHEN as readonly string[]).includes(z);
+const mischArten = () => k.misch ?? MISCH_STANDARD;
+/** ein Beispiel dafür, was in einem Mischfeld liegen kann */
+function mischBild(art: MischArt, px: number) {
+  const beispiel = { KQ: 'CuRuCuRu', 'KQ-': 'CuRu--Cu', 'K-': 'Cu--Cu--', 'Q-': 'Ru--Ru--' }[art];
+  return `data:image/svg+xml,${encodeURIComponent(warenBild(parse(beispiel), px))}`;
+}
+const mischSymbole = new Map(MISCH_ARTEN.map((art) => {
+  const img = new Image();
+  img.src = mischBild(art, 64);
+  img.onload = () => zeichne();
+  return [art, img] as const;
+}));
+
+/** je Mischfeld, welche Elemente verbunden werden dürfen; mindestens zwei, sonst gibt es nichts zu mischen */
+function baueMisch() {
+  $('misch').replaceChildren(...MISCHZEICHEN.map((z, i) => {
+    const zeile = document.createElement('div');
+    zeile.append(Object.assign(document.createElement('b'), { textContent: `Feld ${z}` }));
+    for (const [element, name] of [['K', 'Kreis'], ['Q', 'Quadrat'], ['-', 'leer']] as const) {
+      const haken = Object.assign(document.createElement('input'), { type: 'checkbox', checked: mischArten()[i].includes(element) });
+      haken.addEventListener('change', () => {
+        const wahl = ['K', 'Q', '-'].filter((e) => (e === element ? haken.checked : mischArten()[i].includes(e))).join('');
+        if (!(MISCH_ARTEN as readonly string[]).includes(wahl)) {
+          haken.checked = !haken.checked;
+          return void meldung('Ein Mischfeld braucht mindestens zwei der drei.');
+        }
+        merke();
+        k.misch = mischArten().map((alt, j) => (j === i ? (wahl as MischArt) : alt));
+        meldung('');
+        geaendert();
+      });
+      const label = document.createElement('label');
+      label.append(haken, name);
+      zeile.append(label);
+    }
+    return zeile;
+  }));
+}
 
 // ---------- Zeichnen ----------
 function zeichne() {
@@ -83,8 +125,14 @@ function zeichne() {
     }
     c.fillStyle = `${FARBE[was as Zeichen] ?? '#c3cad3'}55`;
     c.fillRect(x + 0.5, y + 0.5, z - 1, z - 1);
-    const s = symbole.get(was as Zeichen)!;
+    const s = istMisch(was) ? mischSymbole.get(mischArten()[MISCHZEICHEN.indexOf(was)])! : symbole.get(was as Zeichen)!;
     if (s.complete && z >= 5) c.drawImage(s, x + z * 0.12, y + z * 0.12, z * 0.76, z * 0.76);
+    // die Nummer unterscheidet die Mischfelder
+    if (istMisch(was) && z >= 9) {
+      c.fillStyle = '#ffc845';
+      c.font = `bold ${Math.round(z * 0.45)}px sans-serif`;
+      c.fillText(was, x + 1, y + z * 0.42);
+    }
   }
   // Raster, Zonen kräftiger
   for (const [schritt, farbe] of [[1, '#262e4d'], [GEBIET.zone, '#333d66']] as const) {
@@ -220,7 +268,11 @@ function zeige() {
   $<HTMLSelectElement>('symmetrie').value = k.symmetrie;
   $<HTMLSelectElement>('spieler').value = String(k.vortex.length);
   $<HTMLOptionElement>('kreuz').disabled = k.vortex.length !== 4;
-  if (k.vortex.length !== werkzeugeFuer) baueWerkzeuge();
+  // die Bilder der Mischfelder folgen ihren Elementen
+  const stand = `${k.vortex.length},${mischArten()}`;
+  if (stand !== werkzeugeStand) baueWerkzeuge();
+  werkzeugeStand = stand;
+  baueMisch();
   eingabe('auslosen').checked = k.auslosen;
   // während des Strichs nicht: die Prüfung läuft über die ganze Karte
   if (!malt) $('maengel').replaceChildren(...maengel(k).map((m) => Object.assign(document.createElement('li'), { textContent: m })));
@@ -335,10 +387,10 @@ function knoepfe<T extends string | number>(el: HTMLElement, werte: [T, string][
 }
 /** die Zeichenwerkzeuge; je Vortex der Karte eines */
 function baueWerkzeuge() {
-  werkzeugeFuer = k.vortex.length;
-  if (vortexVon(werkzeug) >= werkzeugeFuer) werkzeug = 'K';
+  if (vortexVon(werkzeug) >= k.vortex.length) werkzeug = 'K';
   const werte: [Werkzeug, string, string][] = [
     ...ZEICHEN.map((z): [Werkzeug, string, string] => [z, NAME_VON[z], `<img alt="" src="data:image/svg+xml,${encodeURIComponent(warenBild(vorkommenWare(KLASSISCH, VORKOMMEN[z]), 26))}">`]),
+    ...MISCHZEICHEN.map((z, i): [Werkzeug, string, string] => [z, `Mischfeld ${z}`, `<img alt="" src="${mischBild(mischArten()[i], 26)}">`]),
     [LOCH, 'Loch', '<i style="background:#030405;border-top:6px solid #4a5663"></i>'],
     [LEER, 'Radierer', '<i style="border:2px dashed var(--leise)"></i>'],
     ['turm', 'Turm', '<i style="background:#c3cad3;border-radius:3px 3px 50% 50%"></i>'],

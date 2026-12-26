@@ -181,7 +181,7 @@ export class Sim {
     const wunsch = gueltig(opt.sieg), capture = wunsch.art === 'capture';
     const n = GEBAEUDE.vortex.breit;
     this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);
-    const inhalt = karte && kartenInhalt(karte, this.satz);
+    const inhalt = karte && kartenInhalt(karte, this.satz, seed);
     this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte(n4);
     this.tuerme = opt.ohneVorkommen ? [] : karte ? karte.tuerme ?? [] : turmLagen(n4);
     this.punkte = !capture || opt.ohneVorkommen ? [] : karte ? karte.punkte ?? [] : punktLagen(n4);
@@ -194,7 +194,7 @@ export class Sim {
     for (const [x, y] of [...this.tuerme, ...this.punkte]) for (let j = 0; j < n3; j++) for (let i = 0; i < n3; i++) this.loch[(y + j) * W + x + i] = 1;
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
     this.ziele = stufenWaren(this.satz);
-    this.missionen = (opt.missionen ?? !!opt.wechselnd) ? zieheMissionen(seed, this.satz) : [];
+    this.missionen = (opt.missionen ?? !!opt.wechselnd) ? zieheMissionen(seed, this.satz, this.vorkommen) : [];
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
     for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);
   }

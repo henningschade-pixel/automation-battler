@@ -1,10 +1,10 @@
 // Die Baupläne der KI: ein fester Grundriss je Bauart, und parallel() stellt mehrere davon zu einem Block
 // zusammen. Eingänge sind Bandstummel, der Ausgang ist ein Verteiler, von dem die KI zu den Abnehmern weiterbaut.
 import { TICKS_PRO_SEKUNDE } from '../config';
-import { cut, paint, parse, rotate, stack } from './formen';
+import { canon, cut, istForm, paint, parse, quarter, rotate, stack, toLayers } from './formen';
 import type { Art } from './raster';
-import { mische, Satz } from './satz';
-import type { Bauart } from './satz';
+import { mische, Satz, stueck } from './satz';
+import type { Bauart, Ecke, Stueck } from './satz';
 import { STANDARD, Werte } from './werte';
 
 export interface Teil { art: Art; x: number; y: number; dir: number; spiegel?: boolean }
@@ -130,7 +130,7 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
 
 // ---------- Rezepte der Missionen (rezepte.ts) ----------
 type Knoten =
-  | { op: 'form'; ware: number }
+  | { op: 'form'; ware: number; zutat?: 'vorstufe' }
   | { op: 'farbe'; ware: number }
   | { op: 'misch'; a: Knoten; b: Knoten }
   | { op: 'dreh'; n: number; a: Knoten }
@@ -175,7 +175,7 @@ interface Block { breit: number; hoch: number; zeile: number; teile: Teil[]; ein
  */
 function block(k: Knoten): Block {
   if (k.op === 'form' || k.op === 'farbe')
-    return { breit: 1, hoch: 1, zeile: 0, teile: [band(0, 0)], eingaenge: [{ x: 0, y: 0, dir: 0, zutat: k.op, ware: k.ware }] };
+    return { breit: 1, hoch: 1, zeile: 0, teile: [band(0, 0)], eingaenge: [k.op === 'form' && k.zutat ? { x: 0, y: 0, dir: 0, zutat: k.zutat } : { x: 0, y: 0, dir: 0, zutat: k.op, ware: k.ware }] };
   if (k.op === 'dreh' || k.op === 'schnitt') {
     const a = block(k.a), { breit: x, zeile: y, teile } = a;
     if (k.op === 'dreh') {
@@ -198,9 +198,66 @@ function block(k: Knoten): Block {
   return { breit: x + 3, hoch: unten + b.hoch, zeile: y, teile, eingaenge };
 }
 
-/** der Grundriss, mit dem die KI eine Mission baut */
-export function rezeptPlan(rezept: string, nah: number, gelb: number): Bauplan {
-  const b = block(baum(rezept, nah, gelb));
+// ---------- aus Mischformen herausschneiden ----------
+const viertelZahl = (w: number) => toLayers(w).reduce((n, l) => n + [0, 1, 2, 3].filter((i) => quarter(l, i)).length, 0);
+const gedrehtUm = (k: Knoten, n: number): Knoten => (n ? { op: 'dreh', n, a: k } : k);
+
+/** Der Weg mit den wenigsten Maschinen, die einlagige Form `ziel` aus diesen Vorkommen zu schneiden, oder null */
+export function ausMischform(ziel: number, quellen: readonly number[]): Knoten | null {
+  // die Suche ist teuer und hängt nur von den Vorkommen ab: je Vorrat einmal
+  const schluessel = quellen.join();
+  let alle = gefunden.get(schluessel);
+  if (!alle) gefunden.set(schluessel, (alle = suche(quellen)));
+  return alle.get(ziel)?.k ?? null;
+}
+const gefunden = new Map<string, Map<number, { k: Knoten; kosten: number }>>();
+/** welche Viertel belegt sind, als Bits */
+const belegung = (w: number) => [0, 1, 2, 3].reduce((n, i) => (quarter(toLayers(w)[0] ?? 0, i) ? n | (1 << i) : n), 0);
+
+/** jede einlagige Form, die sich aus den Vorkommen bauen lässt, mit ihrem billigsten Weg */
+function suche(quellen: readonly number[]) {
+  const best = new Map<number, { k: Knoten; kosten: number }>();
+  let neu = true;
+  const merke = (w: number, kosten: number, k: () => Knoten) => {
+    if (w && (best.get(w)?.kosten ?? Infinity) > kosten) best.set(w, { k: k(), kosten }), (neu = true);
+  };
+  for (const w of quellen) if (toLayers(w).length === 1) merke(w, 1, () => ({ op: 'form', ware: w }));
+  while (neu) {
+    neu = false;
+    for (const [a, x] of [...best]) {
+      for (let r = 0, w = a; r < 4; r++, w = rotate(w)) {
+        merke(w, x.kosten + r, () => gedrehtUm(x.k, r));
+        cut(w).forEach((h, i) => merke(h, x.kosten + r + 2, () => ({ op: 'schnitt', haelfte: i as 0 | 1, a: gedrehtUm(x.k, r) })));
+      }
+      for (const [b, y] of [...best])
+        for (let r = 0, w = b; r < 4; r++, w = rotate(w)) {
+          // nur nebeneinander: eine zweite Ebene bringt nichts
+          if (belegung(a) & belegung(w)) continue;
+          const n = stack(a, w);
+          if (toLayers(n).length === 1 && viertelZahl(n) === viertelZahl(a) + viertelZahl(w))
+            merke(n, x.kosten + y.kosten + r + 1, () => ({ op: 'stapeln', a: x.k, b: gedrehtUm(y.k, r) }));
+        }
+    }
+  }
+  return best;
+}
+
+/** Formen im Rezept, die nirgends rein liegen, werden aus den Mischformen geschnitten */
+function ersetze(k: Knoten, vorrat: readonly number[]): Knoten {
+  if (k.op === 'form') return vorrat.includes(k.ware) ? k : (ausMischform(k.ware, vorrat) ?? k);
+  if (k.op === 'farbe') return k;
+  if (k.op === 'dreh' || k.op === 'schnitt') return { ...k, a: ersetze(k.a, vorrat) };
+  return { ...k, a: ersetze(k.a, vorrat), b: ersetze(k.b, vorrat) };
+}
+
+/** der Grundriss, mit dem die KI eine Mission baut; vorrat: die Formen, die auf der Karte liegen */
+export function rezeptPlan(rezept: string, nah: number, gelb: number, vorrat?: readonly number[]): Bauplan {
+  const k = baum(rezept, nah, gelb);
+  return planAus(vorrat ? ersetze(k, vorrat.filter(istForm)) : k);
+}
+
+function planAus(knoten: Knoten): Bauplan {
+  const b = block(knoten);
   // zwei Farbeingänge eines Mischers sind für die KI verschiedene Zutaten
   let farben = 0;
   return {
@@ -248,9 +305,20 @@ export function mitMischer(p: Bauplan): Bauplan {
   };
 }
 
-/** der Grundriss eines Schritts auf dieser Stufe */
-export const planDerStufe = ({ schritte }: Satz, stufe: number): Bauplan => {
-  const p = BAUPLAENE[schritte[stufe - 1].bau];
+/**
+ * der Grundriss eines Schritts auf dieser Stufe. vorrat: die Formen, die auf der Karte liegen. Fehlt die verlangte
+ * rein, wird das Stück aus den Mischformen geschnitten und auf die Vorstufe gestapelt.
+ */
+export const planDerStufe = ({ schritte, formen }: Satz, stufe: number, vorrat?: readonly number[]): Bauplan => {
+  const { bau, form } = schritte[stufe - 1];
+  if (vorrat && form !== undefined && bau !== 'roh' && !bau.endsWith('Farbig')) {
+    const ganz = parse(`${formen[form]}u`.repeat(4));
+    if (!vorrat.some((w) => canon(w) === canon(ganz))) {
+      const teil = ausMischform(stueck(bau as Stueck | Ecke, ganz), vorrat.filter(istForm));
+      if (teil) return planAus({ op: 'stapeln', a: { op: 'form', ware: 0, zutat: 'vorstufe' }, b: teil });
+    }
+  }
+  const p = BAUPLAENE[bau];
   return stufe > 4 ? mitMischer(p) : p;
 };
 
@@ -292,7 +360,7 @@ export function parallel(p: Bauplan, k: number): Bauplan {
     breit: rechts + 1,
     hoch: Math.max(ende, ...unten) + 1,
     teile, bruecken,
-    eingaenge: p.eingaenge.map((e, i) => ({ x: spalte(i), y: 0, dir: 1, zutat: e.zutat })),
+    eingaenge: p.eingaenge.map((e, i) => ({ ...e, x: spalte(i), y: 0, dir: 1 })),
     ausgang: { x: rechts, y: ende },
   };
 }
