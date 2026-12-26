@@ -111,6 +111,8 @@ export const KARTE = {
   ],
   // Türme (linke obere Ecke einer Zone): auf der Mittellinie, von beiden Basen gleich weit
   tuerme: [{ x: 93, y: 30 }],
+  // Siegpunkte (linke obere Ecke einer Zone), nur im Modus Capture
+  punkte: [{ x: 63, y: 57 }, { x: 93, y: 9 }, { x: 93, y: 57 }],
   // Unbebaubare Löcher (Rechtecke der Hälfte von Seite 0, b/h = Breite/Höhe). Zwei Felder und mehr:
   // erst eine ausgebaute Brücke kommt hinüber. Um die beiden Riegel geht es außen herum, um die Gräben der Inseln nicht.
   loecher: [
@@ -143,6 +145,7 @@ export const KARTE4 = {
     { ware: 'blau', x: 56, y: 84, r: 2.5 },
   ],
   tuerme: [{ x: 87, y: 33 }], // zwischen je zwei Nachbarn
+  punkte: [{ x: 87, y: 57 }], // nur im Modus Capture
   loecher: [
     { x: 58, y: 58, b: 2, h: 20 }, // vor der Basis, Richtung Mitte
     { x: 60, y: 58, b: 18, h: 2 },
@@ -158,6 +161,7 @@ export const KARTEN_GRENZEN = {
   vortexRand: 3, // so viel Platz bleibt zwischen Vortex und Kartenrand
   vortexAbstand: 30, // Felder zwischen den Vortex-Mitten, sonst überlappen die Startgebiete
   tuerme: 8, // höchstens so viele Türme je Karte
+  punkte: 13, // höchstens so viele Siegpunkte je Karte
 } as const;
 
 /** Gebiet in Zonen zu zone × zone Feldern; Besitzwert von -max (Seite 1) bis +max (Seite 0) */
@@ -173,13 +177,22 @@ export const GEBIET = {
 /**
  * Türme stehen neutral auf der Karte und füllen eine Zone. Wem die Zone gehört, dem gehört der Turm: er schwächt den
  * Druck aller Gegner im Umkreis, drückt selbst nicht und trägt keine Gebäude. radius: Felder um die Turmmitte;
- * rest: % des gegnerischen Drucks, die dort bleiben (mehrere Türme zählen nicht doppelt); ring: so viele der acht
- * Nachbarzonen muss der Gegner halten, bevor ein gehaltener Turm fällt (Henning: verlierbar, aber schwerer).
+ * rest: % des gegnerischen Drucks, die dort bleiben (mehrere Türme zählen nicht doppelt).
  */
-export const TURM = { radius: 18, rest: 70, ring: 5 } as const;
+export const TURM = { radius: 18, rest: 70 } as const;
 
-/** zerstoerung: nur der gefallene Vortex; zeit: nach wert Minuten entscheidet das Gebiet; gebiet: wer wert % der Karte hält */
-export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet'; wert: number }
+/**
+ * Feste Gebäude der Karte (Türme, Siegpunkte) wechseln nicht sofort mit dem Gebiet: wem die Zone gehört, der muss sie
+ * so lange halten, bis das Gebäude übernommen ist (Henning, 26.12.2026; Dauer von Claude). Verliert er die Zone
+ * vorher, läuft der Fortschritt im selben Tempo zurück.
+ */
+export const UEBERNAHME = { dauer: 30 * TICKS_PRO_SEKUNDE } as const;
+
+/**
+ * zerstoerung: nur der gefallene Vortex; zeit: nach wert Minuten entscheidet das Gebiet; gebiet: wer wert % der Karte hält;
+ * capture: wer wert Siegpunkte hält (0 = mehr als die Hälfte der Punkte auf der Karte)
+ */
+export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet' | 'capture'; wert: number }
 export const SIEG: Sieg = { art: 'zeit', wert: 40 };
 
 /**

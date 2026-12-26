@@ -1,4 +1,5 @@
 // Eigene Karten im Speicher des Browsers, gemeinsam für Spiel und Map-Designer. Schlüssel ist der Name.
+import { KARTE, KARTE4 } from './config';
 import { Landkarte, pruefeKarte } from './sim/landkarte';
 import { STANDARDKARTEN } from './sim/vorlagen';
 
@@ -34,23 +35,28 @@ export const loescheKarte = (name: string) => schreibe(ladeKarten().filter((a) =
 export type Vortexe = 2 | 4;
 export interface Wahlkarte { wert: string; name: string; karte: Landkarte }
 
-/** alle wählbaren Karten außer der eingebauten Standardkarte: erst die mitgelieferten, dann die eigenen */
-export const waehlbar = (vortexe: Vortexe = 2): Wahlkarte[] => [
-  ...STANDARDKARTEN.map((karte) => ({ wert: MITGELIEFERT + karte.name, name: karte.name, karte })),
-  ...ladeKarten().map((karte) => ({ wert: karte.name, name: karte.name, karte })),
+/** alle wählbaren Karten außer der eingebauten Standardkarte: erst die mitgelieferten, dann die eigenen.
+ * Capture braucht Siegpunkte; sonst fehlen die mitgelieferten Capture-Karten, damit die Liste kurz bleibt */
+export const waehlbar = (vortexe: Vortexe = 2, capture = false): Wahlkarte[] => [
+  ...STANDARDKARTEN.filter((k) => !!k.punkte?.length === capture).map((karte) => ({ wert: MITGELIEFERT + karte.name, name: karte.name, karte })),
+  ...ladeKarten().filter((k) => !capture || k.punkte?.length).map((karte) => ({ wert: karte.name, name: karte.name, karte })),
 ].filter((w) => w.karte.vortex.length === vortexe);
 
-const wahlKey = (vortexe: Vortexe) => (vortexe === 4 ? `${WAHL}-4` : WAHL);
+// Capture merkt sich seine Karte für sich
+const wahlKey = (vortexe: Vortexe, capture: boolean) => `${WAHL}${vortexe === 4 ? '-4' : ''}${capture ? '-capture' : ''}`;
 
 /** die für neue Partien gewählte Karte, '' = Standardkarte */
-export function gewaehlteKarte(vortexe: Vortexe = 2): string {
-  const wert = lies(wahlKey(vortexe));
-  return waehlbar(vortexe).some((w) => w.wert === wert) ? (wert as string) : '';
+export function gewaehlteKarte(vortexe: Vortexe = 2, capture = false): string {
+  const wert = lies(wahlKey(vortexe, capture));
+  return waehlbar(vortexe, capture).some((w) => w.wert === wert) ? (wert as string) : '';
 }
-export function waehleKarte(wert: string, vortexe: Vortexe = 2) {
+export function waehleKarte(wert: string, vortexe: Vortexe = 2, capture = false) {
   try {
-    localStorage.setItem(wahlKey(vortexe), JSON.stringify(wert));
+    localStorage.setItem(wahlKey(vortexe, capture), JSON.stringify(wert));
   } catch { /* gesperrt: gilt dann nur bis zum Neuladen */ }
 }
 /** die gewählte Karte selbst, ohne die Standardkarte */
-export const meineKarte = (vortexe: Vortexe = 2) => waehlbar(vortexe).find((w) => w.wert === gewaehlteKarte(vortexe))?.karte;
+export const meineKarte = (vortexe: Vortexe = 2, capture = false) => waehlbar(vortexe, capture).find((w) => w.wert === gewaehlteKarte(vortexe, capture))?.karte;
+/** so viele Siegpunkte hat die gewählte Karte */
+export const punktZahl = (vortexe: Vortexe = 2) =>
+  meineKarte(vortexe, true)?.punkte?.length ?? (vortexe === 4 ? KARTE4.punkte.length * 4 : KARTE.punkte.length * 2);

@@ -81,7 +81,7 @@ export interface Auswertung {
 export type VonWorker =
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
-  | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[]; missionen: boolean }
+  | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; punkte: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[]; missionen: boolean }
   | { t: 'bauten'; liste: BauBild[] }
   | {
       t: 'stand';
@@ -104,7 +104,9 @@ export type VonWorker =
       posten: number;
       warnungen: number[]; // Felder, auf denen eine Form nicht angenommen wird
       sieger: number; // Siegerteam oder UNENTSCHIEDEN, -1 = läuft
-      grund: '' | 'vortex' | 'zeit' | 'gebiet';
+      grund: '' | 'vortex' | 'zeit' | 'gebiet' | 'punkte';
+      /** Türme, dann Siegpunkte: Besitzer, wer gerade übernimmt (je Team + 1) und Fortschritt in Ticks */
+      staetten: [herr: number, anspruch: number, zeit: number][];
       sieg: Sieg;
       ich: number; // eigene Seite
       /** laufende Mission, Boost je Team und wie lange noch (Ticks) */

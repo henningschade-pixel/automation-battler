@@ -1,6 +1,6 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TURM } from '../config';
+import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { istFarbe } from '../sim/formen';
@@ -49,7 +49,13 @@ export class Karte {
   private grund = new Container();
   private land = new Graphics();
   private tuerme: readonly (readonly [number, number])[] = [];
+  private punkte: readonly (readonly [number, number])[] = [];
   private turmBild = new Graphics();
+  /** Besitzer und Übernahme je Turm und Siegpunkt, in der Reihenfolge der Simulation */
+  private staetten: [herr: number, anspruch: number, zeit: number][] = [];
+  private staettenStand = '';
+  private fristen: Text[] = []; // Sekunden bis zur Übernahme, je Turm und Siegpunkt
+  private fristenEbene = new Container();
   private warnt = new Graphics();
   private sperren = new Graphics();
   private sperrBild = '';
@@ -88,7 +94,7 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.fristenEbene, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -110,15 +116,20 @@ export class Karte {
     if (!this.vortex.length) return;
     const [herr, wert, anspruch] = this.landDaten, sperren = this.sperrBild;
     const sperrGrafik = this.sperren.context.clone();
-    this.setzeKarte(this.vorkommen, this.loch, this.vortex, this.tuerme);
+    const staetten = this.staetten;
+    this.setzeKarte(this.vorkommen, this.loch, this.vortex, this.tuerme, this.punkte);
+    this.setzeStaetten(staetten);
     this.sperren.context = sperrGrafik;
     this.sperrBild = sperren;
     this.setzeBauten(this.liste, this.ich);
     if (herr.length) this.setzeLand(herr, wert, anspruch);
   }
 
-  setzeKarte(vorkommen: number[], loch: Uint8Array, vortex: Karte['vortex'], tuerme: Karte['tuerme'] = []) {
+  setzeKarte(vorkommen: number[], loch: Uint8Array, vortex: Karte['vortex'], tuerme: Karte['tuerme'] = [], punkte: Karte['punkte'] = []) {
     this.tuerme = tuerme;
+    this.punkte = punkte;
+    this.staetten = [];
+    this.staettenStand = '';
     this.vorkommen = vorkommen;
     this.loch = loch;
     this.vortex = vortex;
@@ -138,7 +149,7 @@ export class Karte {
     // Löcher: dunkle Grube mit hellem Rand an den Kanten
     const grube = new Graphics();
     loch.forEach((l, f) => {
-      if (!l || this.turmBei(f)) return;
+      if (!l || this.turmBei(f) || this.punktBei(f)) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
       const { loch: tief, lochRand: rand } = aktiv().karte;
       grube.rect(x, y, T, T).fill(tief);
@@ -148,14 +159,19 @@ export class Karte {
       if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(rand);
     });
     this.grund.addChild(grube);
-    this.zeichneTuerme();
-    for (const [x, y] of tuerme) {
-      const t = new Text({ text: 'Turm', style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
-      t.anchor.set(0.5, 1);
-      t.position.set((x + GEBIET.zone / 2) * T, y * T);
-      this.grund.addChild(t);
+    const schild = (text: string, x: number, y: number, anker: number) => {
+      const t = new Text({ text, style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
+      t.anchor.set(0.5, anker);
+      t.position.set(x, y);
       this.namen.push(t);
-    }
+      return t;
+    };
+    for (const [liste, name] of [[tuerme, 'Turm'], [punkte, 'Siegpunkt']] as const)
+      for (const [x, y] of liste) this.grund.addChild(schild(name, (x + GEBIET.zone / 2) * T, y * T, 1));
+    // über den Gebäuden, damit die Frist lesbar bleibt
+    this.fristenEbene.removeChildren().forEach((c) => c.destroy());
+    this.fristen = [...tuerme, ...punkte].map(([x, y]) => this.fristenEbene.addChild(schild('', (x + GEBIET.zone / 2) * T, (y + GEBIET.zone) * T, 0)));
+    this.zeichneStaetten();
     vorkommen.forEach((w, f) => {
       if (!w) return;
       const x = (f % W) * T, y = Math.floor(f / W) * T;
@@ -177,22 +193,54 @@ export class Karte {
 
   /** Steht auf diesem Feld ein Turm? */
   turmBei(f: number) {
-    const x = f % W, y = Math.floor(f / W);
-    return this.tuerme.some(([a, b]) => x >= a && y >= b && x < a + GEBIET.zone && y < b + GEBIET.zone);
+    return this.bauwerkBei(this.tuerme, f);
   }
 
-  /** Türme in der Farbe ihres Besitzers, ringsum der Kreis, in dem sie dämpfen */
-  private zeichneTuerme() {
+  punktBei(f: number) {
+    return this.bauwerkBei(this.punkte, f);
+  }
+
+  private bauwerkBei(liste: readonly (readonly [number, number])[], f: number) {
+    const x = f % W, y = Math.floor(f / W);
+    return liste.some(([a, b]) => x >= a && y >= b && x < a + GEBIET.zone && y < b + GEBIET.zone);
+  }
+
+  setzeStaetten(q: [number, number, number][]) {
+    const stand = q.join(';');
+    if (stand === this.staettenStand) return;
+    this.staetten = q;
+    this.staettenStand = stand;
+    this.zeichneStaetten();
+  }
+
+  /** Türme und Siegpunkte in der Farbe ihres Besitzers; läuft eine Übernahme, wächst ein Ring in der Farbe des neuen */
+  private zeichneStaetten() {
     const g = this.turmBild.clear(), s = GEBIET.zone * T;
-    for (const [x, y] of this.tuerme) {
-      const herr = this.herr[(y / GEBIET.zone) * (W / GEBIET.zone) + x / GEBIET.zone] ?? 0;
-      const farbe = herr ? this.farben.team[herr - 1].zahl : 0x9aa6b2;
-      const cx = x * T + s / 2, cy = y * T + s / 2;
-      g.circle(cx, cy, TURM.radius * T).fill({ color: farbe, alpha: herr ? 0.05 : 0 }).stroke({ width: 3, color: farbe, alpha: herr ? 0.6 : 0.2 });
-      g.roundRect(x * T + 3, y * T + 3, s - 6, s - 6, 14).fill(aktiv().karte.turm).stroke({ width: 5, color: farbe });
-      // ein Schild: er wehrt ab, er drückt nicht
-      g.poly([cx - 24, cy - 26, cx + 24, cy - 26, cx + 24, cy + 4, cx, cy + 30, cx - 24, cy + 4]).fill(farbe).stroke({ width: 3, color: 0x0b0e12 });
-    }
+    const zahl = (team: number) => (team ? this.farben.team[team - 1].zahl : 0x9aa6b2);
+    [...this.tuerme, ...this.punkte].forEach(([x, y], i) => {
+      const turm = i < this.tuerme.length;
+      const [herr, anspruch, zeit] = this.staetten[i] ?? [0, 0, 0];
+      const farbe = zahl(herr), cx = x * T + s / 2, cy = y * T + s / 2;
+      // der Turm dämpft im Kreis
+      if (turm) g.circle(cx, cy, TURM.radius * T).fill({ color: farbe, alpha: herr ? 0.05 : 0 }).stroke({ width: 3, color: farbe, alpha: herr ? 0.6 : 0.2 });
+      g.roundRect(x * T + 3, y * T + 3, s - 6, s - 6, turm ? 14 : s / 2).fill(aktiv().karte.turm).stroke({ width: 5, color: farbe });
+      // Turm: ein Schild, er wehrt ab. Siegpunkt: eine Fahne
+      if (turm) g.poly([cx - 24, cy - 26, cx + 24, cy - 26, cx + 24, cy + 4, cx, cy + 30, cx - 24, cy + 4]).fill(farbe).stroke({ width: 3, color: 0x0b0e12 });
+      else {
+        g.rect(cx - 18, cy - 30, 6, 60).fill(farbe).stroke({ width: 2, color: 0x0b0e12 });
+        g.poly([cx - 12, cy - 30, cx + 26, cy - 17, cx - 12, cy - 4]).fill(farbe).stroke({ width: 3, color: 0x0b0e12 });
+      }
+      if (anspruch) {
+        const von = -Math.PI / 2, bis = von + (2 * Math.PI * zeit) / UEBERNAHME.dauer, r = s / 2 + 7;
+        g.circle(cx, cy, r).stroke({ width: 8, color: 0x0b0e12, alpha: 0.7 });
+        g.moveTo(cx, cy - r).arc(cx, cy, r, von, bis).stroke({ width: 8, color: zahl(anspruch) });
+      }
+      const frist = this.fristen[i];
+      if (frist) {
+        frist.text = anspruch ? `Übernahme ${Math.ceil((UEBERNAHME.dauer - zeit) / TICKS_PRO_SEKUNDE)} s` : '';
+        frist.style.fill = anspruch ? this.farben.team[anspruch - 1].farbe : '#ffffff';
+      }
+    });
   }
 
   private warenSprite(ware: number, x: number, y: number, groesse: number) {
@@ -400,7 +448,6 @@ export class Karte {
     const stand = herr.join('') + anspruch.join('') + wert.map((v) => Math.round(v / 100)).join();
     if (stand === this.landStand) return;
     this.landStand = stand;
-    this.zeichneTuerme();
     const g = this.land.clear(), z = GEBIET.zone * T, zw = W / GEBIET.zone;
     const farbe = [0, ...this.farben.team.map((f) => f.zahl)];
     herr.forEach((h, i) => {

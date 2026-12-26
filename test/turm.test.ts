@@ -2,14 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FRONTPOSTEN, GEBIET, KARTE, KARTE4, TURM } from '../src/config';
 import { gebietSchritt, zoneVon } from '../src/sim/gebiet';
 import { male, maengel, neueMasse, pruefeKarte, setzeTurm, spiegleNeu, standardVorlage } from '../src/sim/landkarte';
-import { feld, H, setzeMasse, W, ZW } from '../src/sim/raster';
+import { feld, H, setzeMasse, W } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 
 afterEach(() => setzeMasse());
 
 const zone = ([x, y]: readonly [number, number]) => zoneVon(feld(x, y));
 const gib = (s: Sim, z: number, team: number) => { s.gebiet.herr[z] = s.gebiet.anspruch[z] = team + 1; s.gebiet.wert[z] = GEBIET.max; };
-const nachbarn = (z: number) => [-ZW - 1, -ZW, -ZW + 1, -1, 1, ZW - 1, ZW, ZW + 1].map((d) => z + d);
 /** Übungsposten von Seite 1 mit voller Wirkung, ohne dass ein Tick läuft */
 const posten = (s: Sim, x: number, y: number) => { const b = s.setze('posten', 1, x, y, 0); b.schub = 1000; b.reich = TURM.radius * 3; b.aufbau = FRONTPOSTEN.aufbau; return b; };
 
@@ -39,7 +38,7 @@ describe('Türme auf der Karte', () => {
   it('wer die Zone hält, schwächt den gegnerischen Druck im Umkreis, sonst nirgends', () => {
     const lauf = (besitzer: number | null, abstand: number) => {
       const s = new Sim(1), [x, y] = s.tuerme[0];
-      if (besitzer !== null) gib(s, zone([x, y]), besitzer);
+      if (besitzer !== null) gib(s, zone([x, y]), besitzer), (s.staetten[0].herr = besitzer + 1);
       posten(s, x + abstand, y);
       gebietSchritt(s);
       return s.gebiet.wert[zoneVon(feld(x + abstand + 1, y + 1))];
@@ -51,24 +50,13 @@ describe('Türme auf der Karte', () => {
     expect(lauf(0, fern)).toBe(lauf(null, fern));
   });
 
-  it('ein neutraler Turm fällt wie jede Zone, ein gehaltener erst, wenn die Nachbarzonen überwiegend dem Gegner gehören', () => {
-    const s = new Sim(1), turm = s.tuerme[0], z = zone(turm);
-    gib(s, z, 0);
-    s.gebiet.anspruch[z] = 2; // Seite 1 hat die Zone schon fest beansprucht
-    nachbarn(z).slice(0, TURM.ring - 1).forEach((n) => gib(s, n, 1));
-    gebietSchritt(s);
-    expect(s.gebiet.herr[z]).toBe(1);
-    gib(s, nachbarn(z)[TURM.ring - 1], 1);
-    gebietSchritt(s);
-    expect(s.gebiet.herr[z]).toBe(2);
-  });
-
-  it('neutral wird er ohne Nachbarn eingenommen', () => {
+  it('die Zone eines Turms fällt wie jede andere, der Turm selbst folgt erst mit der Übernahme (capture.test.ts)', () => {
     const s = new Sim(1), z = zone(s.tuerme[0]);
+    gib(s, z, 0);
+    s.staetten[0].herr = 1;
     s.gebiet.anspruch[z] = 2;
-    s.gebiet.wert[z] = GEBIET.kritisch;
     gebietSchritt(s);
-    expect(s.gebiet.herr[z]).toBe(2);
+    expect([s.gebiet.herr[z], s.staetten[0].herr]).toEqual([2, 1]);
   });
 
   it('zwei Türme an derselben Stelle zählen nicht doppelt', () => {
@@ -78,6 +66,7 @@ describe('Türme auf der Karte', () => {
     const eins = () => {
       const s = new Sim(1, { karte: k });
       for (const t of s.tuerme) gib(s, zone(t), 0);
+      for (const q of s.staetten) q.herr = 1;
       posten(s, 99, 30);
       gebietSchritt(s);
       return s.gebiet.wert[zoneVon(feld(100, 31))];

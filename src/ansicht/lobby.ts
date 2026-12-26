@@ -7,7 +7,7 @@ import { gewaehlteKarte, Vortexe, waehlbar, waehleKarte } from '../karten';
 import { vortexeFuer } from '../sim/landkarte';
 
 type Status = (titel: string | null, html?: string, knoepfe?: { text: string; tu: () => void; wichtig?: boolean }[]) => void;
-interface Umfeld { sieg: string; toast(t: string): void; zurueck(): void; neu(): void }
+interface Umfeld { sieg: string; capture: boolean; toast(t: string): void; zurueck(): void; neu(): void }
 
 const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const option = (wert: string, name: string, gewaehlt: string) => `<option value="${wert}"${wert === gewaehlt ? ' selected' : ''}>${name}</option>`;
@@ -46,7 +46,7 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   // offene Plätze zählen mit: der Gastgeber wählt die Karte, bevor alle da sind
   const sitze = reihenfolge({ ...lobby, plaetze: lobby.plaetze.map((p) => (p.art === 'offen' ? { ...p, art: 'mensch' as const } : p)) });
   const vortexe = vortexeFuer(gemeinsam ? [0, 1] : sitze.map((p, i) => (teams ? +(p.team !== sitze[0].team) : i)));
-  const karten = !host || !vortexe ? '' : `<p>Karte ${wahl('karte', 'Karte', sicher(gewaehlteKarte(vortexe)), [['', vortexe === 4 ? 'Große Karte mit vier Ecken' : 'Standardkarte'], ...waehlbar(vortexe).map((w): [string, string] => [sicher(w.wert), sicher(w.name)])])}</p>`;
+  const karten = !host || !vortexe ? '' : `<p>Karte ${wahl('karte', 'Karte', sicher(gewaehlteKarte(vortexe, um.capture)), [['', vortexe === 4 ? 'Große Karte mit vier Ecken' : 'Standardkarte'], ...waehlbar(vortexe, um.capture).map((w): [string, string] => [sicher(w.wert), sicher(w.name)])])}</p>`;
   const mehr = [
     !vortexe ? 'In dieser Aufstellung gilt die große Karte mit vier Ecken.' : '',
     gemeinsam && reihe.some((p) => p.art === 'ki' && reihe.some((q) => q.art === 'mensch' && q.team === p.team)) ? 'An einer gemeinsamen Fabrik mit Menschen baut keine KI mit.' : '',
@@ -65,7 +65,7 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
 
   const text = document.getElementById('onlinetext')!;
   text.querySelector<HTMLInputElement>('#name')!.addEventListener('change', (e) => mpName((e.target as HTMLInputElement).value));
-  text.querySelector<HTMLSelectElement>('select[data-karte]')?.addEventListener('change', (e) => { waehleKarte((e.target as HTMLSelectElement).value, vortexe as Vortexe); um.neu(); });
+  text.querySelector<HTMLSelectElement>('select[data-karte]')?.addEventListener('change', (e) => { waehleKarte((e.target as HTMLSelectElement).value, vortexe as Vortexe, um.capture); um.neu(); });
   text.querySelector<HTMLSelectElement>('select[data-modus]')?.addEventListener('change', (e) => mpLobby((l) => (l.modus = (e.target as HTMLSelectElement).value as Modus)));
   for (const s of text.querySelectorAll<HTMLSelectElement>('select[data-platz]'))
     s.addEventListener('change', () => {

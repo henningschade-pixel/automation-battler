@@ -1,9 +1,9 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION } from '../config';
+import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION, KARTEN_GRENZEN } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingaenge, vortexEingaenge } from './anschluss';
 import { canon, istForm } from './formen';
-import { lochKarte, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
+import { lochKarte, punktLagen, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
 import { kartenInhalt, kartePasst, Landkarte } from './landkarte';
 import { Auftrag, Mission, altlast, missionLiefern, missionSchritt, zieheMissionen } from './mission';
 import { ausgeben, maschinenEingang, maschinenFertig, maschinenStart } from './maschinen';
@@ -30,7 +30,18 @@ export type Befehl = { wer?: number } & (
 function gueltig(w?: Sieg): Sieg {
   if (w?.art === 'zerstoerung') return { art: 'zerstoerung', wert: 0 };
   if ((w?.art === 'zeit' || w?.art === 'gebiet') && w.wert >= 1) return { art: w.art, wert: Math.min(Math.floor(w.wert), w.art === 'gebiet' ? 100 : 600) };
+  if (w?.art === 'capture') return { art: 'capture', wert: w.wert >= 1 ? Math.min(Math.floor(w.wert), KARTEN_GRENZEN.punkte) : 0 };
   return { ...SIEG };
+}
+
+/** Festes Gebäude der Karte: es hat einen eigenen Besitzer und wird nach und nach übernommen */
+export interface Staette {
+  art: 'turm' | 'punkt';
+  x: number; // linke obere Ecke
+  y: number;
+  herr: number; // 0 niemand, sonst Team + 1
+  anspruch: number; // Team + 1, das gerade übernimmt
+  zeit: number; // Ticks Fortschritt der Übernahme
 }
 
 export interface Bau {
@@ -107,6 +118,10 @@ export class Sim {
   loch: Uint8Array;
   /** linke obere Ecke je Turm; seine Felder sind wie ein Loch nicht bebaubar */
   readonly tuerme: readonly (readonly [number, number])[];
+  /** Siegpunkte, nur im Modus Capture; gesperrt wie Türme */
+  readonly punkte: readonly (readonly [number, number])[];
+  /** Türme, dann Siegpunkte */
+  readonly staetten: Staette[];
   /** linke obere Ecke des Vortex je Seite */
   private readonly lagen: [number, number][];
   private readonly eigeneKarte: boolean;
@@ -124,7 +139,7 @@ export class Sim {
   sieger = -1; // Siegerteam oder UNENTSCHIEDEN
   readonly teams: number[]; // Team je Spieler
   lebt: boolean[]; // false: Vortex gefallen, ausgeschieden
-  grund: '' | 'vortex' | 'zeit' | 'gebiet' = '';
+  grund: '' | 'vortex' | 'zeit' | 'gebiet' | 'punkte' = '';
   readonly frei: boolean;
   readonly uebung: boolean;
   readonly satz: Satz;
@@ -162,14 +177,20 @@ export class Sim {
     // ohne Auslosen ist auf einer eigenen Karte ein gemalter Kreis auch ein Kreis, Rot auch Rot
     const gezogen = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
     this.satz = karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gelb] } : gezogen;
-    this.sieg = gueltig(opt.sieg);
+    const wunsch = gueltig(opt.sieg), capture = wunsch.art === 'capture';
     const n = GEBAEUDE.vortex.breit;
     this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);
     const inhalt = karte && kartenInhalt(karte, this.satz);
     this.loch = opt.ohneVorkommen ? new Uint8Array(W * H) : inhalt?.loch ?? lochKarte(n4);
     this.tuerme = opt.ohneVorkommen ? [] : karte ? karte.tuerme ?? [] : turmLagen(n4);
+    this.punkte = !capture || opt.ohneVorkommen ? [] : karte ? karte.punkte ?? [] : punktLagen(n4);
+    // eine Karte ohne Punkte taugt nicht für Capture: dann gilt der Standard
+    const zahl = this.punkte.length;
+    this.sieg = !capture ? wunsch : !zahl ? { ...SIEG } : { art: 'capture', wert: wunsch.wert ? Math.min(wunsch.wert, zahl) : Math.floor(zahl / 2) + 1 };
+    const staette = (art: Staette['art']) => ([x, y]: readonly [number, number]): Staette => ({ art, x, y, herr: 0, anspruch: 0, zeit: 0 });
+    this.staetten = [...this.tuerme.map(staette('turm')), ...this.punkte.map(staette('punkt'))];
     const n3 = GEBIET.zone;
-    for (const [x, y] of this.tuerme) for (let j = 0; j < n3; j++) for (let i = 0; i < n3; i++) this.loch[(y + j) * W + x + i] = 1;
+    for (const [x, y] of [...this.tuerme, ...this.punkte]) for (let j = 0; j < n3; j++) for (let i = 0; i < n3; i++) this.loch[(y + j) * W + x + i] = 1;
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
     this.ziele = stufenWaren(this.satz);
     this.missionen = (opt.missionen ?? !!opt.wechselnd) ? zieheMissionen(seed, this.satz) : [];
@@ -499,6 +520,7 @@ export class Sim {
     this.gebiet.wert.forEach(add);
     this.gebiet.herr.forEach(add);
     this.gebiet.anspruch.forEach(add);
+    for (const q of this.staetten) { add(q.herr); add(q.anspruch); add(q.zeit); }
     add(this.sieger);
     this.boost.forEach(add);
     this.gewonnen.forEach(add);

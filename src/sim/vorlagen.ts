@@ -1,7 +1,7 @@
 // Die mitgelieferten Karten, im Format des Map-Designers. Beschrieben ist je der Teil des ersten blauen Vortex,
 // der Rest entsteht durch die Symmetrie. Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter
 // draußen, Stern und Gelb klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken. Dazu schwächende Türme zwischen den Seiten.
-import { gegenstuecke, Landkarte, LOCH, neueKarte, setzeTurm, setzeVortex, Symmetrie, Zeichen } from './landkarte';
+import { gegenstuecke, Landkarte, LOCH, neueKarte, setzePunkt, setzeTurm, setzeVortex, Symmetrie, Zeichen } from './landkarte';
 
 interface Stift {
   /** rundes Vorkommen, Radius wie in KARTE: 4 ≈ 30 Extraktoren, 2,5 ≈ 13, 2 ≈ 10, 1 ≈ 4 */
@@ -11,6 +11,8 @@ interface Stift {
   insel(x: number, y: number, innen: number, breit: number): void;
   /** neutraler Turm, linke obere Ecke auf dem Zonenraster */
   turm(x: number, y: number): void;
+  /** Siegpunkt (Modus Capture), linke obere Ecke auf dem Zonenraster */
+  punkt(x: number, y: number): void;
 }
 
 function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie, vortexe: 2 | 4, vortex: [number, number], male: (s: Stift) => void): Landkarte {
@@ -23,9 +25,10 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
   const loch = (x: number, y: number, b: number, h: number) => {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + b; i++) setze(i, j, LOCH);
   };
-  const tuerme: [number, number][] = [];
+  const tuerme: [number, number][] = [], punkte: [number, number][] = [];
   male({
     turm: (x, y) => tuerme.push([x, y]),
+    punkt: (x, y) => punkte.push([x, y]),
     vorkommen(z, x, y, r) {
       for (let j = Math.ceil(y - r); j <= y + r; j++)
         for (let i = Math.ceil(x - r); i <= x + r; i++) if ((i - x) ** 2 + (j - y) ** 2 <= r * r) setze(i, j, z);
@@ -41,6 +44,7 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
   });
   k.felder = felder.join('');
   for (const [x, y] of tuerme) setzeTurm(k, x, y);
+  for (const [x, y] of punkte) setzePunkt(k, x, y);
   return k;
 }
 
@@ -139,5 +143,71 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.vorkommen('b', 90, 14, 2.5);
     s.insel(90, 14, 6, 3);
     s.turm(96, 27);
+  }),
+  // ---------- Capture: eine ungerade Zahl von Siegpunkten, einer genau in der Mitte ----------
+  // klein: fünf Punkte, kurze Wege
+  baue('Capture: Fünf Höfe', 141, 81, 'dreh', 2, [15, 39], (s) => {
+    s.vorkommen('K', 7, 27, 4);
+    s.vorkommen('Q', 7, 54, 4);
+    s.vorkommen('r', 36, 14, 2.5);
+    s.vorkommen('b', 52, 64, 2);
+    s.vorkommen('S', 62, 30, 1);
+    s.vorkommen('g', 62, 50, 1);
+    s.loch(48, 30, 2, 21);
+    s.punkt(69, 39);
+    s.punkt(69, 6);
+    s.punkt(42, 57);
+    s.turm(69, 21);
+  }),
+  // groß: sieben Punkte über die ganze Höhe, dazwischen je ein Turm
+  baue('Capture: Sieben Posten', 195, 117, 'dreh', 2, [21, 57], (s) => {
+    s.vorkommen('K', 10, 43, 4);
+    s.vorkommen('Q', 10, 73, 4);
+    s.vorkommen('r', 54, 24, 2.5);
+    s.vorkommen('b', 68, 93, 2);
+    s.vorkommen('S', 84, 48, 1);
+    s.vorkommen('g', 84, 68, 1);
+    s.loch(75, 42, 2, 33);
+    s.vorkommen('r', 40, 99, 2.5);
+    s.insel(40, 99, 8, 2);
+    s.punkt(96, 57);
+    s.punkt(96, 9);
+    s.punkt(60, 57);
+    s.punkt(63, 81);
+    s.turm(96, 33);
+  }),
+  // die Punkte liegen in ummauerten Höfen mit je einem Tor: wer sie halten will, muss hinein
+  baue('Capture: Drei Burgen', 171, 105, 'dreh', 2, [18, 51], (s) => {
+    s.vorkommen('K', 7, 38, 4);
+    s.vorkommen('Q', 7, 66, 4);
+    s.vorkommen('r', 48, 14, 2.5);
+    s.vorkommen('b', 48, 90, 2.5);
+    s.vorkommen('S', 70, 30, 1);
+    s.vorkommen('g', 70, 74, 1);
+    // Mittelburg: Tore oben und unten
+    s.loch(75, 42, 3, 21);
+    s.loch(78, 42, 3, 3);
+    s.loch(90, 42, 3, 3);
+    s.punkt(84, 51);
+    // obere Burg und ihr Gegenstück: offen zur Mitte
+    s.loch(75, 9, 21, 2);
+    s.loch(75, 11, 2, 12);
+    s.punkt(84, 15);
+    s.punkt(45, 51);
+    s.turm(108, 30);
+  }),
+  // zwei gegen zwei: ein Punkt in der Mitte, je zwei vor den Flanken und zwischen den Verbündeten
+  baue('Capture: Kreuz (2 gegen 2)', 195, 147, 'kreuz', 4, [21, 33], (s) => {
+    s.vorkommen('K', 9, 24, 4);
+    s.vorkommen('Q', 9, 46, 4);
+    s.vorkommen('r', 52, 15, 2.5);
+    s.vorkommen('b', 46, 62, 2.5);
+    s.vorkommen('S', 84, 60, 1);
+    s.vorkommen('g', 84, 30, 1);
+    s.loch(66, 33, 2, 30);
+    s.punkt(96, 72);
+    s.punkt(96, 12);
+    s.punkt(60, 72);
+    s.turm(72, 18);
   }),
 ];

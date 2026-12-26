@@ -14,7 +14,7 @@ import { Geist, Karte, T } from './ansicht/karte';
 import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
 import { Klaenge } from './ansicht/klang';
 import { baueMenue, leseModus, leseSieg, siegSatz, Wahl } from './ansicht/menue';
-import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS } from './ansicht/texte';
+import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS, PUNKT_HINWEIS } from './ansicht/texte';
 import { warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
@@ -22,7 +22,7 @@ import { UNENTSCHIEDEN } from './sim/sim';
 import { zeichneLobby } from './ansicht/lobby';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
 import { parse } from './sim/formen';
-import { gewaehlteKarte, meineKarte, waehlbar, waehleKarte } from './karten';
+import { gewaehlteKarte, meineKarte, punktZahl, waehlbar, waehleKarte } from './karten';
 import { vortexeFuer } from './sim/landkarte';
 import { KLASSISCH, Satz, stufenFarbe, stufenFormen, vorkommenWare } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
@@ -475,7 +475,7 @@ function vorschau() {
     nein = verbot(werkzeug, ...a, l.dir, l.spiegel);
   }
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
-  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug || auswahl.size ? grundhinweis : ruhehinweis());
+  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.punktBei(feld(...maus)) ? PUNKT_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug || auswahl.size ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
@@ -866,6 +866,18 @@ function zeigeUhr(sekunden: number, { art, wert }: Sieg) {
   }
 }
 
+/** Capture: Stand der Siegpunkte je Team neben der Uhr */
+let punktZahlPartie = 0, anzahlTuerme = 0;
+function zeigePunkte(staetten: [number, number, number][], wert: number) {
+  const stand = teamListe().map((t) => {
+    const el = document.createElement('b');
+    el.style.color = karte.farben.team[t].farbe;
+    el.textContent = String(staetten.slice(anzahlTuerme).filter(([herr]) => herr === t + 1).length);
+    return el;
+  });
+  $('zeit').prepend('Siegpunkte ', ...stand.flatMap((el, i) => (i ? [' : ', el] : [el])), ` (Sieg ab ${wert} von ${punktZahlPartie}) · `);
+}
+
 function zeigeZiele(punkte: number, geliefert: number[]) {
   const t = `${punkte}|${geliefert}`;
   if (t === zielText) return;
@@ -997,7 +1009,7 @@ function starte() {
   setzeZurueck();
   ratenFaellig = begonnen && !lasttest(); // die Partie hinter dem Menü beim Laden braucht keine
   const { blau, rot, sieg } = wahl;
-  const eigene = lasttest() ? undefined : meineKarte();
+  const eigene = lasttest() ? undefined : meineKarte(2, sieg.art === 'capture');
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') waehle(null);
   zeigeNamen();
@@ -1049,14 +1061,15 @@ function waehleRaten(neu: Partial<Pick<Wahl, 'ratenModus' | 'eigeneRaten'>>) {
 function ratenOption(): RatenOption | undefined {
   return wahl.ratenModus === 'zufall' ? 'zufall' : wahl.ratenModus === 'manuell' ? wahl.eigeneRaten : undefined;
 }
+const istCapture = () => wahl.sieg.art === 'capture';
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ ton, wahl, karten: waehlbar(), karte: gewaehlteKarte(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
+  lage: () => ({ ton, wahl, karten: waehlbar(2, istCapture()), karte: gewaehlteKarte(2, istCapture()), punkte: punktZahl(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
   waehleRaten,
   waehleDesign,
-  waehleKarte,
+  waehleKarte: (wert) => waehleKarte(wert, 2, istCapture()),
   waehleTon,
   editor: () => {
     // eine Online-Partie lässt sich fortsetzen, eine allein gespielte nicht
@@ -1186,7 +1199,7 @@ function zeigeLobby(zeigen = false) {
   if (MP.started) { if (!$('online').hidden) raumFenster(); else if (mpFehlende().length) raumFenster(); return; }
   if (!zeigen && !(lobbyOffen && !$('online').hidden)) return;
   menue.zu();
-  zeichneLobby(MP, status, { sieg: siegSatz(wahl.sieg) + ({ standard: '', zufall: ' Mit zufälligen Raten.', manuell: ' Mit eigenen Raten.' })[wahl.ratenModus], toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
+  zeichneLobby(MP, status, { capture: istCapture(), sieg: siegSatz(wahl.sieg) + ({ standard: '', zufall: ' Mit zufälligen Raten.', manuell: ' Mit eigenen Raten.' })[wahl.ratenModus], toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
   lobbyOffen = true;
 }
 /** neue oder neu aufgebaute Online-Partie */
@@ -1265,7 +1278,9 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     teams = m.teams;
     lebt = teams.map(() => true);
     karte.farben = farben(teams);
-    karte.setzeKarte(m.vorkommen, m.loch, m.vortex, m.tuerme);
+    karte.setzeKarte(m.vorkommen, m.loch, m.vortex, m.tuerme, m.punkte);
+    punktZahlPartie = m.punkte.length;
+    anzahlTuerme = m.tuerme.length;
     horcher.neu();
     gehoert = null;
     zeigeNamen();
@@ -1290,6 +1305,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     if (MP?.started) { tempo = m.tempo; zeigeTempo(m.tempo); }
     karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen, m.unterwegs);
     karte.setzeLand(m.herr, m.wert, m.anspruch);
+    karte.setzeStaetten(m.staetten);
     sperre = m.sperre;
     karte.setzeSperren(sperre, ich, meineSperre());
     zeigeSperrknopf();
@@ -1305,6 +1321,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     siegPartie = m.sieg;
     const s = Math.floor(m.tick / 20);
     zeigeUhr(s, m.sieg);
+    if (m.sieg.art === 'capture') zeigePunkte(m.staetten, m.sieg.wert);
     zeigeAnteil(m.herr, m.sieg);
     zeigeMission(m);
     if (m.sieger >= 0 && !beendet) {
@@ -1314,6 +1331,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
       const zonen = teamListe().map((t) => `${teamName(t)} ${m.herr.filter((h) => h === t + 1).length} Zonen`).join(', ');
       $('endtext').textContent = m.grund === 'vortex'
         ? (zu || teams.length > 2 ? (m.sieger === UNENTSCHIEDEN ? 'Die letzten Vortexe sind zugleich gefallen.' : `Alle gegnerischen Vortexe sind gefallen: ${teamName(m.sieger)} bleibt übrig.`) : gewonnen ? 'Du hast den gegnerischen Vortex übernommen.' : 'Dein Vortex ist gefallen.')
+        : m.grund === 'punkte' ? `${m.sieger === UNENTSCHIEDEN ? 'Gleichstand bei den Siegpunkten' : `${teamName(m.sieger)}: ${m.sieg.wert} Siegpunkte gehalten`}.`
         : `${m.grund === 'zeit' ? 'Zeit abgelaufen' : `${m.sieg.wert} % der Karte erreicht`}. Gebiet: ${zonen}.`;
       if (m.auswertung) zeigeAuswertung(m.auswertung);
       menue.zu();
@@ -1344,7 +1362,7 @@ zeigeRichtung();
 mpInit({
   sieg: () => wahl.sieg,
   raten: ratenOption,
-  karte: (teams) => { const n = vortexeFuer(teams); return n ? meineKarte(n) : undefined; },
+  karte: (teams) => { const n = vortexeFuer(teams); return n ? meineKarte(n, istCapture()) : undefined; },
   worker: (m) => worker.postMessage(m),
   status,
   toast,

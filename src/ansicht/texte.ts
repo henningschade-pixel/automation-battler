@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN } from '../config';
+import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN, UEBERNAHME } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code, istFarbe } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -141,5 +141,9 @@ export function lageText(i: InfoBild, ziele?: number[], werte: Werte = STANDARD)
   return w(`Es fehlt: ${fehlt.map(was).join(' und ')}.`);
 }
 
-/** Hinweis, wenn die Maus auf einem Turm liegt */
-export const TURM_HINWEIS = `Turm: wer seine Zone hält, dämpft gegnerischen Druck im Kreis um ${100 - TURM.rest} %. Er fällt erst, wenn der Gegner ${TURM.ring} der 8 Zonen ringsum hält. `;
+/** so lange muss man die Zone halten, bis das Gebäude übernommen ist */
+const UEBERNAHME_SEKUNDEN = UEBERNAHME.dauer / TICKS_PRO_SEKUNDE;
+const UEBERNAHME_SATZ = `Wer seine Zone ${UEBERNAHME_SEKUNDEN} Sekunden lang hält, übernimmt ihn.`;
+/** Hinweise, wenn die Maus auf einem Turm oder Siegpunkt liegt */
+export const TURM_HINWEIS = `Turm: sein Besitzer dämpft gegnerischen Druck im Kreis um ${100 - TURM.rest} %. ${UEBERNAHME_SATZ} `;
+export const PUNKT_HINWEIS = `Siegpunkt: zählt für seinen Besitzer. ${UEBERNAHME_SATZ} `;

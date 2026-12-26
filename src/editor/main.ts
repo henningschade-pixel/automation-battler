@@ -3,12 +3,13 @@ import '@fontsource-variable/figtree';
 import '@fontsource-variable/fredoka';
 import '../stil.css';
 import './editor.css';
-import { GEBIET, KARTEN_GRENZEN } from '../config';
+import { GEBIET, KARTEN_GRENZEN, SIEG } from '../config';
+import { leseSieg } from '../ansicht/menue';
 import { warenBild } from '../ansicht/formbild';
 import { ladeKarten, loescheKarte, MITGELIEFERT, speichereKarte, Vortexe, waehleKarte } from '../karten';
 import { STANDARDKARTEN } from '../sim/vorlagen';
 import {
-  gegenstuecke, imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, mitVortexen, NAME_VON, neueKarte, neueMasse, pruefeKarte, setzeTurm, setzeVortex,
+  gegenstuecke, imStartgebiet, kopie, Landkarte, LEER, LOCH, maengel, male, mitVortexen, NAME_VON, neueKarte, neueMasse, pruefeKarte, setzePunkt, setzeTurm, setzeVortex,
   spiegleNeu, standardVorlage, Symmetrie, VORKOMMEN, vortexName, Zeichen,
 } from '../sim/landkarte';
 import { KLASSISCH, vorkommenWare } from '../sim/satz';
@@ -21,7 +22,7 @@ const ZEICHEN = Object.keys(VORKOMMEN) as Zeichen[];
 const FARBE: Partial<Record<Zeichen, string>> = { r: '#f0444f', g: '#ffd93d', b: '#3d7bff' };
 const BLAU = '#3aa0ff', ROT = '#ff5b45';
 
-type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'turm' | `vortex${number}`;
+type Werkzeug = Zeichen | typeof LOCH | typeof LEER | 'turm' | 'punkt' | `vortex${number}`;
 let werkzeug: Werkzeug = 'K';
 let pinsel = 3;
 let werkzeugeFuer = 0; // für so viele Vortexe steht die Werkzeugleiste
@@ -111,6 +112,7 @@ function zeichne() {
   }
   k.vortex.forEach(([x, y], p) => maleVortex(x * z, y * z, z, istRot(p) ? ROT : BLAU, 1));
   for (const [x, y] of k.tuerme ?? []) maleTurm(x * z, y * z, z, 1);
+  for (const [x, y] of k.punkte ?? []) malePunkt(x * z, y * z, z, 1);
   if (maus && !schiebt) zeigeMaus(...maus);
 }
 
@@ -143,6 +145,24 @@ function maleTurm(x: number, y: number, z: number, deckung: number) {
   c.globalAlpha = 1;
 }
 
+function malePunkt(x: number, y: number, z: number, deckung: number) {
+  const s = GEBIET.zone * z;
+  c.globalAlpha = deckung;
+  c.fillStyle = '#2b3353';
+  c.strokeStyle = '#ffc845';
+  c.lineWidth = Math.max(1, z * 0.2);
+  c.beginPath();
+  c.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#ffc845';
+  c.fillRect(x + 0.32 * s, y + 0.18 * s, 0.08 * s, 0.64 * s);
+  c.beginPath();
+  for (const [a, b] of [[0.4, 0.18], [0.76, 0.32], [0.4, 0.46]]) c.lineTo(x + a * s, y + b * s);
+  c.fill();
+  c.globalAlpha = 1;
+}
+
 /** wo der nächste Klick wirkt, samt Gegenstück */
 function zeigeMaus(x: number, y: number) {
   const z = blick.z;
@@ -154,11 +174,12 @@ function zeigeMaus(x: number, y: number) {
     probe.vortex.forEach(([a, b], q) => (q === p || a !== k.vortex[q][0] || b !== k.vortex[q][1]) && maleVortex(a * z, b * z, z, istRot(q) ? ROT : BLAU, 0.45));
     return;
   }
-  if (werkzeug === 'turm') {
-    const probe = kopie(k);
+  if (werkzeug === 'turm' || werkzeug === 'punkt') {
+    const turm = werkzeug === 'turm', probe = kopie(k);
     probe.tuerme = [];
-    setzeTurm(probe, x, y);
-    probe.tuerme.forEach(([a, b]) => maleTurm(a * z, b * z, z, 0.45));
+    probe.punkte = [];
+    (turm ? setzeTurm : setzePunkt)(probe, x, y);
+    (turm ? probe.tuerme : probe.punkte).forEach(([a, b]) => (turm ? maleTurm : malePunkt)(a * z, b * z, z, 0.45));
     return;
   }
   const halb = Math.floor((pinsel - 1) / 2), ecke: [number, number] = [x - halb, y - halb];
@@ -252,14 +273,14 @@ cv.addEventListener('pointerdown', (e) => {
     setzeVortex(k, vortexVon(werkzeug), maus[0] - 1, maus[1] - 1);
     return geaendert();
   }
-  if (e.button === 0 && werkzeug === 'turm') {
+  if (e.button === 0 && (werkzeug === 'turm' || werkzeug === 'punkt')) {
     if (!inKarte(maus)) return;
     merke();
-    setzeTurm(k, ...maus);
+    (werkzeug === 'turm' ? setzeTurm : setzePunkt)(k, ...maus);
     return geaendert();
   }
   merke();
-  malt = e.button === 2 || werkzeug === 'turm' ? LEER : werkzeug;
+  malt = e.button === 2 || werkzeug === 'turm' || werkzeug === 'punkt' ? LEER : werkzeug;
   strich(maus, maus);
 });
 cv.addEventListener('pointermove', (e) => {
@@ -321,6 +342,7 @@ function baueWerkzeuge() {
     [LOCH, 'Loch', '<i style="background:#030405;border-top:6px solid #4a5663"></i>'],
     [LEER, 'Radierer', '<i style="border:2px dashed var(--leise)"></i>'],
     ['turm', 'Turm', '<i style="background:#c3cad3;border-radius:3px 3px 50% 50%"></i>'],
+    ['punkt', 'Siegpunkt', '<i style="background:#ffc845;border-radius:50%"></i>'],
     ...k.vortex.map((_, p): [Werkzeug, string, string] => [`vortex${p}`, `Vortex ${vortexName(k, p)}`, `<i style="background:${istRot(p) ? ROT : BLAU};border-radius:50%"></i>`]),
   ];
   knoepfe($('werkzeug'), werte.map(([w, n, bild]) => [w, `${bild}<span>${n}</span>`]), () => werkzeug, (w) => (werkzeug = w));
@@ -394,7 +416,10 @@ $('spielen').addEventListener('click', () => {
   if (fehler.length) return void meldung('Noch nicht spielbar, siehe oben.');
   const mitgeliefert = unveraendert();
   if (!mitgeliefert && !speichere()) return;
-  waehleKarte(mitgeliefert ? MITGELIEFERT + mitgeliefert.name : k.name, k.vortex.length as Vortexe);
+  // eine Karte mit Siegpunkten spielt man in Capture, eine ohne in einem anderen Modus
+  const capture = !!k.punkte?.length, sieg = leseSieg(localStorage.getItem('neu-sieg'));
+  if (capture !== (sieg.art === 'capture')) localStorage.setItem('neu-sieg', JSON.stringify(capture ? { art: 'capture', wert: 0 } : SIEG));
+  waehleKarte(mitgeliefert ? MITGELIEFERT + mitgeliefert.name : k.name, k.vortex.length as Vortexe, capture);
   location.href = './';
 });
 $('laden').addEventListener('click', () => {

@@ -1,5 +1,5 @@
 // Hauptmenü und Anleitung. Zeichnet nur; was ein Klick bewirkt, bestimmt der Aufrufer.
-import { KI_PROFILE, MISSION, Profil, Sieg, SIEG, ZUFALLSRATEN } from '../config';
+import { KARTEN_GRENZEN, KI_PROFILE, MISSION, Profil, Sieg, SIEG, ZUFALLSRATEN, UEBERNAHME, TICKS_PRO_SEKUNDE } from '../config';
 import type { EigeneRaten } from '../sim/werte';
 import type { Gegner, Spieler } from '../protokoll';
 import { aktiv, DESIGNS, DesignId } from './design';
@@ -17,6 +17,7 @@ export interface Lage {
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
   raum: string | null; // Code der laufenden Online-Partie
   sieg: Sieg; // Siegbedingung der laufenden Partie, sonst die gewählte
+  punkte: number; // Capture: Siegpunkte auf der gewählten Karte
   rezepte: () => string; // Liste der Zielformen der laufenden Partie
 }
 
@@ -48,12 +49,16 @@ const GEGNER: Record<Gegner, [name: string, text: string]> = {
 const SIEGE: Record<Sieg['art'], { name: string; text: string; werte: number[]; wort: (w: number) => string }> = {
   zeit: { name: 'Zeit', text: 'Am Ende zählt, wer mehr Gebiet hält.', werte: [20, 30, SIEG.wert, 60], wort: (w) => `${w} Minuten` },
   gebiet: { name: 'Gebiet', text: 'Wer zuerst den Anteil der Karte hält.', werte: [40, 50, 60, 70], wort: (w) => `${w} %` },
+  capture: { name: 'Capture', text: 'Siegpunkte auf der Karte einnehmen und halten. Ohne Zeitlimit.', werte: [], wort: (w) => (w === 1 ? '1 Punkt' : `${w} Punkte`) },
   zerstoerung: { name: 'Zerstörung', text: 'Ohne Grenze, bis ein Vortex fällt.', werte: [], wort: () => '' },
 };
 const vorgabe = (art: Sieg['art']): Sieg => ({ art, wert: art === SIEG.art ? SIEG.wert : (SIEGE[art].werte[2] ?? 0) });
+/** Capture: wie viele Punkte gelten; 0 oder zu viel heißt Mehrheit bzw. alle (wie in der Simulation) */
+const noetig = (wert: number, punkte: number) => (wert ? Math.min(wert, punkte) : Math.floor(punkte / 2) + 1);
 
-export function siegSatz({ art, wert }: Sieg) {
+export function siegSatz({ art, wert }: Sieg, punkte = 0) {
   const weg = 'Du gewinnst, wenn der gegnerische Vortex fällt';
+  if (art === 'capture') return `${weg} oder du ${punkte ? `${noetig(wert, punkte)} der ${punkte} Siegpunkte` : 'genug Siegpunkte'} hältst.`;
   if (art === 'zeit') return `${weg}, oder nach ${wert} Minuten mit mehr Gebiet.`;
   if (art === 'gebiet') return `${weg} oder du als Erster ${wert} % der Karte hältst.`;
   return `${weg}. Ein Zeitlimit gibt es nicht.`;
@@ -63,6 +68,7 @@ export function siegSatz({ art, wert }: Sieg) {
 export function leseSieg(text: string | null): Sieg {
   try {
     const s = JSON.parse(text ?? '') as Sieg;
+    if (s.art === 'capture' && Number.isInteger(s.wert) && s.wert >= 0 && s.wert <= KARTEN_GRENZEN.punkte) return { art: s.art, wert: s.wert };
     if (s.art === 'zerstoerung' || SIEGE[s.art]?.werte.includes(s.wert)) return { art: s.art, wert: s.wert };
   } catch { /* nichts oder Unlesbares gemerkt */ }
   return { ...SIEG };
@@ -94,12 +100,14 @@ const knopf = (tat: string, text: string, klasse = '') => `<button data-tat="${t
 const auswahl = (name: string, titel: string, gewaehlt: string, werte: [string, string, string][]) =>
   `<div class="wahl" role="radiogroup" aria-label="${titel}">${werte.map(([w, n]) => `<label><input type="radio" name="${name}" value="${w}"${w === gewaehlt ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div><p class="unter">${werte.find(([w]) => w === gewaehlt)?.[2] ?? ''}</p>`;
 
-const siegWahl = ({ art, wert }: Sieg) => {
+const siegWahl = ({ art, wert }: Sieg, punkte: number) => {
   const arten = Object.entries(SIEGE).map(([w, s]): [string, string, string] => [w, s.name, s.text]);
   const { name, werte, wort } = SIEGE[art];
-  const wertWahl = werte.length
-    ? `<div class="werte" role="radiogroup" aria-label="${name}">${werte.map((w) => `<label><input type="radio" name="wert" value="${w}"${w === wert ? ' checked' : ''}><span>${wort(w)}</span></label>`).join('')}</div>`
-    : '';
+  const reihe = (liste: number[], gewaehlt: number, text: (w: number) => string) =>
+    `<div class="werte" role="radiogroup" aria-label="${name}">${liste.map((w) => `<label><input type="radio" name="wert" value="${w}"${w === gewaehlt ? ' checked' : ''}><span>${text(w)}</span></label>`).join('')}</div>`;
+  const wertWahl = art === 'capture'
+    ? `<p class="unter">So viele der ${punkte} Siegpunkte braucht der Sieg:</p>${reihe(Array.from({ length: punkte }, (_, i) => i + 1), noetig(wert, punkte), String)}`
+    : werte.length ? reihe(werte, wert, wort) : '';
   return `<h3>Sieg durch</h3>${auswahl('sieg', 'Sieg durch', art, arten)}${wertWahl}`;
 };
 
@@ -159,7 +167,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   function haupt(lage: Lage) {
     const { wahl, laeuft, raum } = lage;
     const { art, wert } = wahl.sieg;
-    const sieg = SIEGE[art].werte.length ? SIEGE[art].wort(wert) : SIEGE[art].name;
+    const sieg = art === 'capture' ? `Capture: ${SIEGE[art].wort(noetig(wert, lage.punkte))}` : SIEGE[art].werte.length ? SIEGE[art].wort(wert) : SIEGE[art].name;
     const wege = raum
       ? zeileMit('online', `Raum ${raum.toUpperCase()}`, 'Mitspieler und Verbindung') +
         zeileMit('partie', 'Spieleinstellungen', 'gelten ab der nächsten Partie im Raum') +
@@ -174,7 +182,8 @@ export function baueMenue(el: HTMLElement, t: Taten) {
 
   function partie(lage: Lage) {
     const { wahl, laeuft, raum } = lage;
-    const teile = `${kartenWahl(lage)}${siegWahl(wahl.sieg)}${ratenWahl(wahl)}`;
+    // erst der Modus: er bestimmt, welche Karten es gibt
+    const teile = `${siegWahl(wahl.sieg, lage.punkte)}${kartenWahl(lage)}${ratenWahl(wahl)}`;
     if (raum) return `<div><h2>Spieleinstellungen</h2><p class="unter">Gilt ab der nächsten Partie im Raum, wenn du der Gastgeber bist. Karten für 2 gegen 2 wählst du im Raum.</p></div>${teile}${fuss()}`;
     return `<h2>Neue Partie</h2>
       <h3>Gegner</h3>${auswahl('gegner', 'Gegner', gegnerWahl(lage), gegner)}
@@ -187,21 +196,22 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     return `<div><h2>KI-Duell</h2><p class="unter">Zwei KIs spielen gegeneinander, du schaust zu.</p></div>
       ${farbe('blau', 'Blau')}
       ${farbe('rot', 'Rot')}
+      ${siegWahl(lage.wahl.sieg, lage.punkte)}
       ${kartenWahl(lage)}
-      ${siegWahl(lage.wahl.sieg)}
       ${ratenWahl(lage.wahl)}
       ${fuss(knopf('duellStart', 'Duell starten', 'haupt gross'))}`;
   }
 
   const einstellungen = (lage: Lage) => `<h2>Einstellungen</h2>${designWahl()}${tonWahl(lage)}${fuss()}`;
 
-  function hilfe({ rezepte, laeuft, sieg }: Lage) {
+  function hilfe({ rezepte, laeuft, sieg, punkte }: Lage) {
     const inhalt: Record<Reiter, string> = {
       ziel: `<p>Fördere Formen, verarbeite sie und liefere die <b>Zielformen</b> oben links.</p>
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
-        <p>Die <b>Türme</b> auf der Karte gehören dem, dem ihre Zone gehört. Sie dämpfen gegnerischen Druck in ihrem Umkreis und sind schwer zurückzuerobern.</p>
+        <p>Die <b>Türme</b> auf der Karte gehören dem, dem ihre Zone gehört. Sie dämpfen gegnerischen Druck in ihrem Umkreis. Ein Turm wechselt erst, wenn man seine Zone eine Weile hält.</p>
+        <p><b>Capture:</b> Auf der Karte stehen Siegpunkte (Fahnen). Sie haben keine Wirkung, zählen aber für den Sieg. Halte ihre Zone ${UEBERNAHME.dauer / TICKS_PRO_SEKUNDE} Sekunden, dann gehören sie dir, bis der Gegner dasselbe tut.</p>
         <p><b>Missionen:</b> Sobald alle den Zerschneider haben, frühestens nach ${MISSION.erste / 1200} Minuten, ist eine Sonderform gefragt, immer auf der niedrigsten erreichten Stufe (höchstens ${MISSION.stufen.max}). Sie ist je nach Stufe ${Object.values(MISSION.laufzeit).map((t) => t / 1200).join(', ')} Minuten offen. Die nächste kommt ${MISSION.pause === 1200 ? 'eine Minute' : `${MISSION.pause / 1200} Minuten`} nach Ablauf der vorigen oder ihres Tempo-Bonus. Wer zuerst genug davon in den Vortex liefert (im Team zusammen), bekommt je nach Stufe ${Object.values(MISSION.dauer).map((t) => t / 20).join(', ')} Sekunden lang +${MISSION.boost} % auf die ganze Fabrik: Extraktoren, Bänder, Maschinen und Frontposten, die dann auch stärker drücken.</p>
-        <p>${siegSatz(sieg)}</p>
+        <p>${siegSatz(sieg, sieg.art === 'capture' ? punkte : 0)}</p>
         <p>Mit mehreren Spielern scheidet aus, wessen Vortex fällt. Es gewinnt, wer als Letzter steht, oder das Team mit dem meisten Gebiet. Verbündete drücken gemeinsam und dürfen beieinander bauen.</p>
         <p>Die dunklen Löcher in der Karte lassen sich nicht bebauen. Hinüber kommst du erst mit einer ausgebauten Brücke (beim Bandziehen E und Q).</p>
         <p>An jeder Maschine zeigt <b class="ein">▶ grün</b> einen Eingang und <b class="aus">▶ orange</b> einen Ausgang. Ein Punkt in der Ecke heißt: gelb = es fehlt etwas, rot = Ausgang voll.</p>`,
@@ -240,7 +250,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   // die Siegbedingung gilt sofort als gewählt, auch wenn es danach online weitergeht
   blatt.addEventListener('change', (e) => {
     const { name, value } = e.target as HTMLInputElement;
-    if (name === 'karte') return t.waehleKarte(value);
+    if (name === 'karte') { t.waehleKarte(value); return male(); } // Capture: die Punktzahl hängt an der Karte
     if (name === 'raten' || name.startsWith('rate-')) {
       t.waehleRaten(name === 'raten' ? { ratenModus: value as RatenModus } : { eigeneRaten: { ...t.lage().wahl.eigeneRaten, [name.slice(5)]: +value } });
       return maleMitFokus(name, value);
@@ -249,6 +259,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     else if (name === 'sieg' || name === 'wert') {
       const alt = t.lage().wahl.sieg;
       t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
+      // ein anderer Modus hat andere Karten und Werte: alles neu
     } else return;
     maleMitFokus(name, value);
   });
