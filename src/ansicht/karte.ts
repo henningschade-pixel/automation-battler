@@ -9,34 +9,13 @@ import { Farbe, farben } from './farben';
 import { aktiv } from './design';
 import { bandBild, bauBild, bodenBild, eingangBild, einlassBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
 import { drehe, Drehung, neueDrehung } from './dreher';
-import { FARBTOENE, vorkommenName } from './texte';
+import { FARBTOENE } from './texte';
 import { warenTextur } from './waren';
 
 export const T = 32; // Weltmaß je Feld
 const MASS = T / KACHEL;
 
 export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1; filter?: number }
-
-/** zusammenhängende Flächen derselben Ware (auch über Eck): Ware, Mitte und oberste Zeile */
-export function felderGruppen(vorkommen: number[]): { ware: number; x: number; y: number }[] {
-  const gesehen = new Set<number>(), out: { ware: number; x: number; y: number }[] = [];
-  vorkommen.forEach((ware, start) => {
-    if (!ware || gesehen.has(start)) return;
-    const flaeche = [start];
-    gesehen.add(start);
-    for (const f of flaeche)
-      for (let j = -1; j <= 1; j++)
-        for (let i = -1; i <= 1; i++) {
-          const x = (f % W) + i, y = Math.floor(f / W) + j;
-          if (!inKarte(x, y) || vorkommen[feld(x, y)] !== ware || gesehen.has(feld(x, y))) continue;
-          gesehen.add(feld(x, y));
-          flaeche.push(feld(x, y));
-        }
-    const xs = flaeche.map((f) => f % W);
-    out.push({ ware, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.floor(start / W) });
-  });
-  return out;
-}
 
 export class Karte {
   app = new Application();
@@ -80,7 +59,7 @@ export class Karte {
   private warenSprites: Sprite[] = [];
   // Bilder laden nachträglich: diese Sprites bekommen ihres, sobald es da ist
   private offen: { s: Sprite; ware: number; groesse: number }[] = [];
-  private namen: Text[] = [];
+  private schriften: Text[] = []; // Schrift auf der Karte: die Übernahmefristen
   private zulaeufe = new Map<number, number>();
   private tex = new Map<string, Texture>();
   private waren: Float64Array = new Float64Array(0);
@@ -142,7 +121,7 @@ export class Karte {
     this.land.clear();
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
-    this.namen = [];
+    this.schriften = [];
     const boden = new TilingSprite({ texture: this.textur('boden', bodenBild), width: W * T, height: H * T });
     boden.tileScale.set(MASS);
     this.grund.addChild(boden);
@@ -159,18 +138,16 @@ export class Karte {
       if (f % W === W - 1 || !loch[f + 1]) grube.rect(x + T - 3, y, 3, T).fill(rand);
     });
     this.grund.addChild(grube);
-    const schild = (text: string, x: number, y: number, anker: number) => {
+    const schild = (text: string, x: number, y: number) => {
       const t = new Text({ text, style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
-      t.anchor.set(0.5, anker);
+      t.anchor.set(0.5, 0);
       t.position.set(x, y);
-      this.namen.push(t);
+      this.schriften.push(t);
       return t;
     };
-    for (const [liste, name] of [[tuerme, 'Turm'], [punkte, 'Siegpunkt']] as const)
-      for (const [x, y] of liste) this.grund.addChild(schild(name, (x + GEBIET.zone / 2) * T, y * T, 1));
     // über den Gebäuden, damit die Frist lesbar bleibt
     this.fristenEbene.removeChildren().forEach((c) => c.destroy());
-    this.fristen = [...tuerme, ...punkte].map(([x, y]) => this.fristenEbene.addChild(schild('', (x + GEBIET.zone / 2) * T, (y + GEBIET.zone) * T, 0)));
+    this.fristen = [...tuerme, ...punkte].map(([x, y]) => this.fristenEbene.addChild(schild('', (x + GEBIET.zone / 2) * T, (y + GEBIET.zone) * T)));
     this.zeichneStaetten();
     vorkommen.forEach((w, f) => {
       if (!w) return;
@@ -181,14 +158,6 @@ export class Karte {
       feldBild.scale.set(MASS);
       this.grund.addChild(feldBild, this.warenSprite(w, x + T / 2, y + T / 2, T * 0.72));
     });
-    // ein Name über jedem zusammenhängenden Vorkommen
-    for (const { ware, x, y } of felderGruppen(vorkommen)) {
-      const t = new Text({ text: vorkommenName(ware), style: { fill: '#ffffff', fontSize: 14, fontWeight: '700', stroke: { color: '#0b0e12', width: 4 } } });
-      t.anchor.set(0.5, 1);
-      t.position.set((x + 0.5) * T, y * T);
-      this.grund.addChild(t);
-      this.namen.push(t);
-    }
   }
 
   /** Steht auf diesem Feld ein Turm? */
@@ -262,9 +231,9 @@ export class Karte {
       s.visible = true;
       return false;
     });
-    // Namen bleiben beim Herauszoomen lesbar
+    // Fristen bleiben beim Herauszoomen lesbar
     const mass = Math.max(1, 0.9 / this.welt.scale.x);
-    for (const t of this.namen) t.scale.set(mass);
+    for (const t of this.schriften) t.scale.set(mass);
   }
 
   private lege(s: Sprite, art: BauBild['art'], felder: number[], dir: number, spiegel = false) {
