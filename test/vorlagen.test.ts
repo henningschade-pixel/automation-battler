@@ -1,3 +1,4 @@
+import { GEBIET } from '../src/config';
 import { describe, expect, it } from 'vitest';
 import { Sim } from '../src/sim/sim';
 import { kartePasst, maengel, mitVortexen, neueKarte, pruefeKarte, setzeVortex, standardVorlage, male, partner } from '../src/sim/landkarte';
@@ -71,7 +72,7 @@ describe('neue Standardkarten', () => {
       expect([s.vortex(0).x, s.vortex(0).y]).toEqual(k.vortex[0]);
       for (let p = 0; p < k.vortex.length; p++) {
         const [vx, vy] = k.vortex[p];
-        const nah = new Set([...k.felder].filter((c, f) => (f % k.breite - vx - 1) ** 2 + (Math.floor(f / k.breite) - vy - 1) ** 2 <= 24 ** 2));
+        const nah = new Set([...k.felder].filter((c, f) => (f % k.breite - vx - 1) ** 2 + (Math.floor(f / k.breite) - vy - 1) ** 2 <= GEBIET.startRadius ** 2));
         expect(['K', '1', '2', '3', '4', '5', '6', 'S', 'g'].filter((z) => nah.has(z))).toEqual(['K']);
       }
     });

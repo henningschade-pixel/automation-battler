@@ -32,7 +32,7 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
   const stift: Stift = {
     heimat(mischfelder) {
       // die reine Grundform: genau 4 Felder, als Einziges im Startgebiet
-      stift.vorkommen('K', vortex[0] + 1 - 12.5, vortex[1] + 1 - 12.5, 1);
+      stift.vorkommen('K', vortex[0] + 1 - 10.5, vortex[1] + 1 - 10.5, 1);
       mischfelder.forEach(([dx, dy], i) => stift.vorkommen(MISCHZEICHEN[i], vortex[0] + 1 + dx, vortex[1] + 1 + dy, 2));
     },
     turm: (x, y) => tuerme.push([x, y]),

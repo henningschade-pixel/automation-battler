@@ -102,7 +102,7 @@ export const KARTE = {
     // Nur die erste Grundform liegt rein und im Startgebiet, sonst gibt es Mischformen (sim/misch.ts)
     // viele kleine Mischfelder: verschiedene Formen, verschiedene Wege zum Zuschneiden (Henning, 26.12.2026).
     // Sie liegen weit verteilt außerhalb des Startgebiets: wer sie will, muss expandieren (Henning, 27.12.2026)
-    { ware: 'CuCuCuCu', x: 12.5, y: 45.5, r: 1 }, // genau 4 Felder (Henning, 27.12.2026)
+    { ware: 'CuCuCuCu', x: 14.5, y: 47.5, r: 1 }, // genau 4 Felder (Henning, 27.12.2026)
     { ware: 'misch1', x: 25, y: 29, r: 2 },
     { ware: 'misch2', x: 4, y: 78, r: 2 },
     { ware: 'misch3', x: 44, y: 81, r: 2 },
@@ -182,7 +182,7 @@ export const GEBIET = {
   zone: 3,
   max: 1000,
   kritisch: 600, // ab diesem Wert wechselt eine Zone den Besitzer
-  startRadius: 24, // um den Vortex, in Feldern: Platz für Fabriken von Anfang an
+  startRadius: 18, // um den Vortex, in Feldern (Henning, 27.12.2026: enger)
   alle: 5, // Ticks zwischen zwei Verrechnungen
   verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
 } as const;
@@ -254,7 +254,7 @@ export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { zersch
  */
 export const UEBUNG = [
   { minute: 2, stufe: 1, neu: [{ x: 38, y: 57 }] },
-  { minute: 7, stufe: 1, neu: [{ x: 36, y: 42 }, { x: 36, y: 72 }] },
+  { minute: 7, stufe: 1, neu: [{ x: 34, y: 45 }, { x: 34, y: 69 }] },
   { minute: 11, stufe: 2, neu: [] },
   { minute: 14, stufe: 2, neu: [{ x: 50, y: 57 }] },
   { minute: 19, stufe: 3, neu: [{ x: 45, y: 36 }, { x: 45, y: 78 }] },
