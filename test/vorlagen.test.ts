@@ -66,13 +66,13 @@ describe('neue Standardkarten', () => {
     it('hat Gräben, die erst eine ausgebaute Brücke überwindet', () => {
       expect(k.felder).toContain('#');
     });
-    it('gibt jedem die Grundformen im Startgebiet, aber weder Stern noch Grün', () => {
+    it('gibt jedem nur die reine Grundform im Startgebiet: Mischfelder, Stern und Farben liegen außerhalb', () => {
       const s = new Sim(1, { teams: k.vortex.length === 4 ? ZU_ZWEIT : ZWEI, karte: k });
       expect([s.vortex(0).x, s.vortex(0).y]).toEqual(k.vortex[0]);
       for (let p = 0; p < k.vortex.length; p++) {
         const [vx, vy] = k.vortex[p];
         const nah = new Set([...k.felder].filter((c, f) => (f % k.breite - vx - 1) ** 2 + (Math.floor(f / k.breite) - vy - 1) ** 2 <= 24 ** 2));
-        expect([nah.has('K'), nah.has('1'), nah.has('2'), nah.has('S'), nah.has('g')]).toEqual([true, true, true, false, false]);
+        expect(['K', '1', '2', '3', '4', '5', '6', 'S', 'g'].filter((z) => nah.has(z))).toEqual(['K']);
       }
     });
   });

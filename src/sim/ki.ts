@@ -840,13 +840,24 @@ export class KI {
     return da;
   }
 
+  /** Was der Front noch fehlt: erst die Formen der erforschten Stufen (sie liegen außerhalb des Startgebiets), dann die Farben */
+  private fehlende(s: Sim): number[] {
+    const formen: number[] = [];
+    for (let n = 1; n <= s.stufe(this.p); n++)
+      for (const e of planFuer(s, n).eingaenge) if (e.zutat !== 'vorstufe' && istForm(ware(s, n, e))) formen.push(ware(s, n, e));
+    return [
+      ...[...new Set(formen)].filter((w) => !this.erschlossen(s, w)),
+      ...(['rot', 'blau', 'stern', 'gelb'] as const).map((z) => vorkommenWare(s.satz, z)).filter((w) => !this.quellen(s, w).length),
+    ];
+  }
+
   /** Capture: der nächste fremde Siegpunkt, außer ein fehlendes Vorkommen liegt näher */
   private punktZiel(s: Sim): [number, number] | null {
     const v = s.vortex(this.p).felder[4], meins = s.teams[this.p] + 1;
     const weit = (f: number) => (f % W - v % W) ** 2 + (Math.floor(f / W) - Math.floor(v / W)) ** 2;
     const punkte = s.punkte.filter((t) => s.gebiet.herr[turmZone(t)] !== meins).map(([x, y]) => feld(x + 1, y + 1));
     if (!punkte.length) return null;
-    const fehlt = (['rot', 'blau', 'stern', 'gelb'] as const).map((z) => vorkommenWare(s.satz, z)).filter((w) => !this.quellen(s, w).length);
+    const fehlt = this.fehlende(s);
     for (let f = 0; f < W * H; f++) if (fehlt.includes(s.vorkommen[f]) && this.zuLande(s)[f]) punkte.push(f);
     punkte.sort((a, b) => weit(a) - weit(b) || this.rang(a) - this.rang(b));
     return [punkte[0] % W, Math.floor(punkte[0] / W)];
@@ -856,8 +867,7 @@ export class KI {
   private ziel(s: Sim): [number, number] {
     const punkt = this.punktZiel(s);
     if (punkt) return punkt;
-    for (const ware of (['rot', 'blau', 'stern', 'gelb'] as const).map((z) => vorkommenWare(s.satz, z))) {
-      if (this.quellen(s, ware).length) continue;
+    for (const ware of this.fehlende(s)) {
       let beste = -1, wert = Infinity;
       const v = s.vortex(this.p).felder[4];
       for (let f = 0; f < W * H; f++) {
