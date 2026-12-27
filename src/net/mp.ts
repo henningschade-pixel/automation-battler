@@ -373,6 +373,14 @@ export function mpLobby(aendern: (l: Lobby) => void) {
   lobbyGeaendert();
 }
 
+/** Gastgeber: die gewählte Regel an die Mitspieler; zeichnet nicht neu, das tut der Aufrufer */
+export function mpRegel(regel: string) {
+  const m = MP;
+  if (!m?.host || m.started || m.lobby.regel === regel) return;
+  m.lobby.regel = regel;
+  for (const [wer, k] of m.gaeste) emit('lobby', { lobby: m.lobby, du: platzVon(m.lobby, k) }, wer);
+}
+
 /** eigenes Team in der Lobby */
 export function mpTeam(team: number) {
   if (!MP || MP.started) return;

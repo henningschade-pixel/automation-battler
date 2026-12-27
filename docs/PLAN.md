@@ -172,7 +172,7 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 **Neue Standardkarten (Henning, 24.12.2026):** hauptsächlich eins gegen eins, einige für zwei gegen zwei mit eigenen Fabriken; im Map-Designer abrufbar und beim Start wählbar. Sie liegen in `src/sim/vorlagen.ts` im Format des Map-Designers: „Kurzes Duell“, „Der Graben“, „Drei Bahnen“, „Die Festung“ sowie „Flanken“ und „Mittelinsel“ (2 gegen 2). Aufbau überall gleich: Grundformen im Hinterland, Rot und Blau weiter draußen, Stern und Gelb klein und weit vorn (Spätspiel), dazu Gräben für die Brücken-Ausbauten und je Spieler ein schwächender Turm zwischen den Seiten.
 
-**Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers.
+**Siegbedingung (Henning, 23.12.2026):** je Partie wählbar: totale Zerstörung (nur der Vortex), Zeit (Standard 40 Minuten) oder Gebietsanteil in Prozent. Ein gefallener Vortex beendet immer. Online gilt die Wahl des Gastgebers; er trifft sie in der Lobby, die anderen sehen sie dort.
 
 ## Mehrspieler (Henning, 23.12.2026)
 
