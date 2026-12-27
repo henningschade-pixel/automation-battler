@@ -148,9 +148,11 @@ describe('Forschung', () => {
     expect(frei()).toEqual([true, true, true]);
   });
 
-  it('jeder Pfad hat fünf Stufen: Start und vier Käufe', () => {
-    for (const [was, kosten] of Object.entries(FORSCHUNG)) expect(kosten, was).toHaveLength(4);
-    expect(POSTEN_MAX).toEqual([1, 3, 5, 7, 10]);
+  it('jeder Pfad hat fünf Stufen: Start und vier Käufe; die Frontposten kommen einzeln', () => {
+    for (const [was, kosten] of Object.entries(FORSCHUNG)) if (was !== 'posten') expect(kosten, was).toHaveLength(4);
+    expect(POSTEN_MAX).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(FORSCHUNG.posten).toHaveLength(POSTEN_MAX.length - 1);
+    FORSCHUNG.posten.slice(1).forEach((k, i) => expect(k).toBeGreaterThan(FORSCHUNG.posten[i]));
   });
 
   it('Wert je Stufe und Preise der Tempo-Pfade', () => {
@@ -158,14 +160,16 @@ describe('Forschung', () => {
     for (const was of ['band', 'foerderung', 'maschine', 'frontTempo'] as const) expect(FORSCHUNG[was], was).toEqual([100, 250, 500, 1000]);
   });
 
-  it('jeder Postenschritt erlaubt mehr Frontposten, höchstens zehn', () => {
+  it('jeder Postenschritt erlaubt genau einen Frontposten mehr, höchstens zehn', () => {
     const s = reich();
     s.anwenden({ t: 'place', p: 0, art: 'posten', x: 13, y: 24, dir: 0 });
     expect([s.posten(0), s.darfSetzen('posten', 13, 30, 0)]).toEqual([1, false]);
     forsche(s, 'posten');
     expect(s.darfSetzen('posten', 13, 30, 0)).toBe(true);
+    s.anwenden({ t: 'place', p: 0, art: 'posten', x: 13, y: 30, dir: 0 });
+    expect([s.posten(0), s.darfSetzen('posten', 13, 36, 0)]).toEqual([2, false]);
     forsche(s, 'posten', 20);
-    expect(s.seiten[0].forschung.posten).toBe(4);
+    expect(s.seiten[0].forschung.posten).toBe(9);
   });
 
   it('Bandtempo und Maschinentempo wirken', () => {
