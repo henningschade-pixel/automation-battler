@@ -112,7 +112,7 @@ Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von
 - Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Verbrauch: Die Forschung „Frontposten-Tempo“ lässt ihn schneller verbrauchen (20 bis 80 Formen je Minute) und damit stärker drücken. Band, Eingang und Verbrauch begrenzen sich gegenseitig (Henning, 23.12.2026).
 - Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Beim Frontposten endet er an einer Grenze je Stufe der verbrauchten Form: 12, 16, 22, 30, 40 Felder (Henning, 25.12.2026). Die Anzeige zeigt diese Grenzen als Kreise.
 - Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
-- Jede Seite beginnt mit einem Frontposten und kann bis zu zehn freischalten.
+- Jede Seite beginnt ohne Frontposten und kann bis zu zehn freischalten, einzeln (Henning, 27.12.2026).
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
 
 Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 23.12.2026, vorher 8), Reichweite 11, Vortex-Druck 5 (vorher 10) mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
@@ -143,7 +143,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Stufe 4 | Färber, Form 4 | 400 |
 | Stufe 5 | Mischer, Form 5 | 800 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 25, 50, 200, 600 |
-| Postenlimit, 9 Schritte | je Schritt 1 Frontposten mehr, höchstens 10 (Henning, 27.12.2026) | 25, 50, 150, 200, 250, 300, 400, 600, 950 |
+| Postenlimit, 10 Schritte | Start 0, je Schritt 1 Frontposten mehr, höchstens 10 (Henning, 27.12.2026) | 10, 25, 50, 150, 200, 250, 300, 400, 600, 950 |
 | Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 100, 250, 500, 1.000 |
 | Fördertempo, 4 Schritte | je +25 % für Extraktoren | 100, 250, 500, 1.000 |
 | Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 100, 250, 500, 1.000 |
