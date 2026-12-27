@@ -21,8 +21,9 @@ export function vorkommenKarte(seed: number, satz: Satz = KLASSISCH, spieler = 2
     const stelle = STELLE[v.ware], r = Math.ceil(v.r);
     const nr = (MISCHZEICHEN as readonly string[]).indexOf(stelle);
     const w = nr >= 0 ? misch[nr] : vorkommenWare(satz, stelle as Exclude<typeof stelle, Mischzeichen>);
-    for (let y = v.y - r; y <= v.y + r; y++)
-      for (let x = v.x - r; x <= v.x + r; x++) {
+    // die Mitte darf zwischen vier Feldern liegen (x, y auf ,5)
+    for (let y = Math.ceil(v.y - v.r); y <= v.y + r; y++)
+      for (let x = Math.ceil(v.x - v.r); x <= v.x + r; x++) {
         const d2 = (x - v.x) ** 2 + (y - v.y) ** 2;
         // kleine Vorkommen bleiben ganz: dort zählt jedes Feld
         if (d2 > v.r * v.r || (v.r > 2 && d2 >= (v.r - 1) ** 2 && zufall() >= 0.7)) continue;
