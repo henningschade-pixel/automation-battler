@@ -1,5 +1,5 @@
 // Die mitgelieferten Karten, im Format des Map-Designers. Beschrieben ist je der Teil des ersten blauen Vortex,
-// der Rest entsteht durch die Symmetrie. Aufbau überall gleich: im Hinterland ein kleines reines Vorkommen der ersten Grundform und sechs kleine Mischfelder, Rot und Blau weiter
+// der Rest entsteht durch die Symmetrie. Aufbau überall gleich: im Hinterland vier Felder reine erste Grundform und sechs kleine Mischfelder, Rot und Blau weiter
 // draußen, Stern und Gelb klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken. Dazu schwächende Türme zwischen den Seiten.
 import type { Mischzeichen } from './misch';
 import { gegenstuecke, Landkarte, LOCH, neueKarte, setzePunkt, setzeTurm, setzeVortex, Symmetrie, Zeichen } from './landkarte';
@@ -7,7 +7,7 @@ import { gegenstuecke, Landkarte, LOCH, neueKarte, setzePunkt, setzeTurm, setzeV
 interface Stift {
   /** rundes Vorkommen, Radius wie in KARTE: 4 ≈ 30 Extraktoren, 2,5 ≈ 13, 2 ≈ 10, 1 ≈ 4 */
   vorkommen(z: Zeichen | Mischzeichen, x: number, y: number, r: number): void;
-  /** um den ersten blauen Vortex: ein kleines reines Vorkommen und sechs kleine Mischfelder */
+  /** um den ersten blauen Vortex: 4 Felder reine Grundform und sechs kleine Mischfelder */
   heimat(): void;
   loch(x: number, y: number, breit: number, hoch: number): void;
   /** Ringgraben um (x, y), innen ragt bis |dx|, |dy| <= innen */
@@ -30,9 +30,11 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
   };
   const tuerme: [number, number][] = [], punkte: [number, number][] = [];
   // Abstände zur Vortex-Mitte: nach vorne und direkt um den Vortex bleibt Platz zum Bauen
-  const HEIMAT = [['K', -11, -11], ['1', -11, 0], ['2', -11, 11], ['3', -4, -10], ['4', -4, 10], ['5', 3, -15], ['6', 3, 15]] as const;
+  const HEIMAT = [['1', -14, 0], ['2', -13, 12], ['3', -3, -18], ['4', -3, 18], ['5', 9, -19], ['6', 9, 19]] as const;
   const stift: Stift = {
     heimat() {
+      // die reine Grundform: genau 4 Felder
+      stift.vorkommen('K', vortex[0] + 1 - 12.5, vortex[1] + 1 - 12.5, 1);
       for (const [z, dx, dy] of HEIMAT) stift.vorkommen(z, vortex[0] + 1 + dx, vortex[1] + 1 + dy, 2);
     },
     turm: (x, y) => tuerme.push([x, y]),
@@ -66,8 +68,8 @@ export const STANDARDKARTEN: Landkarte[] = [
     s.vorkommen('S', 55, 27, 1);
     s.vorkommen('g', 55, 44, 1);
     s.loch(34, 24, 2, 24);
-    s.vorkommen('r', 32, 61, 2.5);
-    s.insel(32, 61, 6, 2);
+    s.vorkommen('r', 37, 61, 2.5);
+    s.insel(37, 61, 6, 2);
     s.turm(57, 9);
   }),
   // ein Fluss teilt die Karte, hinüber führen zwei Furten: oder man baut Brücken
