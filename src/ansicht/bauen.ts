@@ -1,7 +1,6 @@
 // Reine Planung für die Eingabe: Welche Befehle ergibt ein Zug mit der Maus? Ohne Zeichnen, damit testbar.
 
-import { GEBAEUDE } from '../config';
-import { Art, felder } from '../sim/raster';
+import { Art, feld } from '../sim/raster';
 
 export interface Stueck { x: number; y: number; dir: number; ok: boolean }
 export type Belegung = (x: number, y: number) => { art: string; dir: number } | undefined;
@@ -101,15 +100,16 @@ export function planeZug(weg: [number, number][], hube: Hub[], dirEinzeln: numbe
 }
 
 /**
- * Richtung, in der ein neues Gebäude an einem Ausgang hängt. Die gewählte bleibt, wenn sie passt oder dort nichts
- * liefert; sonst die erste, in der ein Eingang gespeist wird und gebaut werden darf.
+ * Richtung, in der ein neues Gebäude an einem Ausgang hängt. Es zählt nur das Feld unter der Maus (der Anker):
+ * liegt es vor keinem Ausgang, bleibt die gewählte Richtung. Sonst bleibt sie, wenn sie passt, oder es gilt die
+ * erste, die passt und in der gebaut werden darf. Gespiegelt wird nie von selbst.
  */
 export function passendeRichtung(
-  art: Art, x: number, y: number, dir: number, spiegel: boolean,
+  art: Art, x: number, y: number, dir: number,
   liefert: (f: number, richtungDerWare: number) => boolean, erlaubt: (d: number) => boolean = () => true,
 ): number {
   if (art === 'extraktor' || art === 'muell' || art === 'posten') return dir; // kein Eingang oder von allen Seiten
-  const gespeist = (d: number) => !!felder(art, x, y, d, spiegel)?.some((f) => liefert(f, d));
+  const gespeist = (d: number) => liefert(feld(x, y), d);
   if (gespeist(dir) && erlaubt(dir)) return dir;
   return [0, 1, 2, 3].find((d) => gespeist(d) && erlaubt(d)) ?? dir;
 }
@@ -127,16 +127,4 @@ export function richteWeg(
   // ein Zug in ein bestehendes Band mündet dort ein und bleibt, wie er gezogen wurde
   if (bei(...anfang) || bei(...ende) || quelle(...anfang) || quelle(...ende) !== 'ausgang') return weg;
   return [...weg].reverse();
-}
-
-/** wie passendeRichtung, aber zweibreite Maschinen werden gespiegelt, wenn sie sonst in keiner Drehung anschließen */
-export function passendeLage(
-  art: Art, x: number, y: number, dir: number, spiegel: boolean,
-  liefert: (f: number, richtungDerWare: number) => boolean, erlaubt: (d: number, spiegel: boolean) => boolean = () => true,
-): { dir: number; spiegel: boolean } {
-  for (const sp of GEBAEUDE[art].breit === 2 ? [spiegel, !spiegel] : [spiegel]) {
-    const d = passendeRichtung(art, x, y, dir, sp, liefert, (r) => erlaubt(r, sp));
-    if (erlaubt(d, sp) && felder(art, x, y, d, sp)?.some((f) => liefert(f, d))) return { dir: d, spiegel: sp };
-  }
-  return { dir: passendeRichtung(art, x, y, dir, spiegel, liefert, (r) => erlaubt(r, spiegel)), spiegel };
 }
