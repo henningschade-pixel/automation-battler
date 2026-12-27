@@ -11,16 +11,13 @@ describe('Karte', () => {
   const felderVon = (w: number) => s.vorkommen.flatMap((v, f) => (v === w ? [f] : []));
   const eigene = (w: number) => felderVon(w).filter((f) => f % W < W / 2);
 
-  it('die reine Grundform und beide Mischfelder liegen im Hinterland und ganz im Startgebiet', () => {
-    const rein = vorkommenWare(KLASSISCH, 'kreis');
-    expect(eigene(rein).length).toBe(4);
-    for (const ware of [rein, ...zieheMisch(1, KLASSISCH).slice(0, 2)]) {
-      const fs = eigene(ware);
-      if (ware !== rein) expect(fs.length).toBeGreaterThan(10);
-      for (const f of fs) {
-        expect(f % W).toBeLessThan(s.vortex(0).x);
-        expect(s.gebiet.besitzer(f), `${f % W},${Math.floor(f / W)}`).toBe(1);
-      }
+  it('nur die reine Grundform liegt im Startgebiet, die Mischfelder außerhalb', () => {
+    const rein = eigene(vorkommenWare(KLASSISCH, 'kreis'));
+    expect(rein.length).toBe(4);
+    for (const f of rein) expect(s.gebiet.besitzer(f)).toBe(1);
+    for (const ware of zieheMisch(1, KLASSISCH)) {
+      expect(felderVon(ware).length).toBeGreaterThan(0);
+      for (const f of felderVon(ware)) expect(s.gebiet.besitzer(f), `${f % W},${Math.floor(f / W)}`).toBe(0);
     }
   });
 

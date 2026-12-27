@@ -99,15 +99,16 @@ export const KARTE = {
   // viele Extraktoren: Grundformen gut 30 (8 Bänder), nahe Farbe 13 (3 Bänder), Farbe an der Mittellinie 10
   // (2 Bänder), Kartenmitte 4 (1 Band: genau ein Ausgang für Stufe 5, solange man dem Gegner keines abnimmt).
   vorkommen: [
-    // Grundformen im Hinterland, hinter dem Vortex: nur die erste liegt rein vor, sonst Mischformen (sim/misch.ts)
-    // viele kleine Mischfelder: verschiedene Formen, verschiedene Wege zum Zuschneiden (Henning, 26.12.2026)
+    // Nur die erste Grundform liegt rein und im Startgebiet, sonst gibt es Mischformen (sim/misch.ts)
+    // viele kleine Mischfelder: verschiedene Formen, verschiedene Wege zum Zuschneiden (Henning, 26.12.2026).
+    // Sie liegen weit verteilt außerhalb des Startgebiets: wer sie will, muss expandieren (Henning, 27.12.2026)
     { ware: 'CuCuCuCu', x: 12.5, y: 45.5, r: 1 }, // genau 4 Felder (Henning, 27.12.2026)
-    { ware: 'misch1', x: 11, y: 58, r: 2 },
-    { ware: 'misch2', x: 12, y: 70, r: 2 },
-    { ware: 'misch3', x: 22, y: 40, r: 2 },
-    { ware: 'misch4', x: 22, y: 76, r: 2 },
-    { ware: 'misch5', x: 34, y: 39, r: 2 },
-    { ware: 'misch6', x: 34, y: 77, r: 2 },
+    { ware: 'misch1', x: 25, y: 29, r: 2 },
+    { ware: 'misch2', x: 4, y: 78, r: 2 },
+    { ware: 'misch3', x: 44, y: 81, r: 2 },
+    { ware: 'misch4', x: 65, y: 37, r: 2 },
+    { ware: 'misch5', x: 70, y: 66, r: 2 },
+    { ware: 'misch6', x: 25, y: 104, r: 2 },
     { ware: 'rot', x: 58, y: 31, r: 2.5 }, // eigene Hälfte, schon an der Front: wer Stufe 3 will, muss hinaus
     { ware: 'blau', x: 84, y: 20, r: 2 }, // nahe der Mittellinie
     { ware: 'SuSuSuSu', x: 89, y: 52, r: 1 }, // Kartenmitte
@@ -143,12 +144,12 @@ export const KARTE4 = {
   vortex: { x: 33, y: 36, front: 0 },
   vorkommen: [
     { ware: 'CuCuCuCu', x: 20.5, y: 36.5, r: 1 }, // genau 4 Felder
-    { ware: 'misch1', x: 31, y: 19, r: 2 },
-    { ware: 'misch2', x: 21, y: 25, r: 2 },
-    { ware: 'misch3', x: 21, y: 49, r: 2 },
-    { ware: 'misch4', x: 43, y: 18, r: 2 },
-    { ware: 'misch5', x: 31, y: 55, r: 2 },
-    { ware: 'misch6', x: 43, y: 56, r: 2 },
+    { ware: 'misch1', x: 4, y: 50, r: 2 },
+    { ware: 'misch2', x: 34, y: 4, r: 2 },
+    { ware: 'misch3', x: 4, y: 17, r: 2 },
+    { ware: 'misch4', x: 67, y: 6, r: 2 },
+    { ware: 'misch5', x: 42, y: 82, r: 2 },
+    { ware: 'misch6', x: 80, y: 37, r: 2 },
     { ware: 'rot', x: 66, y: 20, r: 2.5 },
     { ware: 'blau', x: 84, y: 45, r: 2 }, // an der Grenze zum Nachbarn
     { ware: 'SuSuSuSu', x: 76, y: 76, r: 1 }, // zur Kartenmitte hin
