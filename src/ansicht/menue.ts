@@ -100,7 +100,11 @@ const knopf = (tat: string, text: string, klasse = '') => `<button data-tat="${t
 const auswahl = (name: string, titel: string, gewaehlt: string, werte: [string, string, string][]) =>
   `<div class="wahl" role="radiogroup" aria-label="${titel}">${werte.map(([w, n]) => `<label><input type="radio" name="${name}" value="${w}"${w === gewaehlt ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div><p class="unter">${werte.find(([w]) => w === gewaehlt)?.[2] ?? ''}</p>`;
 
-const siegWahl = ({ art, wert }: Sieg, punkte: number) => {
+/** was ein Klick in der Siegwahl ergibt: `sieg` wechselt die Art, `wert` bleibt bei ihr */
+export const siegAus = (alt: Sieg, name: 'sieg' | 'wert', value: string): Sieg =>
+  name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value };
+
+export const siegWahl = ({ art, wert }: Sieg, punkte: number) => {
   const arten = Object.entries(SIEGE).map(([w, s]): [string, string, string] => [w, s.name, s.text]);
   const { name, werte, wort } = SIEGE[art];
   const reihe = (liste: number[], gewaehlt: number, text: (w: number) => string) =>
@@ -257,8 +261,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
     }
     if (name === 'gegner' || name === 'blau' || name === 'rot') angeklickt[name] = value;
     else if (name === 'sieg' || name === 'wert') {
-      const alt = t.lage().wahl.sieg;
-      t.waehleSieg(name === 'sieg' ? vorgabe(value as Sieg['art']) : { art: alt.art, wert: +value });
+      t.waehleSieg(siegAus(t.lage().wahl.sieg, name, value));
       // ein anderer Modus hat andere Karten und Werte: alles neu
     } else return;
     maleMitFokus(name, value);

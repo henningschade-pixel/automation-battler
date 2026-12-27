@@ -1,13 +1,14 @@
 // Das Lobby-Fenster: wer mitspielt, in welchem Team, welche Plätze eine KI bekommt.
-import { KI_PROFILE, Profil } from '../config';
+import { KARTE4, KI_PROFILE, Profil, Sieg } from '../config';
+import { siegAus, siegSatz, siegWahl } from './menue';
 import { besetze, Modus, Platz, PlatzArt, reihenfolge } from '../net/lobby';
-import { gastgeberStand, mpGastgeber, mpLeave, mpLobby, mpName, mpStart, mpTeam, Partie, raumLink } from '../net/mp';
+import { gastgeberStand, mpGastgeber, mpLeave, mpLobby, mpName, mpRegel, mpStart, mpTeam, Partie, raumLink } from '../net/mp';
 import { farben } from './farben';
-import { gewaehlteKarte, Vortexe, waehlbar, waehleKarte } from '../karten';
+import { gewaehlteKarte, punktZahl, Vortexe, waehlbar, waehleKarte } from '../karten';
 import { vortexeFuer } from '../sim/landkarte';
 
 type Status = (titel: string | null, html?: string, knoepfe?: { text: string; tu: () => void; wichtig?: boolean }[]) => void;
-interface Umfeld { sieg: string; capture: boolean; toast(t: string): void; zurueck(): void; neu(): void }
+interface Umfeld { sieg: Sieg; waehleSieg(sieg: Sieg): void; raten: string; toast(t: string): void; zurueck(): void; neu(): void }
 
 const sicher = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const option = (wert: string, name: string, gewaehlt: string) => `<option value="${wert}"${wert === gewaehlt ? ' selected' : ''}>${name}</option>`;
@@ -23,6 +24,7 @@ const EIGENE: [string, string][] = [['mensch', 'Du'], ...KIS.map(([w, n]): [stri
 
 export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   const { lobby, host, code } = mp;
+  const capture = um.sieg.art === 'capture';
   const teams = lobby.modus !== 'alle', gemeinsam = lobby.modus === 'gemeinsam';
   const reihe = reihenfolge(lobby);
   const seite = (p: Platz) => +(p.team !== reihe[0].team);
@@ -46,7 +48,12 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   // offene Plätze zählen mit: der Gastgeber wählt die Karte, bevor alle da sind
   const sitze = reihenfolge({ ...lobby, plaetze: lobby.plaetze.map((p) => (p.art === 'offen' ? { ...p, art: 'mensch' as const } : p)) });
   const vortexe = vortexeFuer(gemeinsam ? [0, 1] : sitze.map((p, i) => (teams ? +(p.team !== sitze[0].team) : i)));
-  const karten = !host || !vortexe ? '' : `<p>Karte ${wahl('karte', 'Karte', sicher(gewaehlteKarte(vortexe, um.capture)), [['', vortexe === 4 ? 'Große Karte mit vier Ecken' : 'Standardkarte'], ...waehlbar(vortexe, um.capture).map((w): [string, string] => [sicher(w.wert), sicher(w.name)])])}</p>`;
+  const karten = !host || !vortexe ? '' : `<p>Karte ${wahl('karte', 'Karte', sicher(gewaehlteKarte(vortexe, capture)), [['', vortexe === 4 ? 'Große Karte mit vier Ecken' : 'Standardkarte'], ...waehlbar(vortexe, capture).map((w): [string, string] => [sicher(w.wert), sicher(w.name)])])}</p>`;
+  // ohne passende Zweier- oder Vierer-Aufstellung gilt die große Karte mit ihren Punkten
+  const punkte = vortexe ? punktZahl(vortexe) : KARTE4.punkte.length * 4;
+  // der Gastgeber wählt hier, die anderen lesen mit
+  const regel = host ? `<div class="lobbyregel">${siegWahl(um.sieg, punkte)}<p>${siegSatz(um.sieg, punkte)}${um.raten}</p></div>` : `<p>${sicher(lobby.regel ?? '')}</p>`;
+  if (host) mpRegel(siegSatz(um.sieg, punkte) + um.raten);
   const mehr = [
     !vortexe ? 'In dieser Aufstellung gilt die große Karte mit vier Ecken.' : '',
     gemeinsam && reihe.some((p) => p.art === 'ki' && reihe.some((q) => q.art === 'mensch' && q.team === p.team)) ? 'An einer gemeinsamen Fabrik mit Menschen baut keine KI mit.' : '',
@@ -54,7 +61,7 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   const einladen = host
     ? `<p>Schicke deinen Mitspielern den Link oder den Code.</p><p class="code">${code.toUpperCase()}</p><p><input id="raumlink" readonly value="${raumLink(code)}"></p><p id="raumstand"></p>`
     : `<p>Der Gastgeber startet die Partie.</p>`;
-  status(`Lobby ${code.toUpperCase()}`, `${einladen}<p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name" value="${sicher(mp.name)}"></p><p>${modus}</p>${karten}<ul class="lobby">${kopf}${lobby.plaetze.map(zeile).join('')}</ul><p>${[host ? (lobby.plaetze[0].art === 'mensch' ? um.sieg : 'Du schaust nur zu.') : '', mehr].filter(Boolean).join(' ')}</p>`, [
+  status(`Lobby ${code.toUpperCase()}`, `${einladen}<p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name" value="${sicher(mp.name)}"></p><p>${modus}</p>${karten}<ul class="lobby">${kopf}${lobby.plaetze.map(zeile).join('')}</ul><p>${[host && lobby.plaetze[0].art !== 'mensch' ? 'Du schaust nur zu.' : '', mehr].filter(Boolean).join(' ')}</p>${regel}`, [
     ...(host ? [
       { text: 'Partie starten', wichtig: true, tu: () => { const nein = mpStart(); if (nein) um.toast(nein); } },
       { text: 'Link kopieren', tu: () => void navigator.clipboard?.writeText(raumLink(code)).then(() => um.toast('Link kopiert')) },
@@ -64,8 +71,14 @@ export function zeichneLobby(mp: Partie, status: Status, um: Umfeld) {
   ]);
 
   const text = document.getElementById('onlinetext')!;
+  for (const i of text.querySelectorAll<HTMLInputElement>('input[name="sieg"], input[name="wert"]'))
+    i.addEventListener('change', () => {
+      um.waehleSieg(siegAus(um.sieg, i.name as 'sieg' | 'wert', i.value));
+      um.neu();
+      text.querySelector<HTMLInputElement>(`input[name="${i.name}"][value="${i.value}"]`)?.focus();
+    });
   text.querySelector<HTMLInputElement>('#name')!.addEventListener('change', (e) => mpName((e.target as HTMLInputElement).value));
-  text.querySelector<HTMLSelectElement>('select[data-karte]')?.addEventListener('change', (e) => { waehleKarte((e.target as HTMLSelectElement).value, vortexe as Vortexe, um.capture); um.neu(); });
+  text.querySelector<HTMLSelectElement>('select[data-karte]')?.addEventListener('change', (e) => { waehleKarte((e.target as HTMLSelectElement).value, vortexe as Vortexe, capture); um.neu(); });
   text.querySelector<HTMLSelectElement>('select[data-modus]')?.addEventListener('change', (e) => mpLobby((l) => (l.modus = (e.target as HTMLSelectElement).value as Modus)));
   for (const s of text.querySelectorAll<HTMLSelectElement>('select[data-platz]'))
     s.addEventListener('change', () => {

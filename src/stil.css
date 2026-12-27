@@ -90,6 +90,8 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 .lobby .spalten > span { padding-left: 9px; }
 .lobby .spalten > i { visibility: hidden; }
 .lobby li > i { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--linie); }
+.lobbyregel { display: grid; gap: 16px; }
+.lobbyregel .werte { justify-content: center; }
 .lobby select, .lobby input { font: inherit; color: inherit; background: var(--nacht); border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; }
 /* Mission: links unter den Zielformen, auch beim Zuschauen */
 #mission { grid-area: 2 / 1; justify-self: start; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; font-size: 13px; }

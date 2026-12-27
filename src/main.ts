@@ -12,7 +12,7 @@ import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
 import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
 import { Klaenge } from './ansicht/klang';
-import { baueMenue, leseModus, leseSieg, siegSatz, Wahl } from './ansicht/menue';
+import { baueMenue, leseModus, leseSieg, Wahl } from './ansicht/menue';
 import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS, PUNKT_HINWEIS } from './ansicht/texte';
 import { explosionsBild, teileListe, warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
@@ -1195,7 +1195,7 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle.</p><p>Die Karte wählt der Gastgeber in der Lobby, die Siegbedingung im Hauptmenü.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle.</p><p>Karte und Siegbedingung wählt der Gastgeber in der Lobby.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
     { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
@@ -1225,7 +1225,7 @@ function zeigeLobby(zeigen = false) {
   if (MP.started) { if (!$('online').hidden) raumFenster(); else if (mpFehlende().length) raumFenster(); return; }
   if (!zeigen && !(lobbyOffen && !$('online').hidden)) return;
   menue.zu();
-  zeichneLobby(MP, status, { capture: istCapture(), sieg: siegSatz(wahl.sieg) + ({ standard: '', zufall: ' Mit zufälligen Raten.', manuell: ' Mit eigenen Raten.' })[wahl.ratenModus], toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
+  zeichneLobby(MP, status, { sieg: wahl.sieg, waehleSieg, raten: ({ standard: '', zufall: ' Mit zufälligen Raten.', manuell: ' Mit eigenen Raten.' })[wahl.ratenModus], toast, neu: () => zeigeLobby(), zurueck: () => { status(null); oeffneMenue(); } });
   lobbyOffen = true;
 }
 /** neue oder neu aufgebaute Online-Partie */

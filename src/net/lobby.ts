@@ -6,7 +6,8 @@ export type PlatzArt = 'mensch' | 'ki' | 'offen' | 'zu';
 export interface Platz { art: PlatzArt; name: string; team: number; profil: Profil; kennung: string }
 /** teams: jeder eine eigene Fabrik; gemeinsam: je Team eine Fabrik, an der alle zusammen bauen */
 export type Modus = 'alle' | 'teams' | 'gemeinsam';
-export interface Lobby { modus: Modus; plaetze: Platz[] }
+/** regel: Siegbedingung und Raten als Satz, damit die Mitspieler sie vor dem Start sehen */
+export interface Lobby { modus: Modus; plaetze: Platz[]; regel?: string }
 
 /** Die Fabriken der Partie, in der Reihenfolge der Plätze auf der Karte */
 export interface Aufstellung {
