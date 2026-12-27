@@ -55,7 +55,8 @@ const AUSWAHL: Schritt[][] = [
   // immer die erste Grundform: nur sie liegt auf den Karten sicher rein vor (welche das ist, wird ausgelost)
   [s('roh', 0)],
   [s('halb'), s('viertel')],
-  [...stapeln(false, 0, 1), ...[0, 1].flatMap((f) => ECKEN.map((e) => s(e, f as 0 | 1)))],
+  // immer die zweite Grundform: so stecken ab hier in jeder Zielform Kreis und Quadrat
+  [...stapeln(false, 1), ...ECKEN.map((e) => s(e, 1))],
   [s('faerben')],
   stapeln(true, 2),
 ];

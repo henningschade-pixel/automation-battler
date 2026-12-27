@@ -57,6 +57,16 @@ describe('Zielformen je Partie', () => {
     expect(stufenFormen(s.satz)[0]).toMatch(/^(CuCuCuCu|RuRuRuRu)$/);
   });
 
+  // Henning, 27.12.2026: in jedem Aufbau Quadrat und Kreis mischen
+  it('ab Stufe 3 stecken in jeder Zielform Kreis und Quadrat', () => {
+    for (const schritte of FOLGEN) for (const formen of [['C', 'R', 'S'], ['R', 'C', 'S']] as const) {
+      for (const w of stufenWaren({ ...KLASSISCH, formen: [...formen], schritte }).slice(2)) {
+        expect(code(w)).toContain('C');
+        expect(code(w)).toContain('R');
+      }
+    }
+  });
+
   it('Stufe 2 ist zur Hälfte ein Viertel und zur Hälfte eine Hälfte', () => {
     for (const bau of ['halb', 'viertel']) {
       const n = VIELE.filter((s) => s.schritte[1].bau === bau).length;
