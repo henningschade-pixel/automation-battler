@@ -85,6 +85,7 @@ const TASTEN: [string[], string][] = [
   [['C'], 'beim Bandziehen: Anker setzen (Rücktaste nimmt ihn zurück)'],
   [['E', 'Q'], 'beim Bandziehen: Band anheben (E) und wieder absenken (Q), eine Brücke'],
   [['Umschalt'], 'links ziehen wählt mehrere oder nimmt dazu (C kopiert, Entf löscht), rechts ziehen nimmt aus der Auswahl; ohne Auswahl reißt es das Rechteck ab'],
+  [['Strg', 'X'], 'Ausgewähltes ausschneiden; Klicken setzt es wieder ab'],
   [['Strg', 'Z'], 'Bauen und Abreißen rückgängig'],
   [['V'], 'Auswahl-Werkzeug; Ausgewähltes mit gehaltener Maustaste verschieben'],
   [['T'], 'Forschung'],
