@@ -110,12 +110,8 @@ describe('KI-Gegner', () => {
       s.seiten[0].forschung.maschine = maschine;
       s.seiten[0].forschung.band = 3; // sonst trägt das Zuband nur vier Extraktoren
       await spiele(s, [ki], 10 * MINUTE);
-      // Extraktorwege je Eingang im Verhältnis zur Breite des Blocks
-      return Math.max(...ki.linien.flatMap((l: any) => l.module.map((m: any) => {
-        const je = new Map<number, number>();
-        for (const z of m.zuleitungen) if (z.eingang !== undefined) je.set(z.eingang, (je.get(z.eingang) ?? 0) + 1);
-        return Math.max(0, ...je.values()) / m.breite;
-      })));
+      // alle Extraktorwege: am reinen Kreis sind die 4 Startfelder voll, nachlegen geht nur an den anderen Vorkommen
+      return ki.linien.flatMap((l: any) => l.module.flatMap((m: any) => m.zuleitungen.filter((z: any) => z.eingang !== undefined))).length;
     };
     expect(await lauf(3)).toBeGreaterThan(await lauf(0));
   });

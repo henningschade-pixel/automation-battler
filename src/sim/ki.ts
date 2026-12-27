@@ -162,8 +162,13 @@ export class KI {
   /** Höchste erforschte Stufe, für deren Vorkommen das Gebiet reicht */
   private hoechsteStufe(s: Sim): number {
     let n = 0;
-    while (n < s.stufe(this.p) && planFuer(s, n + 1).eingaenge.every((e) => e.zutat === 'vorstufe' || this.quellen(s, ware(s, n + 1, e)).length)) n++;
+    while (n < s.stufe(this.p) && planFuer(s, n + 1).eingaenge.every((e) => e.zutat === 'vorstufe' || this.erschlossen(s, ware(s, n + 1, e)))) n++;
     return n;
+  }
+
+  /** Liegt diese Ware im eigenen Gebiet? Auch zugebaute Felder zählen */
+  private erschlossen(s: Sim, ware: number): boolean {
+    return s.vorkommen.some((w, f) => w === ware && s.eigen(this.p, f));
   }
 
   private neueLinie(s: Sim): boolean {

@@ -220,8 +220,9 @@ describe('Missionen', () => {
       }
       for (const k of kis) if (!s.auftrag) expect((k as unknown as { extra: unknown }).extra).toBeNull();
     }
-    // seit der Reichweitengrenze der Frontposten (25.12.) hält die KI weniger Gebiet und liefert weniger: gemessen 112 statt 249
-    expect(geliefert).toBeGreaterThan(80);
+    // seit der Reichweitengrenze der Frontposten (25.12.) hält die KI weniger Gebiet und liefert weniger: gemessen 112 statt 249.
+    // Seit es am Spawn nur 4 Felder reine Grundform gibt (27.12.), fehlt ihr Rohstoff für die Zusatzlinie: gemessen 30
+    expect(geliefert).toBeGreaterThan(20);
     expect(geholt).toBeGreaterThanOrEqual(1); // die Stückzahlen sind hoch (Henning): die KI schafft längst nicht jede
   });
 });
