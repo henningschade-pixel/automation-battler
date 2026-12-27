@@ -6,7 +6,7 @@ import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENG
 import { BILD, GROESSEN, Groesse, verlaufsBild, wert, werteBei, zahl, zeit } from './ansicht/verlaufsbild';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeRichtung, wegUeber, zulauf, } from './ansicht/bauen';
-import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
+import { drehe, kopiere, mitte, ohne, schneidbar, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -397,6 +397,18 @@ function kopiereAuswahl() {
   auswahl = new Set();
   zeigeAuswahl();
 }
+/** Strg+X: wie kopieren, die Gebäude verschwinden dabei. Strg+Z holt sie zurück */
+function schneideAus() {
+  const teile = schneidbar(gewaehlt(), karte.bauten, fremdGesperrt);
+  if (!teile.length) return;
+  const kopie = kopiere(teile);
+  verlauf.beginne();
+  for (const b of teile) befehl({ t: 'remove', p: ich, x: b.x, y: b.y });
+  auswahlWerkzeug();
+  vorlage = kopie;
+  auswahl = new Set();
+  zeigeAuswahl();
+}
 function loescheAuswahl() {
   verlauf.beginne();
   for (const b of gewaehlt()) befehl({ t: 'remove', p: ich, x: b.x, y: b.y });
@@ -408,7 +420,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl' || (!werkzeug && auswahl.size))
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, Strg+X schneidet aus, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -689,6 +701,7 @@ function taste(e: KeyboardEvent) {
   if (zuschaut() && !['t', 'f', 'n', 'p', ' ', 'escape', 'w', 'a', 's', 'd'].includes(k) && !k.startsWith('arrow')) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k === 'z') { e.preventDefault(); if (!zug) nimmZurueck(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'c' && auswahl.size) { e.preventDefault(); return kopiereAuswahl(); }
+  if ((e.ctrlKey || e.metaKey) && k === 'x' && auswahl.size) { e.preventDefault(); if (!zug && !umzug) schneideAus(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (zug && k === 'c') return setzeAnker();
   if (werkzeug === 'band' && (k === 'e' || k === 'q')) return hebe(k === 'e');

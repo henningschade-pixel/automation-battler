@@ -1,8 +1,9 @@
 // Henning: markieren und verschieben.
 import { describe, expect, it } from 'vitest';
-import { kopiere, mitte, ohne, versetzen } from '../src/ansicht/auswahl';
+import { kopiere, mitte, ohne, schneidbar, versetzen } from '../src/ansicht/auswahl';
 import { Bauen, Verlauf } from '../src/ansicht/rueck';
 import type { BauBild } from '../src/protokoll';
+import { W } from '../src/sim/raster';
 import { baue, leer } from './hilfen';
 
 function spiel() {
@@ -41,5 +42,26 @@ describe('Verschieben', () => {
     expect(stand()).toEqual(['untergrund 15,13 0', 'untergrund 17,13 0', 'zerschneider 11,13 0']);
     zurueck();
     expect(stand()).toEqual(vorher);
+  });
+});
+
+describe('Ausschneiden', () => {
+  const alle = (s: ReturnType<typeof leer>) => new Map<number, BauBild>([...s.bauten.values()].map((b) => [b.id, { ...b } as BauBild]));
+
+  it('nimmt zu einem gewählten Schacht den zweiten mit, damit die Brücke in der Kopie bleibt', () => {
+    const s = leer();
+    s.anwenden({ t: 'dig', p: 0, x0: 14, y0: 10, x1: 16, y1: 10, dir: 0 });
+    const bauten = alle(s), einer = [...bauten.values()].filter((b) => b.art === 'untergrund').slice(1);
+    const teile = schneidbar(einer, bauten, () => false);
+    expect(teile).toHaveLength(2);
+    expect(kopiere(teile).tunnel).toHaveLength(1);
+  });
+
+  it('lässt Gesperrtes stehen, eine Brücke dann ganz', () => {
+    const s = leer();
+    baue(s, 'band', 10, 10);
+    s.anwenden({ t: 'dig', p: 0, x0: 14, y0: 10, x1: 16, y1: 10, dir: 0 });
+    const bauten = alle(s), wahl = [...bauten.values()].filter((b) => b.art !== 'vortex');
+    expect(schneidbar(wahl, bauten, (f) => f % W === 16).map((b) => b.art)).toEqual(['band']);
   });
 });

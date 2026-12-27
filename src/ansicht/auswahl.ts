@@ -48,6 +48,12 @@ export function kopiere(auswahl: BauBild[]): Vorlage {
   return { teile, tunnel };
 }
 
+/** Was Strg+X wegnehmen darf: zu einem Schacht gehört immer der zweite, Gesperrtes bleibt stehen */
+export function schneidbar(auswahl: BauBild[], bauten: ReadonlyMap<number, BauBild>, gesperrt: (feld: number) => boolean): BauBild[] {
+  const paar = (b: BauBild) => (b.art === 'untergrund' ? [b, bauten.get(b.partner) ?? b] : [b]);
+  return [...new Set(auswahl.filter((b) => !paar(b).some((t) => t.felder.some(gesperrt))).flatMap(paar))];
+}
+
 // Quadrate haben ihren Anker in der Ecke: nach dem Drehen oder Spiegeln wandert er auf die neue linke obere
 const rand = (art: Art) => (istQuadrat(art) ? GEBAEUDE[art].breit - 1 : 0);
 const minus = (n: number) => 0 - n; // ohne -0
