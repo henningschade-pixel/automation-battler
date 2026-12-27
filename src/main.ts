@@ -5,7 +5,7 @@ import './stil.css';
 import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENGE, POSTEN_MAX } from './config';
 import { BILD, GROESSEN, Groesse, verlaufsBild, wert, werteBei, zahl, zeit } from './ansicht/verlaufsbild';
 import { Bauen, Verlauf } from './ansicht/rueck';
-import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeLage, wegUeber, zulauf, } from './ansicht/bauen';
+import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeRichtung, wegUeber, zulauf, } from './ansicht/bauen';
 import { drehe, kopiere, mitte, ohne, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
@@ -195,11 +195,11 @@ const verbot = (art: Art, x: number, y: number, d: number, sp = spiegel) =>
 const darf = (art: Art, x: number, y: number, d: number, sp = spiegel) => verbot(art, x, y, d, sp) === null;
 /** der Frontposten wird mit der Maus in seiner Mitte gesetzt */
 const anker = (art: Art, x: number, y: number): [number, number] => (art === 'posten' ? [x - 1, y - 1] : [x, y]);
-/** an einem Ausgang dreht sich das neue Gebäude passend, außer man hat hier selbst gedreht */
+/** vor einem Ausgang dreht sich das neue Gebäude passend, außer man hat hier selbst gedreht; spiegeln tut es nur auf Befehl */
 function lageBei(art: Art, x: number, y: number): { dir: number; spiegel: boolean } {
   // auf einem Band übernehmen Verteiler und Filter dessen Richtung
   if ((maus && gedrehtAuf === feld(...maus)) || ((art === 'verteiler' || art === 'filter' || art === 'band') && bei(x, y)?.art === 'band')) return { dir, spiegel };
-  return passendeLage(art, x, y, dir, spiegel, (f, d) => karte.liefert(f, d), (d, sp) => darf(art, x, y, d, sp));
+  return { dir: passendeRichtung(art, x, y, dir, (f, d) => karte.liefert(f, d), (d) => darf(art, x, y, d)), spiegel };
 }
 const passt = (art: Art, x: number, y: number) => { const l = lageBei(art, x, y); return darf(art, x, y, l.dir, l.spiegel); };
 function setze(art: Art, x: number, y: number) {
@@ -415,8 +415,7 @@ function zeigeAuswahl() {
 /** selbst drehen oder spiegeln setzt bei dem an, was die Vorschau zeigt */
 function uebernimm(art: Art) {
   if (!maus) return;
-  ({ dir, spiegel } = lageBei(art, ...anker(art, ...maus)));
-  $('spiegeln').classList.toggle('an', spiegel);
+  dir = lageBei(art, ...anker(art, ...maus)).dir;
 }
 function drehen(um = 1) {
   klaenge.spiele({ name: 'drehen' });

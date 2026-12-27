@@ -1,6 +1,6 @@
 // Henning: was an einen Ausgang angeschlossen wird, dreht sich so, dass es passt.
 import { describe, expect, it } from 'vitest';
-import { passendeLage, passendeRichtung, richteWeg } from '../src/ansicht/bauen';
+import { passendeRichtung, richteWeg } from '../src/ansicht/bauen';
 import { feld } from '../src/sim/raster';
 
 /** Ausgänge, die in ein Feld liefern: [x, y, Laufrichtung] */
@@ -8,25 +8,26 @@ const liefern = (...aus: [number, number, number][]) => (f: number, d: number) =
 
 describe('automatisch drehen', () => {
   it('dreht eine Maschine so, dass ihr Eingang am Ausgang liegt', () => {
-    expect(passendeRichtung('rotor', 10, 10, 0, false, liefern([10, 10, 1]))).toBe(1);
+    expect(passendeRichtung('rotor', 10, 10, 0, liefern([10, 10, 1]))).toBe(1);
   });
   it('lässt eine passende Richtung stehen und ohne Ausgang alles, wie es ist', () => {
-    expect(passendeRichtung('rotor', 10, 10, 1, false, liefern([10, 10, 0], [10, 10, 1]))).toBe(1);
-    expect(passendeRichtung('rotor', 10, 10, 3, false, liefern())).toBe(3);
+    expect(passendeRichtung('rotor', 10, 10, 1, liefern([10, 10, 0], [10, 10, 1]))).toBe(1);
+    expect(passendeRichtung('rotor', 10, 10, 3, liefern())).toBe(3);
   });
-  it('findet den Ausgang auch am zweiten Feld zweibreiter Maschinen', () => {
-    // nach Norden gedreht liegt das zweite Feld östlich vom Anker
-    expect(passendeRichtung('stapler', 10, 10, 0, false, liefern([11, 10, 3]))).toBe(3);
+  it('richtet sich nur nach dem Feld unter der Maus, nicht nach dem zweiten Feld zweibreiter Maschinen', () => {
+    // nach Norden läge das zweite Feld östlich vom Anker und damit am Ausgang
+    expect(passendeRichtung('stapler', 10, 10, 0, liefern([11, 10, 3]))).toBe(0);
+    expect(passendeRichtung('stapler', 10, 10, 0, liefern([10, 10, 3]))).toBe(3);
   });
   it('lässt den Frontposten stehen: er nimmt von allen Seiten an', () => {
-    expect(passendeRichtung('posten', 10, 10, 2, false, liefern([10, 11, 0]))).toBe(2);
+    expect(passendeRichtung('posten', 10, 10, 2, liefern([10, 11, 0]))).toBe(2);
   });
   it('lässt ein Band am Ausgang immer von ihm weg laufen', () => {
-    expect(passendeRichtung('band', 10, 10, 1, false, liefern([10, 10, 0]))).toBe(0);
-    expect(passendeRichtung('band', 10, 10, 2, false, liefern([10, 10, 0]))).toBe(0);
+    expect(passendeRichtung('band', 10, 10, 1, liefern([10, 10, 0]))).toBe(0);
+    expect(passendeRichtung('band', 10, 10, 2, liefern([10, 10, 0]))).toBe(0);
   });
   it('dreht nicht in eine Lage, in der nicht gebaut werden darf', () => {
-    expect(passendeRichtung('rotor', 10, 10, 0, false, liefern([10, 10, 1]), () => false)).toBe(0);
+    expect(passendeRichtung('rotor', 10, 10, 0, liefern([10, 10, 1]), () => false)).toBe(0);
   });
 });
 
@@ -48,21 +49,5 @@ describe('Bandzug am Ausgang', () => {
     expect(richteWeg(weg, frei, () => 'ausgang')).toEqual(weg);
     expect(richteWeg(weg, (x) => (x === 14 ? { art: 'band', dir: 2 } : undefined), bei(12, 10))).toEqual(weg);
     expect(richteWeg(weg, frei, bei(12, 10, 'verteiler'))).toEqual(weg);
-  });
-});
-
-describe('automatisch spiegeln', () => {
-  it('spiegelt eine zweibreite Maschine, wenn sie in keiner Drehung anschließen kann', () => {
-    // geliefert wird westlich vom Anker nach Norden: dort liegt nur gespiegelt das zweite Feld
-    expect(passendeLage('stapler', 10, 10, 3, false, liefern([9, 10, 3]))).toEqual({ dir: 3, spiegel: true });
-  });
-  it('spiegelt nicht, solange eine Drehung reicht', () => {
-    expect(passendeLage('stapler', 10, 10, 0, false, liefern([11, 10, 3]))).toEqual({ dir: 3, spiegel: false });
-  });
-  it('spiegelt, wenn ungespiegelt nicht gebaut werden darf', () => {
-    expect(passendeLage('stapler', 10, 10, 3, false, liefern([10, 10, 3]), (_, sp) => sp)).toEqual({ dir: 3, spiegel: true });
-  });
-  it('lässt ohne Ausgang alles, wie es ist', () => {
-    expect(passendeLage('stapler', 10, 10, 2, true, liefern())).toEqual({ dir: 2, spiegel: true });
   });
 });
