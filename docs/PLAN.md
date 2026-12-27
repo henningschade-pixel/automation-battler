@@ -134,7 +134,7 @@ Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 2
 
 ### Forschung im Vortex
 
-Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Jeder Pfad hat wie die Formen fünf Stufen, also Start und vier Käufe (Henning, 24.12.2026). Alle Kosten sind Startwerte für das spätere Balancing.
+Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Jeder Pfad hat wie die Formen fünf Stufen, also Start und vier Käufe (Henning, 24.12.2026); Ausnahme ist das Postenlimit, das einzeln steigt (Henning, 27.12.2026). Alle Kosten sind Startwerte für das spätere Balancing.
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
@@ -143,7 +143,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Stufe 4 | Färber, Form 4 | 400 |
 | Stufe 5 | Mischer, Form 5 | 800 |
 | Brückenlänge, 4 Schritte | 0 → 1, 2, 3, 4 Felder | 25, 50, 200, 600 |
-| Postenlimit, 4 Schritte | höchstens 1 → 3, 5, 7, 10 Frontposten | 75, 345, 525, 2.000 |
+| Postenlimit, 9 Schritte | je Schritt 1 Frontposten mehr, höchstens 10 (Henning, 27.12.2026) | 25, 50, 150, 200, 250, 300, 400, 600, 950 |
 | Bandtempo, 4 Schritte | 60 → 75 → 100 → 120 → 150 Stück/min | 100, 250, 500, 1.000 |
 | Fördertempo, 4 Schritte | je +25 % für Extraktoren | 100, 250, 500, 1.000 |
 | Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 100, 250, 500, 1.000 |
