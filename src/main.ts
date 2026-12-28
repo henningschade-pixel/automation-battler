@@ -1545,6 +1545,14 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     }));
   } else if (m.t === 'karte') {
     verwirfEntwurf();
+    // Blaupausen gelten nur in ihrer Runde, die Raten wechseln; Fortsetzen und Abgleich zählen als dieselbe
+    if (!entwurf && begonnen) {
+      const runde = JSON.stringify([m.satz, m.werte, m.vorkommen.reduce((h, v, i) => (v ? (Math.imul(h, 31) + i + v) | 0 : h), 0)]);
+      if (localStorage.getItem('neu-runde') !== runde) {
+        localStorage.removeItem(SPEICHER);
+        localStorage.setItem('neu-runde', runde);
+      }
+    }
     werte = m.werte;
     infoText = ''; // die Infokarte zeigt die neuen Raten
     setzeMasse(m.breite, m.hoehe);
