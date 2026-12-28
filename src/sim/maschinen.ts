@@ -10,12 +10,13 @@ const istGrundfarbe = (w: number) => w === FARBE.rot || w === FARBE.blau || w ==
 
 type Maschine = {
   eingaenge: ((ware: number) => boolean)[]; // je Eingang (links, rechts): passt die Ware?
-  ergebnis: (arbeit: number[]) => number[]; // je Ausgang (links, rechts), 0 = nichts
+  ergebnis: (arbeit: number[], spiegel: boolean) => number[]; // je Ausgang (links, rechts), 0 = nichts
 };
 const MASCHINEN: Partial<Record<Bau['art'], Maschine>> = {
   extraktor: { eingaenge: [], ergebnis: (a) => a },
   zerschneider: { eingaenge: [istForm], ergebnis: ([w]) => cut(w) }, // links Osthälfte, rechts Westhälfte
-  rotor: { eingaenge: [istForm], ergebnis: ([w]) => [rotate(w)] },
+  // gespiegelt dreht er gegen den Uhrzeigersinn (= dreimal im Uhrzeigersinn)
+  rotor: { eingaenge: [istForm], ergebnis: ([w], spiegel) => [spiegel ? rotate(rotate(rotate(w))) : rotate(w)] },
   stapler: { eingaenge: [istForm, istForm], ergebnis: ([unten, oben]) => [stack(unten, oben)] },
   faerber: { eingaenge: [istForm, istFarbe], ergebnis: ([form, farbe]) => [paint(form, farbe)] },
   mischer: { eingaenge: [istGrundfarbe, istGrundfarbe], ergebnis: ([a, b]) => [mische(a, b)] },
@@ -46,7 +47,8 @@ export function maschinenFertig(s: Sim) {
     b.fortschritt += Math.floor((tempo * (100 + s.plus(b.p))) / 100);
     if (b.fortschritt < brauch) continue;
     b.fortschritt -= brauch; // Rest zählt für den nächsten Takt, damit die Rate genau stimmt
-    const aus = MASCHINEN[b.art]!.ergebnis(b.arbeit);
+    const aus = MASCHINEN[b.art]!.ergebnis(b.arbeit, b.spiegel);
+    s.zaehle(b);
     b.aus = [aus[0] ?? 0, aus[1] ?? 0];
     b.arbeit = [];
     b.laeuft = false;

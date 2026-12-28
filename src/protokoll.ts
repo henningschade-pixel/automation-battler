@@ -8,12 +8,15 @@ import type { Art } from './sim/raster';
 import type { Satz } from './sim/satz';
 import type { Erfolg, Messpunkt } from './statistik';
 import type { Befehl } from './sim/sim';
+import type { Weiche } from './sim/weiche';
 import type { RatenOption, Werte } from './sim/werte';
 
 export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
+  /** Blaupausen-Entwurf: Werkbank mit den Formen, Raten und dem Ausbaustand der laufenden Partie */
+  | { t: 'entwurf'; satz: Satz; werte: Werte; forschung: Record<Forschung, number> }
   | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte; raten?: RatenOption }
   // Online-Partie
   | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean; raten?: RatenOption }
@@ -34,7 +37,8 @@ export interface BauBild {
   y: number;
   dir: number;
   spiegel: boolean;
-  filter: number;
+  filter: number; // Extraktor im Entwurf: seine Ware
+  weiche?: Weiche; // nur Filter
   felder: number[];
   eingaenge?: { f: number; d: number }[]; // Vortex und Frontposten: ihre Eingänge
   einstieg: boolean;
@@ -49,7 +53,7 @@ export interface InfoBild {
   id: number;
   art: Art;
   spiegel: boolean;
-  filter?: number; // Filter: durchgelassene Ware, 0 = Zielformen
+  weiche?: Weiche; // nur Filter
   ware: number;
   wartet: boolean;
   ein: number[];
@@ -83,11 +87,13 @@ export type VonWorker =
   | { t: 'abweichung'; gen: number }
   | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; punkte: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[]; missionen: boolean }
   | { t: 'bauten'; liste: BauBild[] }
+  /** Entwurf: Stück je Minute je Maschine, Vortex und Müll */
+  | { t: 'durchsatz'; liste: [id: number, jeMinute: number][] }
   | {
       t: 'stand';
       tick: number;
       tempo: number;
-      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld; negativ: verlässt den Filter zur Seite
+      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld; negativ: verlässt den Filter zur Seite, -1 - (4 * Ticks + Drehung)
       takt: number; // Ticks je Bandfeld
       unterwegs: number[]; // Ware im Untergrund, je drei: Einstieg-ID, Ware, Anteil des Wegs (0 bis 1)
       lagen: [id: number, lage: Lage][];

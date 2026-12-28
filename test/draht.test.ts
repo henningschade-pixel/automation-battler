@@ -44,7 +44,7 @@ describe('Befehle über das Netz', () => {
     for (let i = 0; i < 100; i++) host.schritt();
     gast.nimm(await leitung(host.rahmen(1)));
     while (gast.kann()) gast.schritt();
-    expect(gast.sim.bei(v.x + 5, v.y)?.filter).toBe(ware);
+    expect(gast.sim.bei(v.x + 5, v.y)?.weiche).toEqual([[ware], [], []]);
     expect(gast.sim.pruefsumme()).toBe(host.sim.pruefsumme());
   });
 

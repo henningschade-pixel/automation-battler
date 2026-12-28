@@ -78,7 +78,8 @@ const TASTEN: [string[], string][] = [
   [['1–0'], 'Gebäude wählen'],
   [['Klick'], 'ohne Werkzeug auf ein eigenes Gebäude: markiert es; daran ziehen verschiebt es'],
   [['R'], 'drehen'],
-  [['M'], 'spiegeln'],
+  [['M'], 'spiegeln; der Rotor dreht dann andersherum'],
+  [['B'], 'Blaupausen: speichern, einsetzen und im Entwurf vorbereiten'],
   [['Maus halten'], 'links baut Feld für Feld; rechts wählt Werkzeug oder Auswahl ab, sonst reißt es ab'],
   [['X'], 'Waren vom Band oder aus Maschineneingängen nehmen, auch bei allem Ausgewählten'],
   [['Doppelklick'], 'auf ein Band: wählt es samt allen Bändern, die darauf zulaufen (mit X: leert sie gleich)'],
@@ -212,6 +213,8 @@ export function baueMenue(el: HTMLElement, t: Taten) {
   function hilfe({ rezepte, laeuft, sieg, punkte }: Lage) {
     const inhalt: Record<Reiter, string> = {
       ziel: `<p>Fördere Formen, verarbeite sie und liefere die <b>Zielformen</b> oben links.</p>
+        <p>Die Lage zählt: eine gedrehte Form ist eine andere, außer sie sieht genauso aus.</p>
+        <p>Unter <b>Blaupausen</b> (B) öffnet sich der Entwurf: dort baust du ohne Grenzen und ohne Gegner, siehst die Raten und speicherst Ketten für später. Die Partie läuft weiter.</p>
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
         <p>Die <b>Türme</b> auf der Karte gehören dem, dem ihre Zone gehört. Sie dämpfen gegnerischen Druck in ihrem Umkreis. Ein Turm wechselt erst, wenn man seine Zone eine Weile hält.</p>
         <p><b>Capture:</b> Auf der Karte stehen Siegpunkte (Fahnen). Sie haben keine Wirkung, zählen aber für den Sieg. Halte ihre Zone ${UEBERNAHME.dauer / TICKS_PRO_SEKUNDE} Sekunden, dann gehören sie dir, bis der Gegner dasselbe tut.</p>

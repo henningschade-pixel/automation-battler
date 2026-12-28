@@ -100,7 +100,8 @@ export function planeZug(weg: [number, number][], hube: Hub[], dirEinzeln: numbe
 }
 
 /**
- * Richtung, in der ein neues Gebäude an einem Ausgang hängt. Es zählt nur das Feld unter der Maus (der Anker):
+ * Richtung, in der ein Band oder Rotor an einem Ausgang hängt; alle anderen Gebäude behalten die gewählte
+ * (Henning, 28.12.2026). Es zählt nur das Feld unter der Maus (der Anker):
  * liegt es vor keinem Ausgang, bleibt die gewählte Richtung. Sonst bleibt sie, wenn sie passt, oder es gilt die
  * erste, die passt und in der gebaut werden darf. Gespiegelt wird nie von selbst.
  */
@@ -108,7 +109,7 @@ export function passendeRichtung(
   art: Art, x: number, y: number, dir: number,
   liefert: (f: number, richtungDerWare: number) => boolean, erlaubt: (d: number) => boolean = () => true,
 ): number {
-  if (art === 'extraktor' || art === 'muell' || art === 'posten') return dir; // kein Eingang oder von allen Seiten
+  if (art !== 'band' && art !== 'rotor') return dir;
   const gespeist = (d: number) => liefert(feld(x, y), d);
   if (gespeist(dir) && erlaubt(dir)) return dir;
   return [0, 1, 2, 3].find((d) => gespeist(d) && erlaubt(d)) ?? dir;

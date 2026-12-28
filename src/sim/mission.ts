@@ -41,7 +41,7 @@ export function zieheMissionen(seed: number, satz: Satz, vorkommen: readonly num
     while (wahl.length < MISSION.anzahl && rest.length) {
       const [rezept] = rest.splice(Math.floor(zufall() * rest.length), 1);
       const ware = rezeptWare(rezept, nah, gelb);
-      // Drehungen zählen an Vortex und Front als dieselbe Form
+      // nicht bloß eine gedrehte Zielform: die wäre mit einem Rotor geschenkt
       if (gesehen.has(canon(ware))) continue;
       gesehen.add(canon(ware));
       wahl.push({ stufe, rezept, ware });
@@ -76,14 +76,13 @@ export function missionSchritt(s: Sim) {
  * auf einem gemeinsamen Band liegen und verstopften die Lieferung der Zielformen für immer.
  */
 export function altlast(s: Sim, ware: number): boolean {
-  const c = canon(ware);
-  return s.gestartet.some((m, nr) => s.auftrag?.nr !== nr && canon(m.ware) === c);
+  return s.gestartet.some((m, nr) => s.auftrag?.nr !== nr && m.ware === ware);
 }
 
 /** Lieferung an den Vortex von Spieler p: false, wenn die Ware zu keiner laufenden Mission gehört */
 export function missionLiefern(s: Sim, p: number, ware: number): boolean {
   const a = s.auftrag;
-  if (!a || canon(ware) !== canon(a.ware)) return false;
+  if (!a || ware !== a.ware) return false;
   const team = s.teams[p];
   if (++a.stand[team] >= MISSION.stueck) {
     s.gewonnen[a.nr] = team;
