@@ -7,7 +7,7 @@ import type { Profil } from '../config';
 import type { RatenOption } from '../sim/werte';
 import type { AnWorker, VonWorker } from '../protokoll';
 import { Landkarte, pruefeKarte } from '../sim/landkarte';
-import { Eintrag, pruefeBefehl, Rahmen } from './gleichlauf';
+import type { Eintrag, Rahmen } from './gleichlauf';
 import { Aufstellung, aufstellung, beitreten, fabrikVon, Lobby, neueLobby, PlatzArt, platzVon, sauber, setzeGastgeber, verlasse, waehleTeam, ZU_ZWEIT } from './lobby';
 import { joinRoom, newCode, type Room } from './peer';
 
@@ -256,8 +256,6 @@ function gastgeberEmpfang(on: Empfang) {
   });
   on('cmd', (d, von) => {
     const p = platz(von);
-    // Diagnose: ein abgewiesener Befehl soll beim Gast nicht still verschwinden
-    if (p < 0 || !pruefeBefehl(d.cmd)) return emit('nein', { grund: p < 0 ? 'Gast unbekannt' : JSON.stringify(d.cmd).slice(0, 120) }, von);
     if (MP!.started && p >= 0) H.worker({ t: 'fern', c: d.cmd, p, wer: MP!.wer.kennungen[p].indexOf(absender(von)) });
   });
   on('ctl', (d, von) => {
@@ -315,7 +313,6 @@ function gastEmpfang(on: Empfang) {
     MP!.upTo = Math.max(MP!.upTo, r.upTo);
     H.worker({ t: 'rahmen', rahmen: r });
   });
-  on('nein', (d) => H.toast(`Der Gastgeber weist den Befehl ab: ${String(d.grund)}`));
   on('bye', () => {
     H.status('Der Gastgeber hat den Raum verlassen', '<p>Die Partie ist damit beendet.</p>', [{ text: 'Zurück zum Spiel gegen die KI', wichtig: true, tu: () => void mpLeave(true) }]);
   });
