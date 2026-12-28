@@ -2,7 +2,8 @@
 import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION, KARTEN_GRENZEN } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingaenge, vortexEingaenge } from './anschluss';
-import { canon, istForm } from './formen';
+import { istForm } from './formen';
+import { AUSGANG_DREH, gueltigeWeiche, Weiche, ZIELFORMEN } from './weiche';
 import { lochKarte, punktLagen, turmLagen, vorkommenKarte, vorlageFuer } from './karte';
 import { kartenInhalt, kartePasst, Landkarte } from './landkarte';
 import { Auftrag, Mission, altlast, missionLiefern, missionSchritt, zieheMissionen } from './mission';
@@ -16,7 +17,7 @@ import { RatenOption, Werte, werteFuer } from './werte';
 
 /** wer: welcher Mensch an einer gemeinsamen Fabrik den Befehl gibt (0, 1, …); setzt der Gastgeber */
 export type Befehl = { wer?: number } & (
-  | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number; spiegel?: boolean; filter?: number }
+  | { t: 'place'; p: number; art: Art; x: number; y: number; dir: number; spiegel?: boolean; filter?: number; weiche?: Weiche }
   /** Untergrund von (x0, y0) nach (x1, y1). dir: Laufrichtung am Ausstieg, einDir: am Einstieg (sonst wie dir) */
   | { t: 'dig'; p: number; x0: number; y0: number; x1: number; y1: number; dir: number; einDir?: number }
   | { t: 'remove'; p: number; x: number; y: number }
@@ -79,8 +80,11 @@ export interface Bau {
   reich: number; // Felder, so weit wirkt sein Druck: nach der zuletzt verbrauchten Stufe
   aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
   uebung: number; // Übungsgegner: feste Stufe ohne Nachschub, 0 = normaler Posten
-  spiegel: boolean; // zweites Feld links statt rechts; beim Filter: Ausschuss nach links
-  filter: number; // Filter: diese Ware geht geradeaus, 0 = jede Zielform, die gerade zählt
+  spiegel: boolean; // zweites Feld links statt rechts; Filter: der Rest geht nach links; Rotor: gegen den Uhrzeigersinn
+  filter: number; // Extraktor im Entwurf: diese Ware fördert er
+  weiche?: Weiche; // Filter: was an welchem Ausgang herauskommt
+  stueck: number; // so viel hat er hergestellt bzw. geschluckt, nur für die Anzeige im Entwurf
+  stueckTick: number; // wann zuletzt
 }
 
 export interface Seite {
@@ -97,6 +101,10 @@ export interface Optionen {
   wechselnd?: boolean; // Zielformen und Vorkommen aus dem Startwert ziehen (jede Partie im Spiel)
   missionen?: boolean; // Missionen im Lauf der Partie; ohne Angabe wie wechselnd
   raten?: RatenOption; // zufällige oder eigene Takte und Farbmenge (Spieloption), sonst Standard
+  /** Blaupausen-Entwurf: Werkbank, auf der Extraktoren überall stehen und ihre Ware gewählt wird */
+  entwurf?: boolean;
+  satz?: Satz; // Zielformen vorgeben statt ziehen (Entwurf: die der laufenden Partie)
+  werte?: Werte;
   karte?: Landkarte; // Karte statt der eingebauten: mit zwei Vortexen zu zweit, mit vier für zwei gegen zwei
   /** Team je Spieler; die Länge ist die Spielerzahl. Ohne Angabe zwei Spieler gegeneinander */
   teams?: readonly number[];
@@ -143,6 +151,7 @@ export class Sim {
   grund: '' | 'vortex' | 'zeit' | 'gebiet' | 'punkte' = '';
   readonly frei: boolean;
   readonly uebung: boolean;
+  readonly entwurf: boolean;
   readonly satz: Satz;
   readonly werte: Werte;
   private readonly ziele: number[];
@@ -158,7 +167,8 @@ export class Sim {
   constructor(seed = 1, opt: Optionen = {}) {
     this.frei = !!opt.frei;
     this.uebung = !!opt.uebung;
-    this.werte = werteFuer(opt.raten, seed);
+    this.entwurf = !!opt.entwurf;
+    this.werte = opt.werte ?? werteFuer(opt.raten, seed);
     this.teams = gueltigeTeams(opt.teams);
     const n4 = this.teams.length;
     this.lebt = this.teams.map(() => true);
@@ -177,7 +187,7 @@ export class Sim {
     this.gebiet = new Gebiet();
     // ohne Auslosen ist auf einer eigenen Karte ein gemalter Kreis auch ein Kreis, Rot auch Rot
     const gezogen = opt.wechselnd ? zieheSatz(seed) : KLASSISCH;
-    this.satz = karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gelb] } : gezogen;
+    this.satz = opt.satz ?? (karte && !karte.auslosen ? { ...gezogen, formen: KLASSISCH.formen, farben: [FARBE.rot, FARBE.blau, FARBE.gelb] } : gezogen);
     const wunsch = gueltig(opt.sieg), capture = wunsch.art === 'capture';
     const n = GEBAEUDE.vortex.breit;
     this.lagen = karte ? karte.vortex.map(([x, y]) => [x, y]) : this.standardLagen(n4, n);
@@ -279,7 +289,7 @@ export class Sim {
   /** Legt ein Gebäude ohne Regelprüfung an; die Felder müssen frei sein */
   setze(art: Art, p: number, x: number, y: number, dir: number, spiegel = false, filter = 0): Bau {
     const b: Bau = {
-      id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter'), filter, felder: felder(art, x, y, dir, spiegel)!,
+      id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter' || art === 'rotor'), filter, stueck: 0, stueckTick: 0, felder: felder(art, x, y, dir, spiegel)!,
       ware: 0, alter: 0, rest: 0, rr: 0, her: dir, ein: [0, 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
       partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, schub: 0, kraft: 0, reich: 0, aufbau: 0, uebung: 0,
     };
@@ -352,6 +362,7 @@ export class Sim {
     this.bauten.delete(b.id);
     this.stand++;
     for (const f of b.felder) this.belegt[f] = 0;
+    if (this.entwurf && b.art === 'extraktor') this.vorkommen[b.felder[0]] = 0;
     for (const f of b.weg) this.unter[f] = 0;
     const o = this.bauten.get(b.partner);
     if (o) { // Ein- und Ausstieg gehören zusammen
@@ -378,23 +389,29 @@ export class Sim {
     if (c.t !== 'research' && this.verwehrt(c)) return;
     if (c.t === 'place') {
       const dir = richtung(c.dir), alt = this.bei(c.x, c.y);
-      if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
+      const weiche = c.art === 'filter' ? gueltigeWeiche(c.weiche, c.filter) : undefined;
+      const quelle = this.entwurf && c.art === 'extraktor' ? filterWert(c.filter) : 0;
+      // nur im Entwurf: der Extraktor bringt sein Vorkommen selbst mit
+      if (quelle && inKarte(c.x, c.y) && (!alt || (alt.p === c.p && (alt.art === 'band' || alt.art === 'extraktor')))) this.vorkommen[c.y * W + c.x] = quelle;
+      if (quelle && alt?.art === 'extraktor' && alt.p === c.p) { alt.dir = dir; alt.filter = quelle; this.stand++; }
+      else if (c.art === 'band' && alt?.art === 'band' && alt.p === c.p) { alt.dir = dir; this.stand++; } // Band umdrehen, Ware bleibt liegen
       else if (c.art === 'filter' && alt?.art === 'filter' && alt.p === c.p) { // Filter umstellen
         alt.dir = dir;
         alt.spiegel = !!c.spiegel;
-        alt.filter = filterWert(c.filter);
+        alt.weiche = weiche;
         this.stand++;
       }
       else if ((c.art === 'verteiler' || c.art === 'filter') && alt?.art === 'band' && alt.p === c.p && this.eigen(c.p, alt.felder[0])) {
         // Verteiler oder Filter auf ein eigenes Band: er übernimmt Richtung und Ware
         this.entferne(alt);
-        const neu = this.setze(c.art, c.p, c.x, c.y, alt.dir, c.spiegel, filterWert(c.filter));
+        const neu = this.setze(c.art, c.p, c.x, c.y, alt.dir, c.spiegel);
+        neu.weiche = weiche;
         neu.ware = alt.ware;
         neu.alter = alt.alter;
       }
       else if (this.darfSetzen(c.art, c.x, c.y, dir, c.p, c.spiegel)) {
         for (const f of felder(c.art, c.x, c.y, dir, c.spiegel)!) if (this.belegt[f]) this.entferne(this.bauten.get(this.belegt[f])!); // Bänder darunter
-        this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel, c.art === 'filter' ? filterWert(c.filter) : 0);
+        this.setze(c.art, c.p, c.x, c.y, dir, c.spiegel, quelle).weiche = weiche;
       }
     } else if (c.t === 'dig') graben(this, c);
     else if (c.t === 'research') this.erforsche(c.p, c.was);
@@ -423,6 +440,7 @@ export class Sim {
         b.her = d;
         return true;
       case 'muell':
+        this.zaehle(b);
         return true;
       case 'posten': {
         const stufe = this.zaehlt(p, ware);
@@ -439,6 +457,7 @@ export class Sim {
           this.seiten[p].punkte += STUFEN[mission! - 1].wert;
           return true;
         }
+        this.zaehle(b);
         this.seiten[p].punkte += STUFEN[stufe - 1].wert;
         this.seiten[p].geliefert[stufe - 1]++;
         return true;
@@ -446,6 +465,11 @@ export class Sim {
       default:
         return maschinenEingang(this.werte, b, f, d, ware);
     }
+  }
+
+  zaehle(b: Bau) {
+    b.stueck++;
+    b.stueckTick = this.tick;
   }
 
   /** Nimmt ein Transportfeld Ware an, die in Richtung d ankommt? */
@@ -459,8 +483,11 @@ export class Sim {
   /** Richtung, in die ein Transportfeld diese Ware weitergibt (außer Verteiler) */
   ausgang(b: Bau, ware: number): number {
     if (b.art !== 'filter') return b.dir;
-    const durch = b.filter ? canon(ware) === canon(b.filter) : this.zaehlt(b.p, ware) > 0;
-    return durch ? b.dir : richtung(b.dir + (b.spiegel ? 3 : 1));
+    const weiche = b.weiche!;
+    // eine genannte Ware geht vor „Zielformen“; was nirgends steht, geht zur Restseite
+    let a = weiche.findIndex((l) => l.includes(ware));
+    if (a < 0 && this.zaehlt(b.p, ware) > 0) a = weiche.findIndex((l) => l.includes(ZIELFORMEN));
+    return richtung(b.dir + (a < 0 ? (b.spiegel ? 3 : 1) : AUSGANG_DREH[a]));
   }
 
   /** Übungsgegner nach Zeitplan */
@@ -503,13 +530,14 @@ export class Sim {
       h = Math.imul(h ^ (n | 0), 16777619);
       h = Math.imul(h ^ Math.floor(n / 2 ** 32), 16777619);
     };
-    const liste = (l: number[]) => { add(l.length); l.forEach(add); };
+    const liste = (l: readonly number[]) => { add(l.length); l.forEach(add); };
     add(this.tick);
     add(this.naechste);
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rest, b.rr, b.her,
         +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.reich, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
+      b.weiche?.forEach(liste);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
     this.teams.forEach(add);

@@ -3,11 +3,11 @@ import type { Sieg } from './config';
 import { BAND_TICKS, FRONTPOSTEN, Profil, STUFEN, TICKS_PRO_SEKUNDE } from './config';
 import { Gast, Gastgeber } from './net/gleichlauf';
 import type { AnWorker, Auswertung, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
-import { canon, parse } from './sim/formen';
+import { parse } from './sim/formen';
 import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
 import type { Landkarte } from './sim/landkarte';
-import { H, nachbar, W } from './sim/raster';
+import { H, nachbar, richtung, W } from './sim/raster';
 import { Sim } from './sim/sim';
 import type { RatenOption } from './sim/werte';
 import { Mitschrift, verdient } from './statistik';
@@ -23,6 +23,8 @@ let gesendet = -1;
 let messung = new Map<number, { an: number; ticks: number; wert: number }>();
 let mitschrift = new Mitschrift();
 let auswertung: Auswertung | null = null;
+/** Entwurf: Stand der Stückzähler zu früheren Ticks, für den Durchsatz der letzten 30 s */
+let zaehlungen: { tick: number; stand: Map<number, [n: number, wann: number]> }[] = [];
 // Online-Partie: beim Gastgeber läuft die Partie frei, der Gast rechnet nach
 let gastgeber: Gastgeber | null = null;
 let gast: Gast | null = null;
@@ -58,6 +60,7 @@ function frisch() {
   messung = new Map();
   mitschrift = new Mitschrift();
   auswertung = null;
+  zaehlungen = [];
   gesendet = -1;
 }
 
@@ -92,13 +95,42 @@ function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sie
   meldeKarte();
 }
 
+/** die Werkbank für Blaupausen: kein Gegner, alles freigeschaltet, Tempo-Ausbau wie in der Partie */
+function entwurf(m: Extract<AnWorker, { t: 'entwurf' }>) {
+  gast = gastgeber = null;
+  ich = 0;
+  zuschauen = false;
+  kis = [];
+  frisch();
+  sim = new Sim(1, { frei: true, entwurf: true, ohneVorkommen: true, missionen: false, satz: m.satz, werte: m.werte });
+  Object.assign(sim.seiten[0].forschung, { band: m.forschung.band, foerderung: m.forschung.foerderung, maschine: m.forschung.maschine });
+  meldeKarte();
+}
+
+/**
+ * Stück je Minute über die letzten 30 s Spielzeit, je Maschine und Abnehmer. Gerechnet wird von Stück zu Stück,
+ * nicht von Fensterrand zu Fensterrand: so stimmt eine gleichmäßige Rate genau.
+ */
+function durchsatz(): [number, number][] {
+  const stand = new Map<number, [number, number]>();
+  for (const b of sim.bauten.values()) if (istMaschine(b.art) || b.art === 'muell' || b.art === 'vortex') stand.set(b.id, [b.stueck, b.stueckTick]);
+  if (!zaehlungen.length || sim.tick - zaehlungen[zaehlungen.length - 1].tick >= TICKS_PRO_SEKUNDE) zaehlungen.push({ tick: sim.tick, stand });
+  while (zaehlungen.length > 1 && sim.tick - zaehlungen[1].tick >= FENSTER) zaehlungen.shift();
+  const alt = zaehlungen[0];
+  return [...stand].map(([id, [n, wann]]) => {
+    const [n0, wann0] = alt.stand.get(id) ?? [0, 0];
+    // vor dem ersten Stück gibt es noch nichts zu messen
+    return [id, n > n0 && n0 && wann > wann0 ? ((n - n0) * 60 * TICKS_PRO_SEKUNDE) / (wann - wann0) : n > n0 ? ((n - n0) * 60 * TICKS_PRO_SEKUNDE) / Math.max(1, sim.tick - alt.tick) : 0];
+  });
+}
+
 function info(): InfoBild | null {
   const b = sim.bauten.get(infoId);
   if (!b) return null;
   const m = messung.get(b.id);
   const takt = sim.werte.takt[b.art] * 100;
   return {
-    id: b.id, art: b.art, spiegel: b.spiegel, filter: b.filter, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
+    id: b.id, art: b.art, spiegel: b.spiegel, weiche: b.weiche, ware: b.ware, wartet: b.alter >= BAND_TICKS[sim.seiten[b.p].forschung.band],
     ein: b.ein, gesammelt: b.gesammelt, aus: b.aus, arbeit: b.arbeit, laeuft: b.laeuft,
     anteil: takt ? Math.min(1, b.fortschritt / takt) : 0,
     auslastung: m ? (m.wert >= 0 ? m.wert : Math.round((100 * m.an) / Math.max(1, m.ticks))) : 0,
@@ -115,7 +147,7 @@ function warnungen(): number[] {
   const pruefe = (p: number, f: number, d: number, ware: number) => {
     const z = sim.bauten.get(sim.belegt[nachbar(f, d)] ?? 0);
     // Form zählt nicht, oder an dieser Stelle ist kein Eingang
-    const mission = z?.art === 'vortex' && !!sim.auftrag && canon(sim.auftrag.ware) === canon(ware);
+    const mission = z?.art === 'vortex' && sim.auftrag?.ware === ware;
     if (ware && z && (z.art === 'vortex' || z.art === 'posten') && ((!sim.zaehlt(p, ware) && !mission) || !sim.eingaenge(z).some((e) => e.f === nachbar(f, d) && e.d === d))) out.push(f);
   };
   for (const b of sim.bauten.values()) {
@@ -132,7 +164,7 @@ function melde() {
     sende({
       t: 'bauten',
       liste: [...sim.bauten.values()].map((b) => ({
-        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, felder: b.felder, eingaenge: b.art === 'vortex' || b.art === 'posten' ? sim.eingaenge(b) : undefined,
+        id: b.id, art: b.art, p: b.p, x: b.x, y: b.y, dir: b.dir, spiegel: b.spiegel, filter: b.filter, weiche: b.weiche, felder: b.felder, eingaenge: b.art === 'vortex' || b.art === 'posten' ? sim.eingaenge(b) : undefined,
         einstieg: b.einstieg, partner: b.partner, weg: b.weg,
       })),
     });
@@ -140,7 +172,11 @@ function melde() {
   const waren: number[] = [];
   const lagen: [number, 0 | 1 | 2][] = [];
   for (const b of sim.bauten.values()) {
-    if (b.ware) waren.push(b.id, b.ware, b.art === 'filter' && sim.ausgang(b, b.ware) !== b.dir ? -1 - b.alter : b.alter);
+    if (b.ware) {
+      // verlässt die Ware den Filter zur Seite, steht die Seite (1 rechts, 3 links) mit in der Zahl
+      const seite = b.art === 'filter' ? richtung(sim.ausgang(b, b.ware) - b.dir) : 0;
+      waren.push(b.id, b.ware, seite ? -1 - (4 * b.alter + seite) : b.alter);
+    }
     if (istMaschine(b.art) || (b.art === 'posten' && b.p === ich)) lagen.push([b.id, lage(b)]);
   }
   // nur für die Brücken-Ansicht: wo die Ware zwischen den Schächten ist; wartende stauen sich am Ende
@@ -151,6 +187,7 @@ function melde() {
       unterwegs.push(b.id, ware, Math.max(0, Math.min(1 - i / (b.weg.length + 1), 1 - (ankunft - sim.tick) / dauer))));
   }
   const s = sim.seiten[ich];
+  if (sim.entwurf) sende({ t: 'durchsatz', liste: durchsatz() });
   if (sim.sieger >= 0) auswertung ??= werteAus();
   sende({
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
@@ -195,6 +232,7 @@ onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
   if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.raten);
   else if (m.t === 'netz') netz(m);
+  else if (m.t === 'entwurf') entwurf(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') fehlt = m.fehlt;
   else if (m.t === 'uebernahme') return gastgeber?.uebernahme(m.p);

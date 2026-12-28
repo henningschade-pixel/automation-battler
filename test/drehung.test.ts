@@ -14,10 +14,9 @@ describe('automatisch drehen', () => {
     expect(passendeRichtung('rotor', 10, 10, 1, liefern([10, 10, 0], [10, 10, 1]))).toBe(1);
     expect(passendeRichtung('rotor', 10, 10, 3, liefern())).toBe(3);
   });
-  it('richtet sich nur nach dem Feld unter der Maus, nicht nach dem zweiten Feld zweibreiter Maschinen', () => {
-    // nach Norden läge das zweite Feld östlich vom Anker und damit am Ausgang
-    expect(passendeRichtung('stapler', 10, 10, 0, liefern([11, 10, 3]))).toBe(0);
-    expect(passendeRichtung('stapler', 10, 10, 0, liefern([10, 10, 3]))).toBe(3);
+  it('richtet sich nur nach dem Feld unter der Maus', () => {
+    expect(passendeRichtung('rotor', 10, 10, 0, liefern([11, 10, 3]))).toBe(0);
+    expect(passendeRichtung('rotor', 10, 10, 0, liefern([10, 10, 3]))).toBe(3);
   });
   it('lässt den Frontposten stehen: er nimmt von allen Seiten an', () => {
     expect(passendeRichtung('posten', 10, 10, 2, liefern([10, 11, 0]))).toBe(2);

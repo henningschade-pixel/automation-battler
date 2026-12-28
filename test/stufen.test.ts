@@ -14,10 +14,10 @@ describe('die fünf Stufen', () => {
     ]);
   });
 
-  it('erkennt jede Stufe in allen vier Drehungen', () => {
+  it('erkennt jede Stufe genau in ihrer Lage: gedreht ist eine andere Form', () => {
     STUFEN.forEach((s, i) => {
       let n = parse(s.form);
-      for (let d = 0; d < 4; d++, n = rotate(n)) expect(stufeVon(n)).toBe(i + 1);
+      for (let d = 0; d < 4; d++, n = rotate(n)) expect(stufeVon(n)).toBe(n === parse(s.form) ? i + 1 : 0);
     });
   });
 

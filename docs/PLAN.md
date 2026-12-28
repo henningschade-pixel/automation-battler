@@ -54,7 +54,7 @@ Die Tabelle unten ist der feste Satz für Tests; der Wert gilt je Stufe für jed
 | 5 | `CrCrRrRr:SoSoSoSo` | orangen Stern stapeln | + 1 Stern, Rot und Gelb | 16 |
 
 - Front und Vortex nehmen nur diese fünf Formen an, und nur bis zur erforschten Stufe. Alles andere bleibt auf dem Band stehen und bekommt ein sichtbares Warnzeichen.
-- Die Drehung der ganzen Form ist egal. Innerhalb der Form zählt sie: Ein halber Kreis bleibt in jeder Lage derselbe halbe Kreis.
+- Die Lage zählt wie in Shapez 2 (Henning, 28.12.2026): eine gedrehte Form ist eine andere, außer sie sieht gedreht genauso aus. Das gilt für Vortex, Front, Missionen und Filter.
 - Am Vortex und am Frontposten ist jede Form gleich viel wert und verdoppelt sich je Stufe: 1, 2, 4, 8, 16 (Henning, 25.12.2026); der Gegner techt mit auf und hält dagegen.
 - Hohe Stufen lohnen sich an der Front trotzdem, weil die Zahl der Frontposten begrenzt ist.
 
@@ -78,11 +78,11 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Extraktor | 1×1 auf Vorkommen | keiner | vorne | 2 s (30/min) |
 | Förderband | 1×1 | hinten und seitlich | vorne | 60 Stück/min |
 | Verteiler | 1×1 | jede Seite | reihum auf wegführende Bänder | wie Band |
-| Filter | hinten | vorne (gewählte Ware oder jede Zielform), rechts der Rest; gespiegelt links | wie Band |
+| Filter | hinten | vorne, rechts und links: je Ausgang anklickbare Waren (Standard: jede Zielform vorne), der Rest rechts, gespiegelt links | wie Band |
 | Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; erst nach dem ersten Ausbau, dann 1, 2, 3, 4 Felder (Henning, 23.12.2026) |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
 | Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 4 s (15/min) |
-| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht | 2 s (30/min) |
+| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht (gespiegelt gegen den Uhrzeigersinn) | 2 s (30/min) |
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 6 s (10/min) |
 | Färber | 2×1 | hinten links: Form, hinten rechts: Farbe (2 je Form) | vorne links | 6 s (10/min) |
 | Mischer | 2×1 | hinten links und rechts: je eine Grundfarbe | vorne links: die Mischfarbe (zweimal dieselbe bleibt) | 2 s (30/min) |
@@ -101,7 +101,9 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 
 ### Bedienung (Wunsch von Henning, nach Etappe 4)
 
-- Zerschneider, Stapler und Färber lassen sich spiegeln (`M`): das zweite Feld liegt dann links.
+- Zerschneider, Stapler und Färber lassen sich spiegeln (`M`): das zweite Feld liegt dann links. Der Rotor dreht gespiegelt andersherum.
+- An einem Ausgang richten sich nur Band und Rotor selbst aus (Henning, 28.12.2026).
+- Blaupausen (`B`): Ausschnitte speichern und wieder einsetzen, auch vorbereitet im Entwurf: eine eigene Werkbank neben der laufenden Partie, ohne Gebiet, Stufen und Gegner, mit Stück je Minute über jeder Maschine. Was in der Partie noch gesperrt ist, wird beim Einsetzen ausgelassen.
 - Beim Bandziehen setzt `C` einen Anker, Rücktaste oder rechte Taste nimmt ihn zurück. Die Vorschau zeigt Ecken schon rund.
 - Mehrfachauswahl (`V` oder Umschalt+Ziehen): kopieren (`C`), löschen (`Entf`), die Kopie drehen und spiegeln.
 

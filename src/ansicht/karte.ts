@@ -1,5 +1,5 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
-import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Texture, TilingSprite, Text } from 'pixi.js';
 import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TURM, UEBERNAHME } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
@@ -7,6 +7,7 @@ import { istFarbe } from '../sim/formen';
 import { kurveVon, muendungen, zulauf } from './bauen';
 import { Farbe, farben } from './farben';
 import { aktiv } from './design';
+import { AUSGANG_DREH, ausgaenge, Weiche, ZIELFORMEN } from '../sim/weiche';
 import { bandBild, bauBild, bodenBild, eingangBild, einlassBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
 import { drehe, Drehung, neueDrehung } from './dreher';
 import { FARBTOENE } from './texte';
@@ -15,7 +16,7 @@ import { warenTextur } from './waren';
 export const T = 32; // Weltmaß je Feld
 const MASS = T / KACHEL;
 
-export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1; filter?: number }
+export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1; filter?: number; weiche?: Weiche }
 
 export class Karte {
   app = new Application();
@@ -64,13 +65,15 @@ export class Karte {
   private tempo = 1;
   private empfangen = 0;
   private hervor = 0; // Brücke unter der Maus
+  private raten = new Container(); // Entwurf: Durchsatz über den Gebäuden
+  private ratenTexte = new Map<number, Text>();
 
   async init(host: HTMLElement) {
     await this.app.init({ resizeTo: host, background: aktiv().hintergrund, antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben, this.raten);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -305,13 +308,17 @@ export class Karte {
         this.lege(m, 'band', [e.f], e.d);
         this.gebaeude.addChild(m);
       }
-      if (b.art === 'filter' && b.filter) {
-        const f = b.felder[0];
-        this.gebaeude.addChild(this.warenSprite(b.filter, ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
-      }
+      // beim Filter steht an jedem belegten Ausgang, was dort herauskommt; die Zielformen geradeaus sind der Normalfall
+      b.weiche?.forEach((liste, i) => {
+        const wahl = liste.filter((w) => w !== ZIELFORMEN), f = b.felder[0], d = (b.dir + AUSGANG_DREH[i]) % 4;
+        wahl.slice(0, 2).forEach((w, k) => {
+          const quer = wahl.length > 1 ? (k - 0.5) * 0.34 : 0;
+          this.gebaeude.addChild(this.warenSprite(w, ((f % W) + 0.5 + DX[d] * 0.3 - DY[d] * quer) * T, (Math.floor(f / W) + 0.5 + DY[d] * 0.3 + DX[d] * quer) * T, T * 0.36));
+        });
+      });
       if (b.art === 'extraktor') {
         const f = b.felder[0];
-        this.gebaeude.addChild(this.warenSprite(this.vorkommen[f], ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
+        this.gebaeude.addChild(this.warenSprite(b.filter || this.vorkommen[f], ((f % W) + 0.5) * T, (Math.floor(f / W) + 0.5) * T, T * 0.55));
       }
     }
     this.zeichneDecks();
@@ -343,6 +350,8 @@ export class Karte {
   }
 
   private bewege() {
+    // die Zahlen bleiben auch herausgezoomt lesbar
+    for (const t of this.ratenTexte.values()) t.scale.set(Math.max(1, 0.95 / this.welt.scale.x));
     const t = performance.now() / 1000;
     const dt = Math.min(0.1, this.app.ticker.deltaMS / 1000);
     for (const { s, dreh, lauf } of this.dreher) {
@@ -447,7 +456,7 @@ export class Karte {
     if ((b.art === 'stapler' || b.art === 'faerber' || b.art === 'mischer') && b.felder[0] !== q) return false;
     if (b.art === 'verteiler') return true;
     if (b.art === 'untergrund') return !b.einstieg && b.dir === d;
-    if (b.art === 'filter' && d === (b.dir + (b.spiegel ? 3 : 1)) % 4) return true;
+    if (b.weiche) return ausgaenge(b.weiche, b.spiegel).includes((d - b.dir + 4) % 4);
     return b.dir === d;
   }
 
@@ -480,10 +489,11 @@ export class Karte {
       let x = ((f % W) + 0.5) * T, y = (Math.floor(f / W) + 0.5) * T;
       if (x < links || x > rechts || y < oben || y > unten) continue;
       const seitlich = w[i + 2] < 0;
-      const p = Math.min(1, ((seitlich ? -1 - w[i + 2] : w[i + 2]) + seit) / this.takt);
+      const zurSeite = seitlich ? (-1 - w[i + 2]) % 4 : 0;
+      const p = Math.min(1, ((seitlich ? Math.floor((-1 - w[i + 2]) / 4) : w[i + 2]) + seit) / this.takt);
       if (b.art !== 'verteiler') {
         // erste Hälfte vom Zulauf zur Mitte, zweite von der Mitte zum Ausgang
-        const d = p < 0.5 ? (this.zulaeufe.get(b.id) ?? b.dir) : seitlich ? (b.dir + (b.spiegel ? 3 : 1)) % 4 : b.dir;
+        const d = p < 0.5 ? (this.zulaeufe.get(b.id) ?? b.dir) : seitlich ? (b.dir + zurSeite) % 4 : b.dir;
         x += DX[d] * (p - 0.5) * T;
         y += DY[d] * (p - 0.5) * T;
       }
@@ -527,6 +537,28 @@ export class Karte {
     for (let i = n; i < this.deckSprites.length; i++) this.deckSprites[i].visible = false;
   }
 
+  /** Entwurf: Schild je Gebäude mit seinem Durchsatz; voll: es schafft so viel, wie es kann */
+  setzeRaten(liste: [id: number, text: string, voll: boolean][]) {
+    const da = new Set<number>();
+    for (const [id, text, voll] of liste) {
+      const b = this.bauten.get(id);
+      if (!b) continue;
+      da.add(id);
+      let t = this.ratenTexte.get(id);
+      if (!t) {
+        t = new Text({ text, style: { fontSize: 13, fontWeight: '700', fill: 0xffffff, stroke: { color: 0x0b0e12, width: 4 } } });
+        t.anchor.set(0.5, 1);
+        this.ratenTexte.set(id, t);
+        this.raten.addChild(t);
+      }
+      if (t.text !== text) t.text = text;
+      t.tint = voll ? 0x7dffa1 : 0xffd23f;
+      const xs = b.felder.map((f) => f % W), ys = b.felder.map((f) => Math.floor(f / W));
+      t.position.set(((Math.min(...xs) + Math.max(...xs) + 1) * T) / 2, Math.min(...ys) * T + T * 0.3);
+    }
+    for (const [id, t] of this.ratenTexte) if (!da.has(id)) { t.destroy(); this.ratenTexte.delete(id); }
+  }
+
   hebeHervor(id: number) {
     if (id === this.hervor) return;
     this.hervor = id;
@@ -560,7 +592,7 @@ export class Karte {
       if (!felder.length) continue;
       const kurve = q.kurve ?? 0;
       const s = new Sprite(q.art === 'band' ? this.bandTextur(kurve, this.ich) : this.bild(q.art, this.ich));
-      this.lege(s, q.art, felder, q.dir, q.spiegel && (breit === 2 || q.art === 'filter'));
+      this.lege(s, q.art, felder, q.dir, q.spiegel && (breit === 2 || q.art === 'filter' || q.art === 'rotor'));
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;
       this.oben.addChild(s);

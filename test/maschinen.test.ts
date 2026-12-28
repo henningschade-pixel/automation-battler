@@ -125,6 +125,6 @@ describe('negative Waren (drei Ebenen)', () => {
     lauf(s, 100);
     expect([a.ware, b.ware]).toEqual([0, ware]);
     s.anwenden({ t: 'place', p: 0, art: 'filter', x: 44, y: 30, dir: 0, filter: ware });
-    expect(s.bei(44, 30)!.filter).toBe(ware);
+    expect(s.bei(44, 30)!.weiche![0]).toEqual([ware]);
   });
 });

@@ -20,10 +20,13 @@ function aufbau(filter: number, spiegel = false) {
 }
 
 describe('Filter', () => {
-  it('lässt die gewählte Form in jeder Drehung durch, alles andere geht nach rechts', () => {
+  it('lässt genau die gewählte Form durch, alles andere geht nach rechts', () => {
     const a = aufbau(ZIEL);
-    a.gib(rotate(ZIEL));
-    expect([a.gerade.ware, a.rechts.ware]).toEqual([rotate(ZIEL), 0]);
+    a.gib(ZIEL);
+    expect([a.gerade.ware, a.rechts.ware]).toEqual([ZIEL, 0]);
+    const c = aufbau(ZIEL);
+    c.gib(rotate(ZIEL)); // gedreht ist eine andere Form
+    expect([c.gerade.ware, c.rechts.ware]).toEqual([0, rotate(ZIEL)]);
     const b = aufbau(ZIEL);
     b.gib(KREIS);
     expect([b.gerade.ware, b.rechts.ware]).toEqual([0, KREIS]);
@@ -62,10 +65,10 @@ describe('Filter', () => {
     const band = baue(s, 'band', 10, 10);
     band.ware = KREIS;
     s.anwenden({ t: 'place', p: 0, art: 'filter', x: 10, y: 10, dir: 0, filter: ZIEL });
-    expect([s.bei(10, 10)!.art, s.bei(10, 10)!.ware, s.bei(10, 10)!.filter]).toEqual(['filter', KREIS, ZIEL]);
+    expect([s.bei(10, 10)!.art, s.bei(10, 10)!.ware, s.bei(10, 10)!.weiche![0]]).toEqual(['filter', KREIS, [ZIEL]]);
     const vorher = s.pruefsumme();
     s.anwenden({ t: 'place', p: 0, art: 'filter', x: 10, y: 10, dir: 0, filter: KREIS });
-    expect(s.bei(10, 10)!.filter).toBe(KREIS);
+    expect(s.bei(10, 10)!.weiche).toEqual([[KREIS], [], []]);
     expect(s.pruefsumme()).not.toBe(vorher);
   });
 
@@ -74,6 +77,6 @@ describe('Filter', () => {
     s.anwenden({ t: 'place', p: 0, art: 'filter', x: 10, y: 10, dir: 0, filter: ZIEL });
     const b = s.bei(10, 10)!;
     const v = spiegle(drehe(kopiere([{ ...b, einstieg: false }])));
-    expect(v.teile[0]).toMatchObject({ art: 'filter', filter: ZIEL, spiegel: true });
+    expect(v.teile[0]).toMatchObject({ art: 'filter', weiche: [[ZIEL], [], []], spiegel: true });
   });
 });

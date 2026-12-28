@@ -1,9 +1,10 @@
 // Mehrfachauswahl: auswählen, kopieren, drehen, spiegeln. Ohne Zeichnen, damit testbar.
 import type { BauBild } from '../protokoll';
 import { GEBAEUDE } from '../config';
+import { spiegleWeiche, Weiche, ausgaenge } from '../sim/weiche';
 import { Art, gegen, istQuadrat, nachbar, richtung, W } from '../sim/raster';
 
-export interface Teil { art: Art; x: number; y: number; dir: number; spiegel: boolean; filter?: number }
+export interface Teil { art: Art; x: number; y: number; dir: number; spiegel: boolean; filter?: number; weiche?: Weiche }
 export interface Tunnel { x0: number; y0: number; x1: number; y1: number; dir: number; einDir: number }
 /** Lagen relativ zur Mitte der Auswahl */
 export interface Vorlage { teile: Teil[]; tunnel: Tunnel[] }
@@ -40,7 +41,7 @@ export function mitte(auswahl: BauBild[]): [number, number] {
 
 export function kopiere(auswahl: BauBild[]): Vorlage {
   const [mx, my] = mitte(auswahl);
-  const teile = auswahl.filter((b) => b.art !== 'untergrund').map((b) => ({ art: b.art, x: b.x - mx, y: b.y - my, dir: b.dir, spiegel: b.spiegel, ...(b.art === 'filter' ? { filter: b.filter } : {}) }));
+  const teile = auswahl.filter((b) => b.art !== 'untergrund').map((b) => ({ art: b.art, x: b.x - mx, y: b.y - my, dir: b.dir, spiegel: b.spiegel, ...(b.weiche ? { weiche: b.weiche } : {}), ...(b.art === 'extraktor' && b.filter ? { filter: b.filter } : {}) }));
   const tunnel = auswahl.filter((b) => b.art === 'untergrund' && b.einstieg).flatMap((ein) => {
     const aus = auswahl.find((b) => b.id === ein.partner);
     return aus ? [{ x0: ein.x - mx, y0: ein.y - my, x1: aus.x - mx, y1: aus.y - my, dir: aus.dir, einDir: ein.dir }] : [];
@@ -68,7 +69,12 @@ const kippe = (d: number) => (d % 2 ? d : 2 - d); // Ost und West tauschen
 
 /** Links und rechts tauschen */
 export const spiegle = (v: Vorlage): Vorlage => ({
-  teile: v.teile.map((t) => ({ ...t, x: minus(t.x + rand(t.art)), dir: kippe(t.dir), spiegel: (GEBAEUDE[t.art].breit === 2 || t.art === 'filter') && !t.spiegel })),
+  // ein Rotor in einer Kette dreht weiter wie vorher, damit dieselbe Ware herauskommt; allein kehrt er um
+  teile: v.teile.map((t) => ({
+    ...t, x: minus(t.x + rand(t.art)), dir: kippe(t.dir),
+    spiegel: t.art === 'rotor' ? (v.teile.length === 1 && !v.tunnel.length) !== t.spiegel : (GEBAEUDE[t.art].breit === 2 || t.art === 'filter') && !t.spiegel,
+    ...(t.weiche ? { weiche: spiegleWeiche(t.weiche) } : {}),
+  })),
   tunnel: v.tunnel.map((t) => ({ x0: minus(t.x0), y0: t.y0, x1: minus(t.x1), y1: t.y1, dir: kippe(t.dir), einDir: kippe(t.einDir) })),
 });
 
@@ -90,7 +96,7 @@ export const istTransport = (art: Art) => TRANSPORT.has(art);
 
 /** gibt q Ware in Richtung d weiter? */
 const gibt = (q: BauBild, d: number) =>
-  q.art === 'verteiler' || (q.art === 'untergrund' ? !q.einstieg && q.dir === d : q.dir === d || (q.art === 'filter' && d === richtung(q.dir + (q.spiegel ? 3 : 1))));
+  q.art === 'verteiler' || (q.art === 'untergrund' ? !q.einstieg && q.dir === d : q.weiche ? ausgaenge(q.weiche, q.spiegel).includes(richtung(d - q.dir)) : q.dir === d);
 /** nimmt b Ware an, die in Richtung d ankommt? */
 const nimmt = (b: BauBild, d: number) => b.art === 'verteiler' || (b.art === 'band' ? d !== gegen(b.dir) : d === b.dir);
 
