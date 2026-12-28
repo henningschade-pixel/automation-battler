@@ -373,7 +373,7 @@ function fuegeEin(x: number, y: number) {
   if (fehlt) {
     klaenge.spiele({ name: 'nein' });
     toast(`${fehlt} von ${geister.length} Teilen nicht gesetzt. ${warumNicht(teile, tunnel)}`);
-  } else if (MP?.started && !MP.host) toast(`${geister.length} Teile an den Gastgeber geschickt.`);
+  }
 }
 /** der häufigste Grund in Worten */
 function warumNicht(teile: Teil[], tunnel: { ok: boolean }[]): string {
@@ -602,7 +602,7 @@ function feldVon(e: PointerEvent): [number, number] {
 function zeiger() {
   const c = karte.app.canvas;
   c.addEventListener('contextmenu', (e) => e.preventDefault());
-  c.addEventListener('pointerdown', (e: PointerEvent) => {
+  c.addEventListener('pointerdown', (e) => {
     c.setPointerCapture(e.pointerId);
     verlauf.beginne();
     maus = feldVon(e);
@@ -1649,13 +1649,6 @@ baueLeisten();
 zeiger();
 addEventListener('keydown', taste);
 // Erst die Fläche an die gefüllten Leisten anpassen, sonst sitzt der erste Ausschnitt daneben
-// Diagnose zum offenen Fehler „Gast kann nicht einfügen“: kommt der Klick an, und bricht etwas ab?
-addEventListener('pointerdown', (e: PointerEvent) => {
-  if (!vorlage) return;
-  const t = e.target as Element;
-  toast(`Klick ${e.button} auf ${t.tagName}${t.id ? '#' + t.id : ''}, Werkzeug ${werkzeug}, Version ${__BUILD__.slice(0, 7)}`);
-}, { capture: true });
-addEventListener('error', (e) => toast(`Fehler: ${e.message} (${__BUILD__.slice(0, 7)})`));
 karte.app.resize();
 einpassen(false);
 waehle(null);
