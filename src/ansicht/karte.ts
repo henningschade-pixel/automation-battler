@@ -92,7 +92,7 @@ export class Karte {
   /** nach einem Wechsel des Designs alles Gezeichnete aus den gemerkten Abbildern neu aufbauen */
   zeichneNeu() {
     this.app.renderer.background.color = aktiv().hintergrund;
-    if (!this.vortex.length) return;
+    if (!this.loch) return;
     const [herr, wert, anspruch] = this.landDaten, sperren = this.sperrBild;
     const sperrGrafik = this.sperren.context.clone();
     const staetten = this.staetten;

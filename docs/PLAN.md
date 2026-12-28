@@ -103,7 +103,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 
 - Zerschneider, Stapler und Färber lassen sich spiegeln (`M`): das zweite Feld liegt dann links. Der Rotor dreht gespiegelt andersherum.
 - An einem Ausgang richten sich nur Band und Rotor selbst aus (Henning, 28.12.2026).
-- Blaupausen (`B`): Ausschnitte speichern und wieder einsetzen, auch vorbereitet im Entwurf: eine eigene Werkbank neben der laufenden Partie, ohne Gebiet, Stufen und Gegner, mit Stück je Minute über jeder Maschine. Was in der Partie noch gesperrt ist, wird beim Einsetzen ausgelassen.
+- Blaupausen (`B`): den ausgewählten Bereich speichern, wieder einsetzen, umbenennen und im Entwurf bearbeiten. Der Entwurf ist eine leere Werkbank neben der laufenden Partie, ohne Vortex, Zone, Stufen und Gegner, mit Stück je Minute über jeder Maschine. Was in der Partie nicht gesetzt werden kann, wird beim Einsetzen ausgelassen und mit Grund gemeldet.
 - Beim Bandziehen setzt `C` einen Anker, Rücktaste oder rechte Taste nimmt ihn zurück. Die Vorschau zeigt Ecken schon rund.
 - Mehrfachauswahl (`V` oder Umschalt+Ziehen): kopieren (`C`), löschen (`Entf`), die Kopie drehen und spiegeln.
 

@@ -33,6 +33,13 @@ export function liesBlaupausen(text: string | null): Blaupause[] {
   }
 }
 
+/** null: der Name ist leer oder gehört schon einer anderen */
+export function benenneUm(liste: Blaupause[], i: number, name: string): Blaupause[] | null {
+  const sauber = name.trim().slice(0, NAME_LAENGE);
+  if (!sauber || !liste[i] || liste.some((b, j) => j !== i && b.name === sauber)) return null;
+  return liste.map((b, j) => (j === i ? { ...b, name: sauber } : b));
+}
+
 /** neu vorn; ein vorhandener Name wird überschrieben */
 export function merke(liste: Blaupause[], name: string, vorlage: Vorlage): Blaupause[] {
   let n = 1;

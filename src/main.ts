@@ -6,9 +6,9 @@ import { AB_STUFE, FORSCHUNG, Forschung, MISSION, Sieg, STUFEN, UNTERGRUND_LAENG
 import { BILD, GROESSEN, Groesse, verlaufsBild, wert, werteBei, zahl, zeit } from './ansicht/verlaufsbild';
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeRichtung, wegUeber, zulauf, } from './ansicht/bauen';
-import { liesBlaupausen, merke, SPEICHER } from './ansicht/blaupausen';
+import { benenneUm, liesBlaupausen, merke, SPEICHER } from './ansicht/blaupausen';
 import { AUSGANG_DREH, ausgaenge, schalte, spiegleWeiche, STANDARD_WEICHE, Weiche, ZIELFORMEN } from './sim/weiche';
-import { drehe, kopiere, mitte, ohne, schneidbar, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette } from './ansicht/auswahl';
+import { drehe, kopiere, mitte, ohne, schneidbar, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, zulaufKette, Teil } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -40,7 +40,7 @@ const $ = (id: string) => document.getElementById(id)!;
 /** läuft diese Seite als Blaupausen-Entwurf im Fenster über der Partie? */
 const entwurf = location.hash === '#entwurf';
 /** was der Entwurf von der Partie übernimmt, aus der er geöffnet wurde */
-interface EntwurfLage { satz: Satz; werte: Werte; forschung: Record<Forschung, number>; formen: number[] }
+interface EntwurfLage { satz: Satz; werte: Werte; forschung: Record<Forschung, number>; formen: number[]; bearbeite?: string }
 const karte = new Karte();
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 // im Online-Spiel gehen die Eingaben des Gasts über das Netz statt an den eigenen Worker
@@ -369,6 +369,18 @@ function fuegeEin(x: number, y: number) {
     if (geister[i].ok) befehl({ t: 'place', p: ich, art, x, y, dir, spiegel, filter, weiche });
   });
   for (const { x0, y0, x1, y1, dir, einDir, ok } of tunnel) if (ok) befehl({ t: 'dig', p: ich, x0, y0, x1, y1, dir, einDir });
+  const fehlt = geister.filter((g) => !g.ok).length;
+  if (fehlt) {
+    klaenge.spiele({ name: 'nein' });
+    toast(`${fehlt} von ${geister.length} Teilen nicht gesetzt. ${warumNicht(teile, tunnel)}`);
+  }
+}
+/** der häufigste Grund in Worten */
+function warumNicht(teile: Teil[], tunnel: { ok: boolean }[]): string {
+  const gruende = teile.flatMap((t) => verbot(t.art, t.x, t.y, t.dir, t.spiegel) ?? []);
+  if (tunnel.some((t) => !t.ok)) gruende.push('Eine Brücke geht hier nicht.');
+  const zahl = (g: string) => gruende.filter((q) => q === g).length;
+  return gruende.sort((a, b) => zahl(b) - zahl(a))[0] ?? '';
 }
 const gewaehlt = () => [...auswahl].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
 /** auf Gewähltem gedrückt: ab hier hängt die Auswahl an der Maus */
@@ -382,10 +394,13 @@ function setzeAb(ziel: [number, number]) {
   const u = umzug!, wahl = [...u.ids].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
   if ((ziel[0] === u.von[0] && ziel[1] === u.von[1] && !u.gedreht) || wahl.length < u.ids.size) return void (umzug = null);
   const [mx, my] = umzugMitte(ziel);
-  if (!ablegen(u.vorlage, mx, my).geister.every((g) => g.ok)) {
+  const lage = ablegen(u.vorlage, mx, my);
+  if (!lage.geister.every((g) => g.ok)) {
+    // beim Prüfen der Gründe zählt das Verschobene noch als weg
+    const grund = warumNicht(lage.teile, lage.tunnel);
     umzug = null;
     klaenge.spiele({ name: 'nein' });
-    return toast('Hier passt nicht alles hin: die Auswahl bleibt, wo sie war.');
+    return toast(`Hier passt nicht alles hin: die Auswahl bleibt, wo sie war. ${grund}`);
   }
   const frei = ohne(bei, u.ids);
   verlauf.beginne();
@@ -434,6 +449,7 @@ function loescheAuswahl() {
 /** Hinweiszeile und Knöpfe passend zu Auswahl und Kopie */
 function zeigeAuswahl() {
   zeigeAktionen();
+  if (!$('blaupausen').hidden) zeigeBlaupausen();
   if (werkzeug === 'auswahl' || (!werkzeug && auswahl.size))
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
       : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, Strg+X schneidet aus, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
@@ -1025,28 +1041,40 @@ const blaupausen = () => liesBlaupausen(localStorage.getItem(SPEICHER));
 function speichereListe(liste: ReturnType<typeof blaupausen>) {
   localStorage.setItem(SPEICHER, JSON.stringify(liste));
 }
-/** was gespeichert würde: die Auswahl, im Entwurf ohne Auswahl alles */
-function zuMerken(): BauBild[] {
-  const wahl = gewaehlt();
-  return wahl.length || !entwurf ? wahl : [...karte.bauten.values()].filter((b) => b.p === ich && b.art !== 'vortex');
-}
+/** welcher Eintrag gerade umbenannt wird, -1 keiner */
+let umbenennen = -1;
+/** im Entwurf: die Blaupause, die gerade bearbeitet wird; ihr Name steht beim Speichern schon da */
+let bearbeitet = '';
+/** nach dem Laden zum Bearbeiten: alles wählen, was neuer ist als diese Kennung; -1: nichts */
+let waehleAb = -1;
 function oeffneBlaupausen(zu = false) {
   if (zuschaut()) return;
   $('blaupausen').hidden = zu;
   $('blaupausenknopf').classList.toggle('an', !zu);
+  umbenennen = -1;
   if (!zu) zeigeBlaupausen();
 }
 function zeigeBlaupausen() {
-  const el = $('blaupausen'), liste = blaupausen(), n = zuMerken().length;
-  const name = el.querySelector('input')?.value ?? '';
+  const el = $('blaupausen'), liste = blaupausen(), n = gewaehlt().length;
+  const name = el.querySelector<HTMLInputElement>('.neu input')?.value || bearbeitet;
   el.innerHTML = `<header><b>Blaupausen</b><button data-zu aria-label="Schließen">✕</button></header>
-    <div class="neu"><input maxlength="40" placeholder="Name" aria-label="Name der Blaupause"><button data-merken${n ? '' : ' disabled'}>${gewaehlt().length || !entwurf ? 'Auswahl' : 'Alles'} speichern</button></div>
-    ${n ? '' : `<p>${entwurf ? 'Baue etwas, dann lässt es sich speichern.' : 'Zum Speichern erst Gebäude auswählen (V), oder im Entwurf bauen.'}</p>`}
-    <ul>${liste.map((b, i) => `<li><span></span><small>${b.vorlage.teile.length + b.vorlage.tunnel.length} Teile</small><button data-nimm="${i}">Einsetzen</button><button data-weg="${i}" aria-label="Löschen">✕</button></li>`).join('')}</ul>
+    <div class="neu"><input maxlength="40" placeholder="Name" aria-label="Name der Blaupause"><button data-merken${n ? '' : ' disabled'}>Auswahl speichern</button></div>
+    ${n ? '' : '<p>Gespeichert wird nur der ausgewählte Bereich: erst mit V ein Rechteck aufziehen.</p>'}
+    <ul>${liste.map((b, i) => (i === umbenennen
+      ? `<li><input maxlength="40" aria-label="Neuer Name" data-neu><button data-ok="${i}">OK</button></li>`
+      : `<li><span></span><small>${b.vorlage.teile.length + b.vorlage.tunnel.length} Teile</small><button data-nimm="${i}">Einsetzen</button><button data-aendern="${i}">Bearbeiten</button><button data-umbenennen="${i}" aria-label="Umbenennen" title="Umbenennen">✎</button><button data-weg="${i}" aria-label="Löschen" title="Löschen">✕</button></li>`)).join('')}</ul>
     ${entwurf ? '' : '<button data-entwurf class="haupt">Entwurf öffnen</button>'}`;
   // Namen nur als Text einsetzen
-  el.querySelectorAll('li span').forEach((s, i) => (s.textContent = liste[i].name));
-  el.querySelector('input')!.value = name;
+  const namen = liste.filter((_, i) => i !== umbenennen);
+  el.querySelectorAll('li span').forEach((s, i) => (s.textContent = namen[i].name));
+  el.querySelector<HTMLInputElement>('.neu input')!.value = name;
+  const feld = el.querySelector<HTMLInputElement>('input[data-neu]');
+  if (feld) {
+    feld.value = liste[umbenennen].name;
+    feld.onkeydown = (e) => { if (e.key === 'Enter') el.querySelector<HTMLButtonElement>('[data-ok]')!.click(); };
+    feld.focus();
+    feld.select();
+  }
 }
 function klickBlaupausen(e: Event) {
   const k = (e.target as Element).closest('button');
@@ -1054,11 +1082,26 @@ function klickBlaupausen(e: Event) {
   const liste = blaupausen();
   if (k.dataset.zu !== undefined) oeffneBlaupausen(true);
   else if (k.dataset.merken !== undefined) {
-    const eingabe = $('blaupausen').querySelector('input')!;
-    speichereListe(merke(liste, eingabe.value, kopiere(zuMerken())));
-    eingabe.value = '';
+    if (!gewaehlt().length) return;
+    const eingabe = $('blaupausen').querySelector<HTMLInputElement>('.neu input')!;
+    speichereListe(merke(liste, eingabe.value, kopiere(gewaehlt())));
+    eingabe.value = bearbeitet = '';
     toast('Blaupause gespeichert.');
     zeigeBlaupausen();
+  } else if (k.dataset.umbenennen !== undefined) {
+    umbenennen = +k.dataset.umbenennen;
+    zeigeBlaupausen();
+  } else if (k.dataset.ok !== undefined) {
+    const neu = benenneUm(liste, +k.dataset.ok, $('blaupausen').querySelector<HTMLInputElement>('input[data-neu]')!.value);
+    if (!neu) return toast('Der Name ist leer oder schon vergeben.');
+    speichereListe(neu);
+    umbenennen = -1;
+    zeigeBlaupausen();
+  } else if (k.dataset.aendern !== undefined) {
+    const b = liste[+k.dataset.aendern];
+    if (!b) return;
+    if (entwurf) ladeZumBearbeiten(b.name);
+    else oeffneEntwurf(b.name);
   } else if (k.dataset.nimm !== undefined) {
     const b = liste[+k.dataset.nimm];
     if (!b) return;
@@ -1071,18 +1114,42 @@ function klickBlaupausen(e: Event) {
   } else if (k.dataset.weg !== undefined) {
     const b = liste[+k.dataset.weg];
     if (b && confirm(`Blaupause „${b.name}“ löschen?`)) speichereListe(liste.filter((q) => q.name !== b.name));
+    umbenennen = -1;
     zeigeBlaupausen();
   } else if (k.dataset.entwurf !== undefined) oeffneEntwurf();
 }
 
 /** die Funktionen, über die sich Partie und Entwurfsfenster verständigen */
-interface Bruecke { entwurfLage: EntwurfLage; schliesseEntwurf(): void; entwurfSichtbar?(an: boolean): void }
+interface Bruecke { entwurfLage: EntwurfLage; schliesseEntwurf(): void; entwurfSichtbar?(an: boolean): void; entwurfBearbeite?(name: string): void }
 const elternFenster = () => window.parent as unknown as Bruecke;
 let entwurfsBild: HTMLIFrameElement | null = null; // bleibt über das Schließen hinweg stehen, bis zur nächsten Partie
-function oeffneEntwurf() {
+/** im Entwurf: die Blaupause in die Mitte der Werkbank legen und wählen, zum Ändern und neu Speichern */
+function ladeZumBearbeiten(name: string) {
+  const b = blaupausen().find((q) => q.name === name);
+  if (!b) return;
+  const da = [...karte.bauten.values()];
+  if (da.length && !confirm(`Der jetzige Entwurf wird durch „${b.name}“ ersetzt.`)) return;
+  oeffneBlaupausen(true);
+  abbrechenAlles();
+  for (const q of da) sende({ t: 'befehl', c: { t: 'remove', p: ich, x: q.x, y: q.y } });
+  const mx = Math.floor(W / 2), my = Math.floor(H / 2);
+  for (const t of b.vorlage.teile) sende({ t: 'befehl', c: { t: 'place', p: ich, ...t, x: mx + t.x, y: my + t.y } });
+  for (const t of b.vorlage.tunnel) sende({ t: 'befehl', c: { t: 'dig', p: ich, x0: mx + t.x0, y0: my + t.y0, x1: mx + t.x1, y1: my + t.y1, dir: t.dir, einDir: t.einDir } });
+  waehleAb = Math.max(0, ...da.map((q) => q.id));
+  bearbeitet = b.name;
+  verlauf.leere();
+  einpassen(false);
+  toast('Ändern, den Bereich mit V auswählen und unter Blaupausen speichern.');
+}
+function abbrechenAlles() {
+  zug = rahmen = vorlage = umzug = null;
+  auswahl = new Set();
+  zeigeAuswahl();
+}
+function oeffneEntwurf(bearbeite = '') {
   oeffneBlaupausen(true);
   const eigenes = window as unknown as Bruecke;
-  eigenes.entwurfLage = { satz, werte, forschung: stand.forschung, formen: kartenFormen() };
+  eigenes.entwurfLage = { satz, werte, forschung: stand.forschung, formen: kartenFormen(), bearbeite };
   eigenes.schliesseEntwurf = () => {
     $('entwurfsfenster').hidden = true;
     (entwurfsBild?.contentWindow as unknown as Bruecke | null)?.entwurfSichtbar?.(false);
@@ -1094,7 +1161,11 @@ function oeffneEntwurf() {
     entwurfsBild.title = 'Blaupausen-Entwurf';
     entwurfsBild.src = `${location.pathname}#entwurf`;
     $('entwurfsfenster').append(entwurfsBild);
-  } else (entwurfsBild.contentWindow as unknown as Bruecke).entwurfSichtbar?.(true);
+  } else {
+    const drin = entwurfsBild.contentWindow as unknown as Bruecke;
+    drin.entwurfSichtbar?.(true);
+    if (bearbeite) drin.entwurfBearbeite?.(bearbeite);
+  }
   entwurfsBild.focus();
 }
 /** neue Partie, neue Formen: der alte Entwurf passt nicht mehr */
@@ -1496,12 +1567,21 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     sieger = [];
     baueZiele(m.satz);
     if (neueLage) einpassen(lasttest() || !!MP?.zuschauer);
+    const bearbeite = entwurf && elternFenster().entwurfLage.bearbeite;
+    if (bearbeite) ladeZumBearbeiten(bearbeite);
     if (ratenFaellig) zeigeRaten(true);
   }
   else if (m.t === 'bauten') {
     karte.setzeBauten(m.liste, ich);
     bautenNeu = true;
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
+    const geladen = waehleAb < 0 ? [] : m.liste.filter((b) => b.id > waehleAb);
+    if (geladen.length) {
+      waehleAb = -1;
+      auswahlWerkzeug();
+      auswahl = new Set(geladen.map((b) => b.id));
+      zeigeAuswahl();
+    }
     $('kopieren').hidden = $('loeschen').hidden = $('leeren').hidden = !auswahl.size;
     vorschau();
   }
@@ -1569,6 +1649,7 @@ if (entwurf) {
   document.body.classList.add('entwurf');
   $('werkzeuge').querySelector<HTMLElement>('[data-w="posten"]')!.parentElement!.hidden = true;
   (window as unknown as Bruecke).entwurfSichtbar = (an) => setzeTempo(an ? 1 : 0);
+  (window as unknown as Bruecke).entwurfBearbeite = ladeZumBearbeiten;
 } else mpInit({
   sieg: () => wahl.sieg,
   raten: ratenOption,
