@@ -373,7 +373,7 @@ function fuegeEin(x: number, y: number) {
   if (fehlt) {
     klaenge.spiele({ name: 'nein' });
     toast(`${fehlt} von ${geister.length} Teilen nicht gesetzt. ${warumNicht(teile, tunnel)}`);
-  }
+  } else if (MP?.started && !MP.host) toast(`${geister.length} Teile an den Gastgeber geschickt.`);
 }
 /** der häufigste Grund in Worten */
 function warumNicht(teile: Teil[], tunnel: { ok: boolean }[]): string {
