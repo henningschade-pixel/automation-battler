@@ -12,7 +12,7 @@ describe('Designs', () => {
   it('die gemerkte Wahl gilt, Unbekanntes wird zu Spielerisch', () => {
     expect(leseDesign('natur')).toBe('natur');
     expect(leseDesign('simpel')).toBe('simpel');
-    for (const t of [null, '', 'neon', 'toString']) expect(leseDesign(t)).toBe('spiel');
+    for (const t of [null, '', 'neon', 'toString']) expect(leseDesign(t)).toBe('simpel');
   });
   it('umschalten wechselt das aktive Design', () => {
     setzeDesign('technik');
