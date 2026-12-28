@@ -9,11 +9,11 @@ import { TECHNIK } from './designs/technik';
 export type { Design, DesignId };
 export const DESIGNS: readonly Design[] = [SPIEL, NATUR, HIGHTECH, TECHNIK, SIMPEL];
 
-/** gemerkte Wahl aus dem Browser; Unbekanntes wird zum ersten Design */
-export const leseDesign = (text: string | null): DesignId => (DESIGNS.find((d) => d.id === text) ?? DESIGNS[0]).id;
+/** gemerkte Wahl aus dem Browser; ohne Wahl und bei Unbekanntem gilt „Simpel“ */
+export const leseDesign = (text: string | null): DesignId => (DESIGNS.find((d) => d.id === text) ?? SIMPEL).id;
 
-let jetzt = DESIGNS[0];
+let jetzt = SIMPEL;
 export const aktiv = () => jetzt;
 export function setzeDesign(id: DesignId) {
-  jetzt = DESIGNS.find((d) => d.id === id) ?? DESIGNS[0];
+  jetzt = DESIGNS.find((d) => d.id === id) ?? SIMPEL;
 }
