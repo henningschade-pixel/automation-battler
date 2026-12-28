@@ -39,7 +39,7 @@ const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
   t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, punkte: sim.punkte, satz: sim.satz, teams: sim.teams, missionen: sim.missionen.length > 0,
-  vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
+  vortex: sim.entwurf ? [] : sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 
 /** Ringe voller Waren für den Leistungstest: gut 2.000 Bänder, alle in Bewegung */

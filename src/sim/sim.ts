@@ -205,6 +205,8 @@ export class Sim {
     this.vorkommen = opt.ohneVorkommen ? new Array<number>(W * H).fill(0) : inhalt?.vorkommen ?? vorkommenKarte(seed, this.satz, n4);
     this.ziele = stufenWaren(this.satz);
     this.missionen = (opt.missionen ?? !!opt.wechselnd) ? zieheMissionen(seed, this.satz, this.vorkommen) : [];
+    // die Werkbank für Blaupausen ist leer: kein Vortex, keine Zone
+    if (this.entwurf) return;
     this.lagen.forEach(([x, y], p) => this.setze('vortex', p, x, y, this.front(p)));
     for (let p = 0; p < n4; p++) this.gebiet.start(this.vortex(p), this.teams[p]);
   }

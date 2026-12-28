@@ -132,7 +132,7 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #filterwahl button small { color: var(--leise); }
 #filterwahl button.an small { color: inherit; }
 #filterwahl button i { font-style: normal; }
-#blaupausen { position: fixed; right: 10px; bottom: 170px; z-index: 3; width: 320px; max-width: calc(100vw - 20px); max-height: calc(100vh - 260px); overflow: auto; display: grid; gap: 8px; align-content: start; padding: 12px 14px; }
+#blaupausen { position: fixed; right: 10px; bottom: 170px; z-index: 3; width: 420px; max-width: calc(100vw - 20px); max-height: calc(100vh - 260px); overflow: auto; display: grid; gap: 8px; align-content: start; padding: 12px 14px; }
 #blaupausen[hidden], #entwurfsfenster[hidden] { display: none; }
 #blaupausen header { display: flex; justify-content: space-between; align-items: center; }
 #blaupausen header b { font: 600 16px var(--titel); }

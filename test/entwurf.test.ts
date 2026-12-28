@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { passendeRichtung } from '../src/ansicht/bauen';
 import { kopiere, spiegle } from '../src/ansicht/auswahl';
-import { liesBlaupausen, merke } from '../src/ansicht/blaupausen';
+import { benenneUm, liesBlaupausen, merke } from '../src/ansicht/blaupausen';
 import { parse, rotate } from '../src/sim/formen';
 import { feld } from '../src/sim/raster';
 import { KLASSISCH } from '../src/sim/satz';
@@ -108,3 +108,27 @@ describe('Blaupausen', () => {
   });
 });
 
+
+describe('Werkbank ohne Vortex und Zone', () => {
+  it('hat keinen Vortex, kein gefärbtes Gebiet und darf überall bauen', () => {
+    const s = werkbank();
+    expect([...s.bauten.values()]).toEqual([]);
+    expect(s.gebiet.herr.every((h) => h === 0)).toBe(true);
+    s.anwenden({ t: 'place', p: 0, art: 'band', x: 0, y: 0, dir: 0 });
+    lauf(s, 100);
+    expect(s.bauten.size).toBe(1);
+  });
+});
+
+describe('Blaupause umbenennen', () => {
+  const v = { teile: [{ art: 'band' as const, x: 0, y: 0, dir: 0, spiegel: false }], tunnel: [] };
+  const liste = merke(merke([], 'A', v), 'B', v);
+  it('ändert nur den Namen und behält den Platz in der Liste', () => {
+    expect(benenneUm(liste, 1, ' Neu ')?.map((b) => b.name)).toEqual(['B', 'Neu']);
+  });
+  it('überschreibt keine andere und nimmt keinen leeren Namen', () => {
+    expect(benenneUm(liste, 1, 'B')).toBeNull();
+    expect(benenneUm(liste, 1, '  ')).toBeNull();
+    expect(benenneUm(liste, 1, 'A')?.map((b) => b.name)).toEqual(['B', 'A']);
+  });
+});
