@@ -5,6 +5,7 @@
    gilt die Verbindung als tot (Tablets melden einen Abbruch oft nicht) und wird neu aufgebaut. Der Wächter meldet sich
    auch beim Vermittlungsserver neu an, wenn diese Anmeldung verloren ging (Bildschirmsperre, WLAN-Wechsel). */
 import Peer, { type DataConnection } from 'peerjs';
+import { auspacken, einpacken } from './draht';
 
 export interface Room {
   /** beim Gastgeber an alle Mitspieler oder nur an `an`, beim Gast an den Gastgeber */
@@ -108,7 +109,7 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
       c.on('data', (m: any) => {
         if (!gilt()) return;
         link.last = Date.now();
-        if (m && m.t && m.t !== '_p') fire(m.t, m.d, wer);
+        if (m && m.t && m.t !== '_p') fire(m.t, auspacken(m.d), wer);
       });
       c.on('close', () => {
         if (gilt()) {
@@ -191,10 +192,11 @@ export function joinRoom(code: string, host: boolean): Promise<Room> {
     };
     const room: Room = {
       emit(t, d, an) {
+        const paket = einpacken(d);
         for (const [wer, l] of links) {
           if (an !== undefined && wer !== an) continue;
           try {
-            if (l.conn.open) l.conn.send({ t, d });
+            if (l.conn.open) l.conn.send({ t, d: paket });
           } catch {}
         }
       },
