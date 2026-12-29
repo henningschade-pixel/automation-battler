@@ -550,7 +550,7 @@ export class Karte {
       const qx = ((g % W) - (f % W)) * T, qy = (Math.floor(g / W) - Math.floor(f / W)) * T;
       const p = Math.min(1, w[i + 1] + seit * w[i + 2]);
       for (const t of buehne({ art: b.art, p, spiegel: b.spiegel, ein: [w[i + 3], w[i + 4]], arbeit: [w[i + 5], w[i + 6]], raus: [w[i + 7], w[i + 8]] })) {
-        const x = x0 + t.q * qx + t.u * DX[b.dir] * T, y = y0 + t.q * qy + t.u * DY[b.dir] * T;
+        const x = x0 + t.q * qx + t.u * DX[b.dir] * T + t.x * T, y = y0 + t.q * qy + t.u * DY[b.dir] * T;
         grund.circle(x, y, (t.groesse * T) / 2 + 1).fill({ color: 0x0b0e12, alpha: 0.6 * t.alpha });
         let s = this.werkSprites[n];
         if (!s) {
@@ -567,8 +567,8 @@ export class Karte {
         s.visible = tex !== Texture.EMPTY;
         n++;
         // der Strich sitzt auf der Mitte der noch ganzen Form
-        const sx = x - t.q * qx, sy = y - t.q * qy, lx = DX[b.dir] * T * 0.36, ly = DY[b.dir] * T * 0.36;
-        if (t.schnitt > 0) oben.moveTo(sx - lx, sy - ly).lineTo(sx + lx, sy + ly).stroke({ width: 2.5, color: 0xffffff, alpha: t.schnitt });
+        const sx = x - t.q * qx - t.x * T, sy = y - t.q * qy, h = T * 0.36;
+        if (t.schnitt > 0) oben.moveTo(sx, sy - h).lineTo(sx, sy + h).stroke({ width: 2.5, color: 0xffffff, alpha: t.schnitt });
       }
     }
     for (let i = n; i < this.werkSprites.length; i++) this.werkSprites[i].visible = false;

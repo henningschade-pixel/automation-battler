@@ -76,13 +76,12 @@ export const rotate = (n: number) => fromLayers(toLayers(n).map((l) => ((l << 5)
 /** [Osthälfte, Westhälfte]; 0 = leer */
 export const cut = (n: number) => [0x003ff, 0xffc00].map((m) => fromLayers(settle(toLayers(n).map((l) => l & m))));
 /**
- * Der Zerschneider schneidet entlang seiner Laufrichtung: [linker, rechter] Ausgang bekommt die Hälfte auf seiner Seite.
- * Nach Süden gebaut sind das Ost und West wie bei cut. Gespiegelt liegt das erste Feld rechts.
+ * Der Zerschneider teilt immer in linke und rechte Hälfte der Form, gleich wie er gebaut ist: [linker, rechter] Ausgang.
+ * Gespiegelt liegt das erste Feld rechts, jede Hälfte geht weiter zu ihrer Seite hinaus.
  */
-export function schneide(n: number, dir: number, spiegel: boolean): number[] {
-  const drehe = (w: number, k: number) => { for (let i = 0; i < k % 4; i++) w = rotate(w); return w; };
-  const halb = cut(drehe(n, 5 - dir)).map((h) => (h ? drehe(h, dir + 3) : 0));
-  return spiegel ? halb.reverse() : halb;
+export function schneide(n: number, spiegel: boolean): number[] {
+  const [ost, west] = cut(n);
+  return spiegel ? [ost, west] : [west, ost];
 }
 export const stack = (bottom: number, top: number) =>
   fromLayers(settle([...toLayers(bottom), ...toLayers(top)]).slice(0, MAX_LAYERS));

@@ -13,10 +13,11 @@ export interface Teil {
   ware: number;
   q: number; // quer: 0 erstes Feld, 1 zweites
   u: number; // in Laufrichtung, in Feldern: -0.5 Rückkante, 0 Mitte, 0.5 Vorderkante
+  x: number; // zusätzlich nach rechts auf dem Bildschirm, in Feldern
   dreh: number; // Bogenmaß
   alpha: number;
   groesse: number; // in Feldern
-  schnitt: number; // Deckkraft des Schnittstrichs in Laufrichtung
+  schnitt: number; // Deckkraft des senkrechten Schnittstrichs
 }
 
 const GROSS = 0.56, KLEIN = 0.4;
@@ -30,7 +31,7 @@ const weich = (p: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 const zwischen = (a: number, b: number, t: number) => a + (b - a) * t;
-const teil = (ware: number, q: number, u: number, mehr: Partial<Teil> = {}): Teil => ({ ware, q, u, dreh: 0, alpha: 1, groesse: GROSS, schnitt: 0, ...mehr });
+const teil = (ware: number, q: number, u: number, mehr: Partial<Teil> = {}): Teil => ({ ware, q, u, x: 0, dreh: 0, alpha: 1, groesse: GROSS, schnitt: 0, ...mehr });
 
 /** von unten nach oben: später in der Liste liegt obenauf */
 export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
@@ -47,12 +48,14 @@ export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
   } else if (art === 'zerschneider') {
     if (p < REIN) teile = [teil(a, 0, u)];
     else {
-      // erst der Schnitt, dann rücken die Hälften auseinander, dann wandert die zweite auf ihr Feld
-      const luecke = 0.14 * weich(p, REIN + 0.05, 0.5);
+      // erst der Schnitt, dann rücken die Hälften auseinander, dann wandert die zweite auf ihr Feld.
+      // Geschnitten wird immer in linke und rechte Hälfte der Form; gespiegelt geht die rechte ins erste Feld.
+      const luecke = (spiegel ? -0.14 : 0.14) * weich(p, REIN + 0.05, 0.5);
       const strich = p < 0.5 ? 1 - weich(p, 0.4, 0.5) : 0;
+      const rueber = weich(p, 0.45, RAUS);
       teile = [
-        ...(neu ? [teil(neu, 0 - luecke * (1 - weich(p, RAUS, 1)), u, { schnitt: strich })] : []),
-        ...(zweite ? [teil(zweite, zwischen(luecke, 1, weich(p, 0.45, RAUS)), u)] : []),
+        ...(neu ? [teil(neu, 0, u, { x: -luecke * (1 - weich(p, RAUS, 1)), schnitt: strich })] : []),
+        ...(zweite ? [teil(zweite, rueber, u, { x: luecke * (1 - rueber), schnitt: neu ? 0 : strich })] : []),
       ];
     }
   } else if (art === 'stapler') {

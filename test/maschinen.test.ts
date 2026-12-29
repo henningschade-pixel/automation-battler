@@ -7,7 +7,7 @@ import { Bau, Sim } from '../src/sim/sim';
 import { baue, lauf, leer, quelle } from './hilfen';
 
 const FAELLE: { art: Art; ein: (string | number)[]; aus: string[] }[] = [
-  { art: 'zerschneider', ein: ['CuCuCuCu'], aus: ['links', 'rechts'] }, // Hälften hängen von der Richtung ab
+  { art: 'zerschneider', ein: ['CuCuCuCu'], aus: ['links', 'rechts'] },
   { art: 'rotor', ein: ['CuCu----'], aus: ['--CuCu--'] },
   { art: 'stapler', ein: ['CuCu----', '----RuRu'], aus: ['CuCuRuRu'] },
   { art: 'faerber', ein: ['CuCuRuRu', 1], aus: ['CrCrRrRr'] },
@@ -37,7 +37,7 @@ describe.each([0, 1, 2, 3])('Richtung %i', (d) => {
       });
       s.schritt();
     }
-    if (art === 'zerschneider') aus = schneide(parse('CuCuCuCu'), d, false).map(code);
+    if (art === 'zerschneider') aus = schneide(parse('CuCuCuCu'), false).map(code);
     // Ausgang: zwei Bänder und der Ausgangsplatz sind voll, mehr wird nicht produziert
     a.aus.forEach((strecke, i) => expect([...strecke.map((b) => b.ware), a.m.aus[i]].map((w) => (istFarbe(w) ? String(w) : code(w)))).toEqual([aus[i], aus[i], aus[i]]));
     expect(a.m.laeuft).toBe(false);
@@ -104,9 +104,9 @@ describe('Maschinen', () => {
   it('der Zerschneider erzeugt aus einer leeren Hälfte nichts', () => {
     const s = leer();
     const m = baue(s, 'zerschneider', 40, 30, 0);
-    m.ein[0] = parse('Cu----Cu'); // nach Osten gebaut: alles liegt links
+    m.ein[0] = parse('CuCu----'); // alles liegt in der rechten Hälfte
     lauf(s, 82);
-    expect(m.aus.map(code)).toEqual(['Cu----Cu', '']);
+    expect(m.aus.map(code)).toEqual(['', 'CuCu----']);
   });
 
   it.each([[0, 30], [1, 37.5], [2, 45], [3, 52.5], [4, 60]])('Tempostufe %i: Extraktor liefert %f je Minute', (stufe, jeMinute) => {

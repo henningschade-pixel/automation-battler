@@ -27,23 +27,26 @@ const ein = (y: number, zutat: Zutat) => ({ x: 0, y, dir: 0, zutat });
 
 /**
  * Ein Stück (Hälfte) auf die Vorstufe: Die Vorstufe läuft oben in den linken Eingang des Staplers (unten im Stapel),
- * darunter wird die Form bei Bedarf gefärbt, zerschnitten und bei Bedarf gedreht. Für die Westhälfte ist der
- * Zerschneider gespiegelt, dann kommt sie auf derselben Zeile heraus wie sonst die Osthälfte.
+ * darunter wird die Form bei Bedarf gefärbt, zerschnitten und bei Bedarf gedreht. Nach Osten gebaut gibt der
+ * Zerschneider oben die linke (West-)Hälfte ab, unten die rechte: die muss eine Zeile wieder hinauf.
  */
 function haelfte(seite: 'ost' | 'west' | 'sued', farbig: boolean): Bauplan {
-  const w = seite === 'west', zeile = w ? 2 : 1; // Zeile, auf der die Form ankommt
   const x = farbig ? 2 : 1; // Spalte des Zerschneiders
-  const ende = x + (seite === 'sued' ? 3 : 2); // Spalte des Staplers
-  const teile = [t('zerschneider', x, zeile, 0, w), t('muell', x + 1, 2), band(x + 1, 1), t('stapler', ende, 0), t('verteiler', ende + 1, 0), band(0, zeile)];
+  const ende = x + (seite === 'west' ? 2 : 3); // Spalte des Staplers
+  const teile = [t('zerschneider', x, 1), t('stapler', ende, 0), t('verteiler', ende + 1, 0), band(0, 1)];
+  if (seite === 'west') teile.push(band(x + 1, 1), t('muell', x + 1, 2));
+  else {
+    // der Weg hinauf; für die Südhälfte steht darin der Rotor
+    teile.push(t('muell', x + 1, 1), seite === 'sued' ? t('rotor', x + 1, 2) : band(x + 1, 2), band(x + 2, 2, 3), band(x + 2, 1));
+  }
   // die Farbe kommt immer in der untersten Zeile an: dort hängt auf Stufe 5 der Mischer (mitMischer)
   for (let i = 0; i < ende; i++) teile.push(band(i, 0));
-  if (seite === 'sued') teile.push(t('rotor', x + 2, 1));
-  const eingaenge = [ein(0, 'vorstufe'), ein(zeile, 'form')];
+  const eingaenge = [ein(0, 'vorstufe'), ein(1, 'form')];
   if (farbig) {
-    teile.push(t('faerber', 1, zeile), band(0, zeile + 1));
-    eingaenge.push(ein(zeile + 1, 'farbe'));
+    teile.push(t('faerber', 1, 1), band(0, 2));
+    eingaenge.push(ein(2, 'farbe'));
   }
-  return { breit: ende + 2, hoch: farbig && w ? 4 : 3, teile, bruecken: [], eingaenge, ausgang: { x: ende + 1, y: 0 } };
+  return { breit: ende + 2, hoch: 3, teile, bruecken: [], eingaenge, ausgang: { x: ende + 1, y: 0 } };
 }
 
 /** n Rotoren ab Spalte x in der Zeile der Form, mindestens ein Feld; liefert die Spalte dahinter */
@@ -60,10 +63,10 @@ function aufsetzen(teile: Teil[], ende: number): Bauplan {
   return { breit: ende + 2, hoch, teile, bruecken: [], eingaenge: [ein(0, 'vorstufe'), ein(1, 'form')], ausgang: { x: ende + 1, y: 0 } };
 }
 
-/** Viertel an Lage k: zweimal zerschneiden, dann drehen (aus dem Zerschneider kommt es an Lage 1) */
+/** Viertel an Lage k: zweimal die linke Hälfte nehmen und dazwischen drehen (es kommt an Lage 3 heraus), dann drehen */
 function viertelEcke(k: number): Bauplan {
   const teile = [t('zerschneider', 1, 1), t('muell', 2, 2), t('rotor', 2, 1), t('zerschneider', 3, 1), t('muell', 4, 2)];
-  return aufsetzen(teile, dreher(teile, 4, (k + 3) % 4));
+  return aufsetzen(teile, dreher(teile, 4, (k + 1) % 4));
 }
 
 /** Dreiviertel: die rechte Hälfte drehen und noch einmal zerschneiden, ihr Viertel auf die linke Hälfte stapeln */
@@ -72,7 +75,7 @@ function dreiviertel(n: number): Bauplan {
     t('zerschneider', 1, 1), band(2, 1), band(3, 1), band(4, 1), band(5, 1),
     t('rotor', 2, 2), t('zerschneider', 3, 2), t('muell', 4, 2), band(4, 3), band(5, 3, 3), band(5, 2), t('stapler', 6, 1),
   ];
-  return aufsetzen(teile, dreher(teile, 7, n));
+  return aufsetzen(teile, dreher(teile, 7, (n + 2) % 4));
 }
 
 export const BAUPLAENE: Record<Bauart, Bauplan> = {
@@ -88,16 +91,16 @@ export const BAUPLAENE: Record<Bauart, Bauplan> = {
   halb: {
     breit: 3, hoch: 2,
     bruecken: [],
-    teile: [band(0, 0), t('zerschneider', 1, 0), t('muell', 2, 1), t('verteiler', 2, 0)],
+    teile: [band(0, 0), t('zerschneider', 1, 0), t('muell', 2, 0), t('verteiler', 2, 1)],
     eingaenge: [ein(0, 'vorstufe')],
-    ausgang: { x: 2, y: 0 },
+    ausgang: { x: 2, y: 1 },
   },
   viertel: {
     breit: 5, hoch: 2,
     bruecken: [],
-    teile: [band(0, 0), t('zerschneider', 1, 0), t('muell', 2, 1), t('rotor', 2, 0), t('zerschneider', 3, 0), t('muell', 4, 1), t('verteiler', 4, 0)],
+    teile: [band(0, 0), t('zerschneider', 1, 0), t('muell', 2, 0), t('rotor', 2, 1), t('zerschneider', 3, 1, 0, true), t('muell', 4, 0), t('verteiler', 4, 1)],
     eingaenge: [ein(0, 'vorstufe')],
-    ausgang: { x: 4, y: 0 },
+    ausgang: { x: 4, y: 1 },
   },
   faerben: {
     breit: 3, hoch: 2,
@@ -182,9 +185,9 @@ function block(k: Knoten): Block {
       for (let i = 0; i < k.n; i++) teile.push(t('rotor', x + i, y));
       return { ...a, breit: x + k.n };
     }
-    // die Osthälfte kommt in der Zeile heraus, die Westhälfte darunter: die andere geht in den Müll
-    teile.push(t('zerschneider', x, y), t('muell', x + 1, y + 1 - k.haelfte), band(x + 1, y + k.haelfte));
-    return { ...a, breit: x + 2, hoch: Math.max(a.hoch, y + 2), zeile: y + k.haelfte };
+    // die Westhälfte kommt in der Zeile heraus, die Osthälfte darunter: die andere geht in den Müll
+    teile.push(t('zerschneider', x, y), t('muell', x + 1, y + k.haelfte), band(x + 1, y + 1 - k.haelfte));
+    return { ...a, breit: x + 2, hoch: Math.max(a.hoch, y + 2), zeile: y + 1 - k.haelfte };
   }
   const a = block(k.a), b = block(k.b);
   const unten = a.hoch + 1, y = a.zeile, x = Math.max(a.breit, b.breit), yb = unten + b.zeile;
@@ -353,7 +356,7 @@ export function parallel(p: Bauplan, k: number): Bauplan {
       }
     }
   });
-  const ende = 2 + (k - 1) * h;
+  const ende = 2 + (k - 1) * h + p.ausgang.y;
   for (let y = 1; y < ende; y++) teile.push(band(rechts, y, 1));
   teile.push(t('verteiler', rechts, ende));
   return {
@@ -364,13 +367,6 @@ export function parallel(p: Bauplan, k: number): Bauplan {
     ausgang: { x: rechts, y: ende },
   };
 }
-
-/**
- * Die Grundrisse rechnen am Zerschneider mit „erstes Feld Osthälfte, zweites Westhälfte“ (cut). Das liefert er nach
- * Süden gebaut, gespiegelt nach Norden. Andere Drehungen eines Plans mit Zerschneider gäben andere Teile.
- */
-export const passtGedreht = (p: Bauplan, n: number): boolean =>
-  p.teile.every((q) => q.art !== 'zerschneider' || (q.dir + n) % 4 === (q.spiegel ? 3 : 1));
 
 /** n Vierteldrehungen im Uhrzeigersinn, danach wieder an (0, 0) geschoben */
 export function gedreht(p: Bauplan, n: number): Bauplan {

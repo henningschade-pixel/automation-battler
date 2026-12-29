@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AB_STUFE, BAND_TICKS, FARBE, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
-import { gedreht, passtGedreht, rezeptPlan, rezeptWare } from '../src/sim/bauplan';
+import { gedreht, rezeptPlan, rezeptWare } from '../src/sim/bauplan';
 import { REZEPTE } from '../src/sim/rezepte';
 import { rezepte } from './rezeptsuche';
 import { DX, DY } from '../src/sim/raster';
@@ -31,11 +31,9 @@ describe('Missionen', () => {
   });
 
   /** baut den Grundriss eines Rezepts mit einem Extraktor vor jedem Eingang und gibt zurück, was herauskommt */
-  function liefert(rezept: string) {
-    // wie die KI: mit Zerschneider nur in der Drehung, in der die Teile stimmen
-    const roh = rezeptPlan(rezept, NAH, GELB), n = [0, 1, 2, 3].find((k) => passtGedreht(roh, k))!;
-    const s = leer(), p = gedreht(roh, n), ax = 30, ay = 20;
-    for (const q of p.teile) s.anwenden({ t: 'place', p: 0, art: q.art, x: ax + q.x, y: ay + q.y, dir: q.dir });
+  function liefert(rezept: string, n = 0) {
+    const s = leer(), p = gedreht(rezeptPlan(rezept, NAH, GELB), n), ax = 30, ay = 20;
+    for (const q of p.teile) s.anwenden({ t: 'place', p: 0, art: q.art, x: ax + q.x, y: ay + q.y, dir: q.dir, spiegel: q.spiegel });
     for (const e of p.eingaenge) quelle(s, e.ware!, ax + e.x - DX[n], ay + e.y - DY[n], n);
     const ende = baue(s, 'band', ax + p.ausgang.x + DX[n], ay + p.ausgang.y + DY[n], n);
     lauf(s, 1500);
@@ -45,8 +43,8 @@ describe('Missionen', () => {
   it('der Grundriss der KI liefert für die Rezepte die berechnete Form', { timeout: 120000 }, () => {
     // jedes siebte: die ganze Tabelle dauert für jeden Lauf zu lange
     for (const [stufe, liste] of Object.entries(REZEPTE))
-      liste.split(' ').filter((_, i) => i % 7 === 0).forEach((r) => {
-        expect(code(liefert(r)), `${stufe}: ${r}`).toBe(code(rezeptWare(r, NAH, GELB)));
+      liste.split(' ').filter((_, i) => i % 7 === 0).forEach((r, i) => {
+        expect(code(liefert(r, i % 4)), `${stufe}: ${r}`).toBe(code(rezeptWare(r, NAH, GELB)));
         for (const t of rezeptPlan(r, NAH, GELB).teile) expect(AB_STUFE[t.art] ?? 1, r).toBeLessThanOrEqual(+stufe);
       });
   });
