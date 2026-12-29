@@ -93,7 +93,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 
 Das Verhalten der Maschinen folgt dem Vorbild:
 
-- **[Zerschneider](https://shapez2.wiki.gg/wiki/Cutting)****:** Er schneidet entlang seiner Laufrichtung, die linke Hälfte geht links hinaus, die rechte rechts (Henning, 29.12.2026). `cut` in der Formenrechnung ist der Fall „nach Süden gebaut“. Ist ein Ausgang voll, steht die Maschine. Eine leere Hälfte erzeugt keine Ware.
+- **[Zerschneider](https://shapez2.wiki.gg/wiki/Cutting)****:** Er teilt wie im Vorbild immer in linke und rechte Hälfte der Form, egal wie er gedreht ist: die linke geht am linken Ausgang hinaus, die rechte am rechten (in Blickrichtung; Henning, 29.12.2026). Ist ein Ausgang voll, steht die Maschine. Eine leere Hälfte erzeugt keine Ware.
 - **[Rotor](https://shapez2.wiki.gg/wiki/Rotator)****:** Es gibt nur eine Variante. Für 180° setzt man zwei hintereinander.
 - **[Stapler](https://shapez2.wiki.gg/wiki/Stacker)****:** Die obere Form fällt so weit wie möglich. Zwei passende Hälften werden so zu einer Ebene. Ebenen über der dritten verfallen.
 - **[Färber](https://shapez2.wiki.gg/wiki/Painter)****:** Er färbt nur die oberste Ebene.

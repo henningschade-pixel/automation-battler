@@ -23,8 +23,8 @@ describe('Spiegeln', () => {
     baue(s, 'band', 5, 5);
     baue(s, 'band', 5, 4);
     lauf(s, 200);
-    expect(code(s.bei(5, 5)!.ware)).toBe('--CuRu--');
-    expect(code(s.bei(5, 4)!.ware)).toBe('Cu----Ru');
+    expect(code(s.bei(5, 5)!.ware)).toBe('CuCu----');
+    expect(code(s.bei(5, 4)!.ware)).toBe('----RuRu');
   });
 
   it('der gespiegelte Stapler nimmt die obere Form links an', () => {
@@ -106,7 +106,7 @@ describe('Mehrfachauswahl', () => {
     setze(s, v, 20, 20);
     lauf(s, 200);
     const band = [...s.bauten.values()].slice(n).find((b) => b.art === 'band')!;
-    expect(code(band.ware)).toBe('Cu----Cu');
+    expect(code(band.ware)).toBe('CuCu----'); // gespiegelt: das erste Feld liegt rechts
     expect(lage(s, n)).toHaveLength(3);
   });
 });

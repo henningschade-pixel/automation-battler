@@ -20,7 +20,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   untergrund: 'Führt über Bänder und Gebäude hinweg: beim Bandziehen hebt E an, Q setzt ab. Der Anfang nimmt nur von hinten an. Beide Enden lassen sich direkt auf ein Band setzen. Die Länge ist begrenzt und im Vortex ausbaubar.',
   muell: 'Vernichtet alles, von jeder Seite.',
   filter: 'Anklicken und wählen, was durchlaufen soll: das geht geradeaus, alles andere zur Seite (rechts, mit M links). Lässt sich direkt auf ein Band setzen.',
-  zerschneider: 'Schneidet in Laufrichtung: die linke Hälfte geht links hinaus, die rechte rechts.',
+  zerschneider: 'Teilt jede Form in linke und rechte Hälfte, egal wie er gedreht ist: die linke geht am linken Ausgang hinaus, die rechte am rechten.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn, gespiegelt (M) gegen den Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
   faerber: 'Links die Form (Schild mit Scheibe), rechts die Farbe (Schild mit Tropfen): färbt die oberste Ebene.',
@@ -56,18 +56,18 @@ export function rezepte(satz: Satz): string[] {
     const typ = formen[form ?? 0], farbe = FARBWORT[stufenFarbe(satz, i + 1)], ganz = GANZ[typ], halb = HALB[typ];
     const vor = `Stufe ${i}`;
     if (bau === 'roh') return `${ganz} fördern und so liefern, wie ${typ === 'R' ? 'es' : 'er'} aus dem Vorkommen kommt.`;
-    if (bau === 'halb') return `${vor} in den Zerschneider. Die linke Ausgabe ist Stufe ${i + 1}, die rechte in den Müll.`;
-    if (bau === 'viertel') return `${vor} zerschneiden, die linke Ausgabe einmal drehen und noch einmal zerschneiden. Die linke Ausgabe ist Stufe ${i + 1}.`;
+    if (bau === 'halb') return `${vor} in den Zerschneider. Die rechte Ausgabe ist Stufe ${i + 1}, die linke in den Müll.`;
+    if (bau === 'viertel') return `${vor} zerschneiden, die rechte Ausgabe einmal drehen und noch einmal zerschneiden. Die rechte Ausgabe ist Stufe ${i + 1}.`;
     if (bau === 'faerben') return `${vor} in den Färber (links), Farbe ${farbe} rechts.`;
     const mal = (n: number) => (n ? `, dann ${['', 'einmal', 'zweimal', 'dreimal'][n]} drehen` : '');
     if (bau.startsWith('eck'))
-      return `Ein Viertel schneiden (${ganz}: zerschneiden, linke Ausgabe drehen, noch einmal zerschneiden)${mal((+bau[3] + 3) % 4)}. Im Stapler: ${vor} links, das Viertel rechts.`;
+      return `Ein Viertel schneiden (${ganz}: zerschneiden, linke Ausgabe drehen, noch einmal zerschneiden, linke Ausgabe)${mal((+bau[3] + 1) % 4)}. Im Stapler: ${vor} links, das Viertel rechts.`;
     if (bau.startsWith('drei'))
-      return `Dreiviertel bauen (${ganz} zerschneiden; rechte Hälfte drehen, zerschneiden, die rechte Ausgabe im Stapler auf die linke Hälfte)${mal(+bau[4])}. Im Stapler: ${vor} links, das Dreiviertel rechts.`;
+      return `Dreiviertel bauen (${ganz} zerschneiden; rechte Hälfte drehen, zerschneiden, die rechte Ausgabe im Stapler auf die linke Hälfte)${mal((+bau[4] + 2) % 4)}. Im Stapler: ${vor} links, das Dreiviertel rechts.`;
     const faerben = bau.endsWith('Farbig');
     const stueck = bau.replace('Farbig', '') as Stueck;
     if (stueck === 'ganz') return faerben ? `${ganz} ${farbe} färben. Im Stapler: ${vor} links, die gefärbte Form rechts.` : `Im Stapler: ${vor} links, ${ganz} rechts.`;
-    const schritte = [`${halb[0].toUpperCase()}${halb.slice(1)} schneiden (${stueck === 'west' ? 'rechte' : 'linke'} Ausgabe)`, faerben && `${farbe} färben`, stueck === 'sued' && 'einmal drehen'].filter(Boolean);
+    const schritte = [`${halb[0].toUpperCase()}${halb.slice(1)} schneiden (${stueck === 'west' ? 'linke' : 'rechte'} Ausgabe)`, faerben && `${farbe} färben`, stueck === 'sued' && 'einmal drehen'].filter(Boolean);
     return `${schritte.join(', ')}. Im Stapler: ${vor} links, die Hälfte rechts.`;
   }
 }

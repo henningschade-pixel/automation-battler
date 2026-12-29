@@ -13,19 +13,14 @@ describe('Zerschneiden', () => {
   ])('%s', (form, ost, west) => expect(codes(cut(parse(form)))).toEqual([ost, west]));
 });
 
-// Henning, 29.12.2026: der Zerschneider schneidet entlang seiner Laufrichtung, jede Hälfte geht zu ihrem Ausgang
-describe('Zerschneiden folgt dem Gebäude', () => {
-  // [linker Anschluss in Laufrichtung, rechter]; Viertel: NO, SO, SW, NW
-  it.each([
-    [0, 'Cu----Su', '--RuRu--'], // nach Osten: oben, unten
-    [1, 'CuRu----', '----RuSu'], // nach Süden: Osten, Westen
-    [2, '--RuRu--', 'Cu----Su'], // nach Westen: unten, oben
-    [3, '----RuSu', 'CuRu----'], // nach Norden: Westen, Osten
-  ])('Richtung %i', (dir, links, rechts) => {
+// Henning, 29.12.2026: wie in Shapez immer in linke und rechte Hälfte der Form, egal wie der Zerschneider gebaut ist
+describe('Zerschneiden hängt nicht vom Gebäude ab', () => {
+  // Viertel: NO, SO, SW, NW
+  it('der linke Anschluss bekommt die linke Hälfte, der rechte die rechte', () => {
     const w = parse('CuRuRuSu');
-    expect(codes(schneide(w, dir, false))).toEqual([links, rechts]);
-    // gespiegelt liegt das erste Feld rechts
-    expect(codes(schneide(w, dir, true))).toEqual([rechts, links]);
+    expect(codes(schneide(w, false))).toEqual(['----RuSu', 'CuRu----']);
+    // gespiegelt liegt das erste Feld rechts: jede Hälfte geht weiter zu ihrer Seite hinaus
+    expect(codes(schneide(w, true))).toEqual(['CuRu----', '----RuSu']);
   });
 });
 

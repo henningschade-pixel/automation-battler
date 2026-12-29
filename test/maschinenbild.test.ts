@@ -27,9 +27,14 @@ describe('Maschinen zeigen, was passiert', () => {
 
   it('Zerschneider: eine Form rein, auseinander, an beiden Ausgängen raus', () => {
     const [ost, west] = cut(kreis);
-    expect(szene('zerschneider', 0.1, [kreis, 0], [ost, west]).map((t) => t.ware)).toEqual([kreis]);
-    const ende = szene('zerschneider', 1, [kreis, 0], [ost, west]);
-    expect([von(ende, ost).q, von(ende, west).q, von(ende, ost).u, von(ende, west).u]).toEqual([0, 1, 0.5, 0.5]);
+    expect(szene('zerschneider', 0.1, [kreis, 0], [west, ost]).map((t) => t.ware)).toEqual([kreis]);
+    const ende = szene('zerschneider', 1, [kreis, 0], [west, ost]);
+    expect([von(ende, west).q, von(ende, ost).q, von(ende, west).u, von(ende, ost).u]).toEqual([0, 1, 0.5, 0.5]);
+    // der Schnitt trennt links und rechts auf dem Bildschirm, gleich wie die Maschine steht
+    const mitte = szene('zerschneider', 0.42, [kreis, 0], [west, ost]);
+    expect(von(mitte, west).x).toBeLessThan(0);
+    const gespiegelt = szene('zerschneider', 0.42, [kreis, 0], [ost, west], { spiegel: true });
+    expect(von(gespiegelt, west).x).toBeLessThan(0);
   });
 
   it('Rotor: dreht sichtbar um 90 Grad, gespiegelt andersherum', () => {

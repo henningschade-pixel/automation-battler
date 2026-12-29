@@ -41,14 +41,14 @@ export function weg(s: Sim, punkte: [number, number][], rueckwaerts = false) {
 
 /** Vollständige Fabrik für Stufe 5, Lieferung in den Vortex von Seite 0 */
 export function fabrikStufe5(s: Sim) {
-  // nach Osten gebaut liefert der Zerschneider oben und unten: je ein Rotor dreht das Stück auf seine Seite
-  // halber Kreis (Osthälfte), die andere Hälfte in den Müll
+  // nach Osten gebaut liefert der Zerschneider oben die linke, unten die rechte Hälfte: zwei Rotoren drehen sie um
+  // halber Kreis (rechte Hälfte), die andere in den Müll
   quelle(s, 'CuCuCuCu', 20, 4); baue(s, 'zerschneider', 21, 4); baue(s, 'muell', 22, 5);
-  // halbes Quadrat (Westhälfte)
+  // halbes Quadrat (linke Hälfte)
   quelle(s, 'RuRuRuRu', 20, 7); baue(s, 'zerschneider', 21, 7); baue(s, 'muell', 22, 7);
   baue(s, 'stapler', 25, 4);
-  baue(s, 'rotor', 22, 4); weg(s, [[23, 4], [25, 4]]);
-  baue(s, 'rotor', 22, 8); weg(s, [[23, 8], [24, 8], [24, 5], [25, 5]]);
+  baue(s, 'rotor', 22, 4); baue(s, 'rotor', 23, 4); weg(s, [[24, 4], [25, 4]]);
+  baue(s, 'rotor', 22, 8); baue(s, 'rotor', 23, 8); weg(s, [[24, 8], [24, 5], [25, 5]]);
   // rot färben
   baue(s, 'faerber', 28, 4); weg(s, [[26, 4], [28, 4]]); quelle(s, FARBE.rot, 27, 5);
   // orangener Stern aus Rot und Gelb
