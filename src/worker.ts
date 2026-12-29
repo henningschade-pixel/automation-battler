@@ -7,6 +7,7 @@ import { parse } from './sim/formen';
 import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
 import type { Landkarte } from './sim/landkarte';
+import { werkeBild } from './sim/maschinen';
 import { H, nachbar, richtung, W } from './sim/raster';
 import { Sim } from './sim/sim';
 import type { RatenOption } from './sim/werte';
@@ -157,7 +158,7 @@ function melde() {
   const s = sim.seiten[ich];
   if (sim.sieger >= 0) auswertung ??= werteAus();
   sende({
-    t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
+    t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), werke: new Float64Array(werkeBild(sim)), takt: BAND_TICKS[s.forschung.band], unterwegs,
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
     herr: sim.gebiet.herr, wert: sim.gebiet.wert, anspruch: sim.gebiet.anspruch, lebt: sim.lebt, sperre: sim.sperre, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
     auftrag: sim.auftrag && { nr: sim.auftrag.nr, stufe: sim.auftrag.stufe, ware: sim.auftrag.ware, rest: sim.auftrag.bis - sim.tick, stand: [...sim.auftrag.stand] },
