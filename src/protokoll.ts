@@ -89,7 +89,7 @@ export type VonWorker =
       t: 'stand';
       tick: number;
       tempo: number;
-      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld; negativ: verlässt den Filter zur Seite, -1 - (4 * Ticks + Drehung)
+      waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld; negativ: verlässt den Filter zur Seite, -1 - (4 * Ticks + Drehung); Verteiler: -1 - (16 * Ticks + 4 * Laufrichtung beim Ankommen + Ausgangsrichtung)
       /** Maschinen mit Inhalt, je neun: ID, Fortschritt (0 bis 1), Fortschritt je Tick, Eingang links, rechts, in Arbeit links, rechts, heraus links, rechts */
       werke: Float64Array;
       verschluckt: number[]; // seit dem letzten Abbild in Müll und Vortex gefallen, je drei: Feld, Laufrichtung, Ware

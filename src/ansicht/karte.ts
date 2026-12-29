@@ -19,6 +19,14 @@ const MASS = T / KACHEL;
 
 export interface Geist { art: BauBild['art']; x: number; y: number; dir: number; ok: boolean; einstieg?: boolean; spiegel?: boolean; kurve?: -1 | 0 | 1; filter?: number; weiche?: Weiche }
 
+/** die Zahl aus dem Abbild: Ticks auf dem Feld und, wo nötig, Zulauf- und Ausgangsrichtung (protokoll.ts) */
+function lauf(b: BauBild, n: number): { alter: number; zu?: number; ab?: number } {
+  if (n >= 0) return { alter: n };
+  const z = -1 - n;
+  if (b.art === 'verteiler') return { alter: Math.floor(z / 16), zu: Math.floor(z / 4) % 4, ab: z % 4 };
+  return { alter: Math.floor(z / 4), ab: (b.dir + (z % 4)) % 4 }; // Filter: die Seite zählt ab seiner Richtung
+}
+
 export class Karte {
   app = new Application();
   welt = new Container();
@@ -57,7 +65,7 @@ export class Karte {
   private werke: Float64Array = new Float64Array(0);
   private warenEbene = new Container();
   // was gerade in Müll oder Vortex fällt: von (x, y) relativ zur Mitte (mx, my), t läuft von 0 bis 1
-  private stuerze: { s: Sprite; ware: number; mx: number; my: number; x: number; y: number; dreht: boolean; t: number; dauer: number }[] = [];
+  private stuerze: { s: Sprite; ware: number; mx: number; my: number; x: number; y: number; t: number; dauer: number }[] = [];
   private sturzEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
   private deckWaren = new Container();
@@ -507,7 +515,7 @@ export class Karte {
     s.anchor.set(0.5);
     s.visible = false;
     this.sturzEbene.addChild(s);
-    this.stuerze.push({ s, ware, mx, my, x: x - mx, y: y - my, dreht: !vortex, t: 0, dauer: vortex ? 900 : 550 });
+    this.stuerze.push({ s, ware, mx, my, x: x - mx, y: y - my, t: 0, dauer: vortex ? 900 : 550 });
   }
 
   private zeichneStuerze() {
@@ -520,7 +528,6 @@ export class Karte {
       q.s.texture = tex;
       q.s.width = q.s.height = T * 0.62 * o.anteil;
       q.s.position.set(q.mx + o.x, q.my + o.y);
-      q.s.rotation = q.dreht ? q.t * q.t * 5 : 0; // in den Müll trudelnd, in den Vortex gerade
       q.s.alpha = o.alpha;
       q.s.visible = tex !== Texture.EMPTY;
       return true;
@@ -589,15 +596,12 @@ export class Karte {
       const f = b.felder[0];
       let x = ((f % W) + 0.5) * T, y = (Math.floor(f / W) + 0.5) * T;
       if (x < links || x > rechts || y < oben || y > unten) continue;
-      const seitlich = w[i + 2] < 0;
-      const zurSeite = seitlich ? (-1 - w[i + 2]) % 4 : 0;
-      const p = Math.min(1, ((seitlich ? Math.floor((-1 - w[i + 2]) / 4) : w[i + 2]) + seit) / this.takt);
-      if (b.art !== 'verteiler') {
-        // erste Hälfte vom Zulauf zur Mitte, zweite von der Mitte zum Ausgang
-        const d = p < 0.5 ? (this.zulaeufe.get(b.id) ?? b.dir) : seitlich ? (b.dir + zurSeite) % 4 : b.dir;
-        x += DX[d] * (p - 0.5) * T;
-        y += DY[d] * (p - 0.5) * T;
-      }
+      const { alter, zu, ab } = lauf(b, w[i + 2]);
+      const p = Math.min(1, (alter + seit) / this.takt);
+      // erste Hälfte vom Zulauf zur Mitte, zweite von der Mitte zum Ausgang
+      const d = p < 0.5 ? (zu ?? this.zulaeufe.get(b.id) ?? b.dir) : (ab ?? b.dir);
+      x += DX[d] * (p - 0.5) * T;
+      y += DY[d] * (p - 0.5) * T;
       let s = this.warenSprites[n];
       if (!s) {
         s = this.warenSprites[n] = new Sprite();

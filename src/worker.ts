@@ -8,6 +8,7 @@ import { KI } from './sim/ki';
 import { istMaschine, lage } from './sim/lage';
 import type { Landkarte } from './sim/landkarte';
 import { werkeBild } from './sim/maschinen';
+import { zielSeite } from './sim/transport';
 import { H, nachbar, richtung, W } from './sim/raster';
 import { Sim } from './sim/sim';
 import type { RatenOption } from './sim/werte';
@@ -144,7 +145,8 @@ function melde() {
     if (b.ware) {
       // verlässt die Ware den Filter zur Seite, steht die Seite (1 rechts, 3 links) mit in der Zahl
       const seite = b.art === 'filter' ? richtung(sim.ausgang(b, b.ware) - b.dir) : 0;
-      waren.push(b.id, b.ware, seite ? -1 - (4 * b.alter + seite) : b.alter);
+      // beim Verteiler stehen Lauf- und Ausgangsrichtung mit in der Zahl
+      waren.push(b.id, b.ware, b.art === 'verteiler' ? -1 - (16 * b.alter + 4 * b.her + zielSeite(sim, b)) : seite ? -1 - (4 * b.alter + seite) : b.alter);
     }
     if (istMaschine(b.art) || (b.art === 'posten' && b.p === ich)) lagen.push([b.id, lage(b)]);
   }
