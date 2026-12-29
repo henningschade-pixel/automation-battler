@@ -19,7 +19,7 @@ import { baueMenue, leseModus, leseSieg, Wahl } from './ansicht/menue';
 import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS, PUNKT_HINWEIS } from './ansicht/texte';
 import { explosionsBild, teileListe, warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
-import { meinName, MP, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm } from './net/mp';
+import { meinName, MP, mpAntwort, mpHalt, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm, type TempoFrage } from './net/mp';
 import { UNENTSCHIEDEN } from './sim/sim';
 import { zeichneLobby } from './ansicht/lobby';
 import type { AnWorker, Auswertung, BauBild, Gegner, InfoBild, Spieler, VonWorker } from './protokoll';
@@ -713,10 +713,24 @@ function zeiger() {
 }
 
 function setzeTempo(v: number) {
+  // im Raum ist es nur ein Wunsch: angezeigt wird, was der Stand meldet
+  if (MP?.started) return sende({ t: 'tempo', v });
   tempo = v;
-  if (MP?.started) sende({ t: 'tempo', v });
-  else meldeTempo();
+  meldeTempo();
   zeigeTempo(v);
+}
+/** die Frage zum Tempo im Raum: zustimmen, ablehnen oder die eigene zurückziehen */
+function zeigeTempoFrage(f: TempoFrage | null) {
+  const el = $('tempofrage');
+  el.hidden = !f;
+  if (!f) return;
+  const was = f.v ? `${f.v}× spielen` : 'pausieren';
+  el.querySelector('span')!.textContent = f.gefragt ? `${f.name} möchte ${was}.` : `Warte auf Zustimmung: ${was} …`;
+  const [ja, nein] = el.querySelectorAll('button');
+  ja.hidden = !f.gefragt;
+  nein.textContent = f.gefragt ? 'Ablehnen' : 'Zurückziehen';
+  ja.onclick = () => mpAntwort(f.nr, true);
+  nein.onclick = () => mpAntwort(f.nr, false);
 }
 /** Allein steht das Spiel, solange Menü oder Online-Fenster offen sind; die Wahl des Tempos bleibt dabei erhalten */
 function meldeTempo() {
@@ -1256,7 +1270,7 @@ function zeigeRaten(vorStart = false) {
   ratenFaellig = false;
   if (vorStart && MP?.started && MP.host) {
     ratenHaelt = true;
-    setzeTempo(0);
+    mpHalt(true);
   }
   uebersicht.zeige(werte, vorStart ? 'Los geht’s' : 'Weiter');
   meldeTempo();
@@ -1265,7 +1279,7 @@ function schliesseRaten() {
   $('raten').hidden = true;
   if (ratenHaelt) {
     ratenHaelt = false;
-    setzeTempo(1);
+    mpHalt(false);
   } else meldeTempo();
 }
 
@@ -1400,7 +1414,7 @@ function chip() {
 function onlineFenster() {
   if (MP) return raumFenster();
   const sv = mpSaved();
-  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle.</p><p>Karte und Siegbedingung wählt der Gastgeber in der Lobby.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
+  status('Mehrspieler', `<p>Bis zu vier Spieler: jeder gegen jeden, oder in zwei Teams mit eigenen oder gemeinsamen Fabriken. Freie Plätze kann eine KI übernehmen. Einer erstellt den Raum, die anderen treten mit dem Code oder Link bei. Pause und Tempo gelten für alle: verlangsamen darf jeder, für Beschleunigen und Pause müssen die anderen zustimmen.</p><p>Karte und Siegbedingung wählt der Gastgeber in der Lobby.</p><p><input id="name" maxlength="16" placeholder="Dein Name" aria-label="Dein Name"></p><p><input id="raumcode" maxlength="5" placeholder="Raumcode" aria-label="Raumcode"> <button id="beitreten">Mitspielen</button></p>`, [
     { text: 'Raum erstellen', wichtig: true, tu: () => void mpHost() },
     ...(sv ? [{ text: `Partie in Raum ${sv.code.toUpperCase()} fortsetzen`, tu: () => void mpResume() }] : []),
     { text: 'Zurück', tu: () => { status(null); oeffneMenue(); } },
@@ -1608,6 +1622,7 @@ mpInit({
   worker: (m) => worker.postMessage(m),
   status,
   toast,
+  tempofrage: zeigeTempoFrage,
   chip,
   lobby: zeigeLobby,
   start: netzStart,
