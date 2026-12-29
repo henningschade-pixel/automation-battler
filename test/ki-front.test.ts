@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GEBIET, FRONTPOSTEN } from '../src/config';
 import { postenEingaenge } from '../src/sim/anschluss';
 import { KI } from '../src/sim/ki';
-import { feld, W } from '../src/sim/raster';
+import { feld, nachbar, W } from '../src/sim/raster';
 import { Sim } from '../src/sim/sim';
 import { baue, weg } from './hilfen';
 
@@ -30,6 +30,17 @@ function versorgt(s: Sim, l: ReturnType<typeof linie>, x: number, y: number) {
   return a;
 }
 
+/** folgt dem Weg Befehl für Befehl: jedes Stück liefert ins nächste, das letzte in den Posten */
+function fuehrtZumPosten(s: Sim, a: { befehle: any[] }) {
+  a.befehle.forEach((c, i) => {
+    expect(s.bei(c.x ?? c.x0, c.y ?? c.y0)).toBeTruthy();
+    const f = nachbar(c.t === 'place' ? feld(c.x, c.y) : feld(c.x1, c.y1), c.t === 'place' ? s.bei(c.x, c.y)!.dir : c.dir);
+    const n = a.befehle[i + 1];
+    if (n) expect(f).toBe(feld(n.x ?? n.x0, n.y ?? n.y0));
+    else expect(postenEingaenge(posten(s)[0].x, posten(s)[0].y, posten(s)[0].dir).map((e) => e.f)).toContain(f);
+  });
+}
+
 describe('KI an der Front', () => {
   it('holt einen Frontposten ohne Ziel in Reichweite nach vorne, auch wenn noch Posten frei sind', () => {
     const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
@@ -48,6 +59,47 @@ describe('KI an der Front', () => {
     ki.ziel = () => [44, 40];
     ki.stelleUm(s);
     expect(posten(s)[0].x).toBe(41);
+  });
+
+  it('versetzt nur den Posten und verlängert das Band ab seinem Ende, die Waren bleiben liegen', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    const a = versorgt(s, l, 31, 39);
+    const alt = a.befehle.map((c: any) => s.bei(c.x, c.y)!);
+    alt[3].ware = 7;
+    ki.linien = [l];
+    ki.stelleUm(s);
+    expect(posten(s)[0].x).toBeGreaterThan(31);
+    expect(alt.map((b) => s.bauten.get(b.id))).toEqual(alt);
+    expect(alt[3].ware).toBe(7);
+    expect(l.abnehmer[0]).toBe(a);
+    fuehrtZumPosten(s, a);
+  });
+
+  it('kappt nur das Ende des Bands, wenn es dort nicht weitergeht', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    const a = versorgt(s, l, 31, 39);
+    const vorne = a.befehle.slice(0, 7).map((c: any) => s.bei(c.x, c.y)!);
+    // hinter dem Bandende liegt eine Tasche ohne Ausgang
+    for (let x = 29; x <= 33; x++) for (const y of x < 31 ? [39, 41] : [38, 42]) s.loch[feld(x, y)] = 1;
+    for (let y = 39; y <= 41; y++) s.loch[feld(34, y)] = 1;
+    ki.linien = [l];
+    ki.stelleUm(s);
+    expect(posten(s)[0].x).toBeGreaterThan(32);
+    expect(vorne.map((b) => s.bauten.get(b.id))).toEqual(vorne);
+    fuehrtZumPosten(s, a);
+  });
+
+  it('lässt beim Versetzen stehen, was seitlich in das Band mündet', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, erste = linie(20, 40), zweite = linie(24, 44);
+    const a = versorgt(s, erste, 31, 39);
+    weg(s, [[24, 43], [24, 40]]);
+    const zulauf = { art: 'posten', muendet: a, fehltSeit: 0, befehle: [43, 42, 41].map((y) => ({ t: 'place', p: 0, art: 'band', x: 24, y, dir: 3 })) };
+    zweite.abnehmer.push(zulauf);
+    ki.linien = [erste, zweite];
+    ki.stelleUm(s);
+    expect(posten(s)[0].x).toBeGreaterThan(31);
+    expect(zweite.abnehmer).toEqual([zulauf]);
+    expect(s.bei(24, 41)?.art).toBe('band');
   });
 
   it('führt eine Linie ohne Abnehmer in das Zuband eines Postens, wenn kein Posten mehr frei ist', () => {
