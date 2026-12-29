@@ -212,6 +212,7 @@ describe('Missionen', () => {
         // öfter Luft holen: sonst meldet der Testläufer in der CI "Timeout calling onTaskUpdate"
         if (s.tick % 200 === 0) await new Promise((r) => setTimeout(r, 1));
       }
+      console.log('DIAG', seed, s.tick / 1200, s.sieger, s.grund, s.gestartet.length, geliefert, s.gewonnen.join(), kis.map((k) => [s.stufe(k.p), s.posten(k.p), k.linien.map((l) => `${l.module.length}/${l.abnehmer.length}`).join(' '), !!k.extra].join('|')).join(' ; '));
       geholt += s.gewonnen.filter((t) => t >= 0).length;
       // ohne laufende Mission steht nichts mehr davon, sobald die KI wieder am Zug war
       for (let i = 0; i < 100; i++) {
