@@ -10,6 +10,7 @@ import { aktiv } from './design';
 import { AUSGANG_DREH, ausgaenge, Weiche, ZIELFORMEN } from '../sim/weiche';
 import { bandBild, bauBild, bodenBild, eingangBild, einlassBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
 import { drehe, Drehung, neueDrehung } from './dreher';
+import { buehne } from './maschinenbild';
 import { FARBTOENE } from './texte';
 import { warenTextur } from './waren';
 
@@ -48,6 +49,12 @@ export class Karte {
   private dreher: { s: Sprite; dreh: number; lauf: Drehung }[] = [];
   private laeufe = new Map<string, Drehung>(); // Stand je Kreis, damit ein Neuaufbau nichts springen lässt
   private ringe: { s: Sprite; i: number }[] = [];
+  // Animationen in den Maschinen: Unterlage, Ware, darüber der Schnittstrich
+  private werkGrund = new Graphics();
+  private werkWaren = new Container();
+  private werkOben = new Graphics();
+  private werkSprites: Sprite[] = [];
+  private werke: Float64Array = new Float64Array(0);
   private warenEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
   private deckWaren = new Container();
@@ -71,11 +78,12 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
       this.zeichneWaren();
+      this.zeichneWerke();
       this.bewege();
     });
   }
@@ -116,6 +124,7 @@ export class Karte {
     this.landStand = '';
     this.sperrBild = '';
     this.sperren.clear();
+    this.werke = new Float64Array(0);
     this.land.clear();
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
@@ -457,7 +466,8 @@ export class Karte {
     return b.dir === d;
   }
 
-  setzeStand(waren: Float64Array, takt: number, tempo: number, lagen: [number, Lage][], unterwegs: number[]) {
+  setzeStand(waren: Float64Array, takt: number, tempo: number, lagen: [number, Lage][], unterwegs: number[], werke: Float64Array) {
+    this.werke = werke;
     this.unterwegs = unterwegs;
     this.waren = waren;
     this.takt = takt;
@@ -472,9 +482,61 @@ export class Karte {
     }
   }
 
+  /** Ticks seit dem letzten Abbild: zwischen zwei Abbildern weiterrechnen, damit alles gleitet */
+  private seit() {
+    return Math.min(1, (performance.now() - this.empfangen) / 50) * this.tempo;
+  }
+
+  private zeichneWerke() {
+    const grund = this.werkGrund.clear(), oben = this.werkOben.clear();
+    const seit = this.seit(), w = this.werke, z = this.welt.scale.x;
+    let n = 0;
+    const links = -this.welt.x / z - 2 * T, hoch = -this.welt.y / z - 2 * T;
+    const rechts = links + this.app.screen.width / z + 4 * T, tief = hoch + this.app.screen.height / z + 4 * T;
+    // ganz herausgezoomt sieht man nichts davon
+    for (let i = 0; z >= 0.4 && i < w.length; i += 9) {
+      const b = this.bauten.get(w[i]);
+      if (!b) continue;
+      const [f, g = b.felder[0]] = b.felder;
+      const x0 = ((f % W) + 0.5) * T, y0 = (Math.floor(f / W) + 0.5) * T;
+      if (x0 < links || x0 > rechts || y0 < hoch || y0 > tief) continue;
+      const qx = ((g % W) - (f % W)) * T, qy = (Math.floor(g / W) - Math.floor(f / W)) * T;
+      const p = Math.min(1, w[i + 1] + seit * w[i + 2]);
+      // Drehteller: zeigt den Rotor auch bei Formen, denen man die Drehung nicht ansieht
+      if (b.art === 'rotor') {
+        const a = (b.spiegel ? -1 : 1) * p * Math.PI, r = T * 0.38;
+        grund.circle(x0, y0, r).fill({ color: 0x0b0e12, alpha: 0.75 });
+        for (const s of [a, a + Math.PI]) {
+          const vor = b.spiegel ? -1 : 1, px = x0 + r * Math.cos(s), py = y0 + r * Math.sin(s), tx = -Math.sin(s) * vor, ty = Math.cos(s) * vor;
+          grund.moveTo(x0 + r * Math.cos(s - vor), y0 + r * Math.sin(s - vor)).arc(x0, y0, r, s - vor, s, vor < 0).stroke({ width: 2, color: 0xffffff });
+          grund.poly([px + tx * 5, py + ty * 5, px + ty * 4, py - tx * 4, px - ty * 4, py + tx * 4]).fill(0xffffff);
+        }
+      }
+      for (const t of buehne({ art: b.art, p, spiegel: b.spiegel, ein: [w[i + 3], w[i + 4]], arbeit: [w[i + 5], w[i + 6]], raus: [w[i + 7], w[i + 8]] })) {
+        const x = x0 + t.q * qx + (t.u * DX[b.dir] + t.dx) * T, y = y0 + t.q * qy + t.u * DY[b.dir] * T;
+        grund.circle(x, y, (t.groesse * T) / 2 + 1).fill({ color: 0x0b0e12, alpha: 0.6 * t.alpha });
+        let s = this.werkSprites[n];
+        if (!s) {
+          s = this.werkSprites[n] = new Sprite();
+          s.anchor.set(0.5);
+          this.werkWaren.addChild(s);
+        }
+        const tex = warenTextur(t.ware);
+        if (s.texture !== tex) s.texture = tex;
+        s.width = s.height = t.groesse * T;
+        s.position.set(x, y);
+        s.rotation = t.dreh;
+        s.alpha = t.alpha;
+        s.visible = tex !== Texture.EMPTY;
+        n++;
+        if (t.schnitt > 0) oben.moveTo(x - t.dx * T, y - T * 0.36).lineTo(x - t.dx * T, y + T * 0.36).stroke({ width: 2.5, color: 0xffffff, alpha: t.schnitt });
+      }
+    }
+    for (let i = n; i < this.werkSprites.length; i++) this.werkSprites[i].visible = false;
+  }
+
   private zeichneWaren() {
-    // zwischen zwei Abbildern weiterrechnen, damit die Waren gleiten
-    const seit = Math.min(1, (performance.now() - this.empfangen) / 50) * this.tempo;
+    const seit = this.seit();
     const w = this.waren;
     let n = 0;
     const links = -this.welt.x / this.welt.scale.x - T, oben = -this.welt.y / this.welt.scale.y - T;

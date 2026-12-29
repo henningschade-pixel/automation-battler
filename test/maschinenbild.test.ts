@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { buehne, Teil } from '../src/ansicht/maschinenbild';
+import { cut, parse, paint, rotate, stack } from '../src/sim/formen';
+
+const kreis = parse('CuCuCuCu'), eck = parse('RuRu----');
+const szene = (art: string, p: number, rein: [number, number], raus: [number, number], mehr: Partial<Parameters<typeof buehne>[0]> = {}) =>
+  buehne({ art, p, spiegel: false, ein: [0, 0], arbeit: rein, raus, ...mehr });
+const von = (t: Teil[], ware: number) => t.find((x) => x.ware === ware)!;
+
+describe('Maschinen zeigen, was passiert', () => {
+  it('Stapler: beide kommen hinten herein, die rechte schiebt sich über die linke, das Neue geht vorne links raus', () => {
+    const neu = stack(kreis, eck);
+    const anfang = szene('stapler', 0, [kreis, eck], [neu, 0]);
+    expect([von(anfang, kreis).q, von(anfang, eck).q]).toEqual([0, 1]);
+    expect(von(anfang, eck).u).toBeLessThan(0);
+    const mitte = szene('stapler', 0.55, [kreis, eck], [neu, 0]);
+    expect(von(mitte, eck).q).toBeGreaterThan(0);
+    expect(von(mitte, eck).q).toBeLessThan(1);
+    expect(mitte.indexOf(von(mitte, eck))).toBeGreaterThan(mitte.indexOf(von(mitte, kreis))); // oben drüber
+    const ende = szene('stapler', 1, [kreis, eck], [neu, 0]);
+    expect(ende).toHaveLength(1);
+    expect(ende[0]).toMatchObject({ ware: neu, q: 0, u: 0.5 });
+  });
+
+  it('Zerschneider: eine Form rein, auseinander, an beiden Ausgängen raus', () => {
+    const [ost, west] = cut(kreis);
+    expect(szene('zerschneider', 0.1, [kreis, 0], [ost, west]).map((t) => t.ware)).toEqual([kreis]);
+    const ende = szene('zerschneider', 1, [kreis, 0], [ost, west]);
+    expect([von(ende, ost).q, von(ende, west).q, von(ende, ost).u, von(ende, west).u]).toEqual([0, 1, 0.5, 0.5]);
+  });
+
+  it('Rotor: dreht sichtbar um 90 Grad, gespiegelt andersherum', () => {
+    const neu = rotate(eck);
+    const mitte = szene('rotor', 0.5, [eck, 0], [neu, 0]);
+    expect(mitte[0].ware).toBe(eck);
+    expect(mitte[0].dreh).toBeGreaterThan(0);
+    expect(mitte[0].dreh).toBeLessThan(Math.PI / 2);
+    expect(szene('rotor', 0.5, [eck, 0], [neu, 0], { spiegel: true })[0].dreh).toBeLessThan(0);
+    expect(szene('rotor', 1, [eck, 0], [neu, 0])[0]).toMatchObject({ ware: neu, dreh: 0, u: 0.5 });
+  });
+
+  it('Färber: die neue Farbe wird übergeblendet', () => {
+    const neu = paint(kreis, 1);
+    const mitte = szene('faerber', 0.55, [kreis, 1], [neu, 0]);
+    expect(von(mitte, neu).alpha).toBeGreaterThan(0);
+    expect(von(mitte, neu).alpha).toBeLessThan(1);
+    expect(von(mitte, kreis)).toBeDefined();
+    expect(szene('faerber', 0.9, [kreis, 1], [neu, 0]).map((t) => t.ware)).toEqual([neu]);
+  });
+
+  it('Mischer: zwei Farben schieben sich übereinander und werden die neue', () => {
+    const anfang = szene('mischer', 0.1, [1, 2], [4, 0]);
+    expect(anfang.map((t) => t.ware)).toEqual([1, 2]);
+    const mitte = szene('mischer', 0.45, [1, 2], [4, 0]);
+    expect(von(mitte, 2).q).toBeLessThan(1);
+    expect(szene('mischer', 0.85, [1, 2], [4, 0]).map((t) => t.ware)).toEqual([4]);
+  });
+
+  it('steht die Maschine, sieht man wartende Eingänge und das Ergebnis vor dem vollen Ausgang', () => {
+    expect(buehne({ art: 'stapler', p: 0, spiegel: false, ein: [0, eck], arbeit: [0, 0], raus: [0, 0] })).toMatchObject([{ ware: eck, q: 1 }]);
+    const voll = buehne({ art: 'rotor', p: 0, spiegel: false, ein: [0, 0], arbeit: [0, 0], raus: [eck, 0] });
+    expect(voll).toMatchObject([{ ware: eck, q: 0 }]);
+    expect(voll[0].u).toBeGreaterThan(0);
+  });
+});

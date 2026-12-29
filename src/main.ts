@@ -1557,7 +1557,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
   else if (m.t === 'stand') {
     ich = m.ich;
     if (MP?.started) { tempo = m.tempo; zeigeTempo(m.tempo); }
-    karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen, m.unterwegs);
+    karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen, m.unterwegs, m.werke);
     karte.setzeLand(m.herr, m.wert, m.anspruch);
     karte.setzeStaetten(m.staetten);
     sperre = m.sperre;

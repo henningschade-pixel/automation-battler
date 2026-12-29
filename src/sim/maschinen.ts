@@ -38,16 +38,38 @@ export function maschinenEingang(w: Werte, b: Bau, f: number, d: number, ware: n
   return true;
 }
 
+/** Fortschritt je Tick, in Hundertstel-Ticks */
+export function maschinenSchub(s: Sim, b: Bau): number {
+  const f = s.seiten[b.p].forschung;
+  const tempo = 100 + (b.art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine);
+  return Math.floor((tempo * (100 + s.plus(b.p))) / 100);
+}
+
+/** was am Ende des laufenden Takts je Ausgang herauskommt */
+export const ergebnisVon = (b: Bau): number[] => MASCHINEN[b.art]!.ergebnis(b.arbeit, b.spiegel);
+
+/** für die Animationen: je Maschine mit Inhalt neun Zahlen, Reihenfolge siehe protokoll.ts (`werke`). Liest nur */
+export function werkeBild(s: Sim): number[] {
+  const out: number[] = [];
+  for (const b of s.bauten.values()) {
+    if (!MASCHINEN[b.art] || b.art === 'extraktor') continue;
+    const raus = b.laeuft ? ergebnisVon(b) : b.aus;
+    const inhalt = [b.ein[0], b.ein[1], b.arbeit[0], b.arbeit[1], raus[0], raus[1]].map((w) => w || 0);
+    if (inhalt.every((w) => !w)) continue;
+    const brauch = s.werte.takt[b.art] * 100;
+    out.push(b.id, b.fortschritt / brauch, b.laeuft ? maschinenSchub(s, b) / brauch : 0, ...inhalt);
+  }
+  return out;
+}
+
 export function maschinenFertig(s: Sim) {
   for (const b of s.bauten.values()) {
     if (!b.laeuft) continue;
     const brauch = s.werte.takt[b.art] * 100;
-    const f = s.seiten[b.p].forschung;
-    const tempo = 100 + (b.art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine);
-    b.fortschritt += Math.floor((tempo * (100 + s.plus(b.p))) / 100);
+    b.fortschritt += maschinenSchub(s, b);
     if (b.fortschritt < brauch) continue;
     b.fortschritt -= brauch; // Rest zählt für den nächsten Takt, damit die Rate genau stimmt
-    const aus = MASCHINEN[b.art]!.ergebnis(b.arbeit, b.spiegel);
+    const aus = ergebnisVon(b);
     b.aus = [aus[0] ?? 0, aus[1] ?? 0];
     b.arbeit = [];
     b.laeuft = false;
