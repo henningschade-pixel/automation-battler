@@ -7,7 +7,8 @@ import { BILD, GROESSEN, Groesse, verlaufsBild, wert, werteBei, zahl, zeit } fro
 import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeRichtung, wegUeber, zulauf, } from './ansicht/bauen';
 import { benenneUm, liesBlaupausen, merke, SPEICHER } from './ansicht/blaupausen';
-import { AUSGANG_DREH, ausgaenge, schalte, spiegleWeiche, STANDARD_WEICHE, Weiche, ZIELFORMEN } from './sim/weiche';
+import { AUSGANG_DREH, ausgaenge, STANDARD_WEICHE, Weiche, ZIELFORMEN } from './sim/weiche';
+import { editorForm, editorHtml, filterHtml, MAX_EBENEN, tippe, waehleWare } from './ansicht/filterwahl';
 import { drehe, kopiere, mitte, ohne, schneidbar, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, istTransport, klickWahl, Klickart, Teil } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
@@ -72,9 +73,7 @@ let maus: [number, number] | null = null; // Feld unter der Maus
 let zug: { anker: Anker[]; xZuerst: boolean | null; hube: Hub[] } | null = null;
 let spiegel = false; // neue Maschinen mit dem zweiten Feld links
 let rotorSpiegel = false; // neue Rotoren drehen gegen den Uhrzeigersinn
-let weicheWahl: Weiche = STANDARD_WEICHE; // was neue Filter wohin schicken
 let weicheSpiegel = false; // bei neuen Filtern geht der Rest nach links
-let weicheAusgang = 0; // welcher Ausgang im Filtermenü gerade bearbeitet wird
 const spiegelVon = (art: Art) => (art === 'rotor' ? rotorSpiegel : art === 'filter' ? weicheSpiegel : spiegel);
 let rahmen: [number, number] | null = null; // Ecke, an der das Auswahlrechteck begonnen hat
 let auswahl = new Set<number>();
@@ -93,7 +92,8 @@ let info: InfoBild | null = null;
 let tempo = 1;
 let satz: Satz = KLASSISCH;
 let missionen = false; // läuft die Partie mit Missionen?
-let missionsWare = 0; // Form der laufenden, für die Filterwahl
+let missionsWare = 0; // Form der laufenden, für ihre Zeichnung
+let missionsFormen: number[] = []; // alle bisher gelaufenen, für die Filterwahl
 let werte: Werte = STANDARD; // Takte der laufenden Partie
 let zielText = '';
 let forschText = '';
@@ -210,7 +210,7 @@ function lageBei(art: Art, x: number, y: number): { dir: number; spiegel: boolea
 }
 const passt = (art: Art, x: number, y: number) => { const l = lageBei(art, x, y); return darf(art, x, y, l.dir, l.spiegel); };
 function setze(art: Art, x: number, y: number) {
-  befehl({ t: 'place', p: ich, art, x, y, ...lageBei(art, x, y), ...(art === 'filter' ? { weiche: weicheWahl } : {}) });
+  befehl({ t: 'place', p: ich, art, x, y, ...lageBei(art, x, y), ...(art === 'filter' ? { weiche: STANDARD_WEICHE } : {}) });
 }
 /** jeder Bau- und Abrissbefehl geht hier durch, damit Strg+Z ihn kennt */
 function befehl(c: Bauen) {
@@ -248,6 +248,8 @@ function klick(x: number, y: number, art: Klickart) {
     for (const id of ids) leere(karte.bauten.get(id)!.x, karte.bauten.get(id)!.y);
     return;
   }
+  if (art === 'feld' && meins && b.art === 'filter') oeffneFilter(b.id);
+  else schliesseFilter();
   // Umschalt nimmt Maschinen wie gewohnt dazu; bei Bändern heißt es "bis hier"
   const dazu = art === 'bis' && !(meins && istTransport(b.art));
   auswahl = kombiniere(auswahl, ids, dazu ? 'dazu' : 'neu');
@@ -255,6 +257,8 @@ function klick(x: number, y: number, art: Klickart) {
 }
 function baue(x: number, y: number) {
   if (werkzeug === 'leeren') return leere(x, y);
+  // einen stehenden Filter stellt nur sein Fenster um, nicht das Bauen darüber
+  if (werkzeug === 'filter' && eigenerFilter(feld(x, y))) return;
   if (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'sperre' && werkzeug !== 'band'
     && passt(werkzeug, ...anker(werkzeug, x, y))) setze(werkzeug, ...anker(werkzeug, x, y));
 }
@@ -478,11 +482,8 @@ function spiegeln() {
       gedrehtAuf = feld(...maus);
     }
     if (werkzeug === 'rotor') rotorSpiegel = !rotorSpiegel;
-    else if (werkzeug === 'filter') {
-      weicheSpiegel = !weicheSpiegel;
-      weicheWahl = spiegleWeiche(weicheWahl);
-      baueFilterwahl();
-    } else spiegel = !spiegel;
+    else if (werkzeug === 'filter') weicheSpiegel = !weicheSpiegel;
+    else spiegel = !spiegel;
     zeigeAktionen();
     if (!infoId) zeigeInfo(null); // die Seiten der Eingänge tauschen mit
   }
@@ -559,8 +560,7 @@ function waehle(w: Werkzeug) {
   gedrehtAuf = -1;
   auswahl = new Set();
   zeigeAktionen();
-  $('filterwahl').hidden = werkzeug !== 'filter';
-  if (!$('filterwahl').hidden) baueFilterwahl();
+  schliesseFilter();
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button[data-w]')) k.classList.toggle('an', k.dataset.w === werkzeug);
   grundhinweis = werkzeug === 'auswahl' ? ERKLAERUNG_AUSWAHL : werkzeug === 'leeren' ? 'Klicken oder ziehen nimmt Waren weg: vom Band und aus den Eingängen von Maschinen.'
     : werkzeug === 'sperre' ? 'Rechteck ziehen sperrt den Bereich für deinen Partner. In der eigenen Sperre beginnen hebt sie wieder auf.'
@@ -608,6 +608,8 @@ function zeiger() {
       if (vorlage) fuegeEin(x, y);
       else if (!e.shiftKey && auswahl.has(bei(x, y)?.id ?? -1)) greife(x, y);
       else rahmen = [x, y], wahlart = e.shiftKey ? 'dazu' : 'neu';
+    } else if (e.button === 0 && werkzeug === 'filter' && inKarte(x, y) && eigenerFilter(feld(x, y)) && !fremdGesperrt(feld(x, y))) {
+      klick(x, y, 'feld');
     } else if (e.button === 0 && !werkzeug && auswahl.has(bei(x, y)?.id ?? -1)) {
       greife(x, y);
     } else if (e.button === 1 || !werkzeug) {
@@ -765,6 +767,7 @@ function taste(e: KeyboardEvent) {
 function abbrechen() {
   const offen = werkzeug || zug || vorlage || auswahl.size || infoId || !$('forschung').hidden || !$('rezeptkarte').hidden;
   if (!$('blaupausen').hidden) return oeffneBlaupausen(true);
+  if (!$('filterwahl').hidden) return schliesseFilter();
   if (!offen) return oeffneMenue();
   $('forschung').hidden = true;
   zeigeRezept(-1);
@@ -891,9 +894,9 @@ function zeigeMission(m: Extract<VonWorker, { t: 'stand' }>) {
     if (laufend >= -1 && m.tick > 1) toast(`Mission ${a.nr + 1} läuft: Wer zuerst fertig ist, bekommt ${MISSION.dauer / 20} Sekunden lang +${MISSION.boost} % auf alles.`);
     laufend = a.nr;
     missionsWare = a.ware;
-    baueFilterwahl(); // die Missionsform lässt sich filtern
+    if (!missionsFormen.includes(a.ware)) missionsFormen.push(a.ware);
+    zeigeFilter(); // die Missionsform lässt sich filtern
   }
-  if (!a && missionenAngeboten) baueFilterwahl(); // vorbei: sie verschwindet wieder aus dem Menü
   // eine offene Karte folgt der Mission: neue Nummer neu zeichnen, ohne Mission schließen
   const karteMission = !$('rezeptkarte').hidden && $('rezeptkarte').dataset.stufe === 'mission';
   if (karteMission && !a) zeigeRezept(-1);
@@ -973,10 +976,9 @@ function baueZiele(neu: Satz) {
   for (const k of $('ziele').querySelectorAll<HTMLElement>('button'))
     k.addEventListener('click', () => zeigeRezept(+k.dataset.stufe!));
   zeigeRezept(-1);
-  weicheWahl = STANDARD_WEICHE;
   weicheSpiegel = false;
-  weicheAusgang = 0;
-  baueFilterwahl();
+  missionsFormen = [];
+  schliesseFilter();
   zielText = forschText = ''; // Zähler und gesperrte Stufen neu eintragen
   zeigeAb();
 }
@@ -992,35 +994,83 @@ function zeigeAb() {
 }
 
 const AUSGANG_NAMEN = ['Geradeaus', 'Rechts', 'Links'];
-const AUSGANG_PFEIL = ['↑', '→', '←'];
-let missionenAngeboten = false; // steht gerade eine Missionsform im Menü?
-/** die Formen, die auf der Karte liegen */
-const kartenFormen = () => [...new Set(karte.vorkommen.filter(istForm))];
 
-/**
- * Menü des Filters: erst den Ausgang wählen, dann anklicken, was dort herauskommen soll. Angeboten werden die fünf
- * Stufen, die laufende Mission und die Vorkommen.
- */
-function baueFilterwahl() {
-  const stufen = stufenFormen(satz).map(parse);
-  const mission = $('mission').hidden ? 0 : missionsWare;
-  missionenAngeboten = !!mission;
-  const inhalt = (w: number) => (w === ZIELFORMEN ? 'Zielformen' : warenBild(w, 24) + (stufen.includes(w) ? stufen.indexOf(w) + 1 : w === mission ? 'M' : ''));
-  const titel = (w: number) => (w === ZIELFORMEN ? 'Jede Zielform, die gerade zählt' : stufen.includes(w) ? `Stufe ${stufen.indexOf(w) + 1}` : w === mission ? 'Die Missionsform' : vorkommenName(w));
-  const knopf = (w: number, an: boolean, marke = '') => `<button data-ware="${w}" title="${titel(w)}" class="${an ? 'an' : ''}">${inhalt(w)}${marke}</button>`;
-  const el = $('filterwahl');
-  const rest = weicheSpiegel ? 2 : 1;
-  const reiter = AUSGANG_NAMEN.map((name, a) => `<button data-ausgang="${a}" class="${a === weicheAusgang ? 'an' : ''}">${AUSGANG_PFEIL[a]} ${name}${weicheWahl[a].map((w) => (w === ZIELFORMEN ? ' Zielformen' : warenBild(w, 18))).join('')}${a === rest ? ' <small>+ Rest</small>' : ''}</button>`).join('');
-  const waren = [...new Set([ZIELFORMEN, ...stufen, ...(mission ? [mission] : []), ...kartenFormen(), ...satz.farben, satz.mix, ...weicheWahl.flat()])];
-  const wo = (w: number) => weicheWahl.findIndex((l) => l.includes(w));
-  el.innerHTML = `<div class="ausgaenge"><span>Ausgang:</span>${reiter}</div><div class="waren">${waren.map((w) => knopf(w, wo(w) === weicheAusgang, wo(w) >= 0 && wo(w) !== weicheAusgang ? `<i>${AUSGANG_PFEIL[wo(w)]}</i>` : '')).join('')}</div>`;
-  for (const k of el.querySelectorAll<HTMLElement>('button'))
-    k.addEventListener('click', () => {
-      if (k.dataset.ausgang) weicheAusgang = +k.dataset.ausgang;
-      else weicheWahl = schalte(weicheWahl, weicheAusgang, +k.dataset.ware!);
-      baueFilterwahl();
-    });
+// ---------- Filterfenster: Klick auf einen eigenen Filter ----------
+/** der geöffnete Filter; wahl ist der eigene Stand, gesehen der zuletzt vom Spiel gemeldete */
+let filterOffen: { id: number; wahl: number[]; restLinks: boolean; gesehen: string; editor: { ebenen: number[]; typ: number; farbe: number } | null } | null = null;
+
+function oeffneFilter(id: number) {
+  filterOffen = { id, wahl: [], restLinks: false, gesehen: '', editor: null };
+  pruefeFilter();
 }
+function schliesseFilter() {
+  filterOffen = null;
+  $('filterwahl').hidden = true;
+}
+/** nach jeder Änderung an den Gebäuden: Fenster nachziehen, ist der Filter weg, schließen */
+function pruefeFilter() {
+  if (!filterOffen) return;
+  const b = karte.bauten.get(filterOffen.id);
+  if (b?.art !== 'filter' || !b.weiche) return schliesseFilter();
+  const stand = JSON.stringify([b.weiche, b.spiegel]);
+  if (stand === filterOffen.gesehen) return;
+  Object.assign(filterOffen, { gesehen: stand, wahl: [...b.weiche[0]], restLinks: b.spiegel });
+  zeigeFilter();
+}
+function zeigeFilter() {
+  if (!filterOffen) return;
+  const el = $('filterwahl'), { wahl, restLinks, editor } = filterOffen;
+  el.hidden = false;
+  if (editor) el.innerHTML = editorHtml(editor.ebenen, editor.typ, editor.farbe);
+  else {
+    const stufen = stufenFormen(satz).map(parse);
+    // eigene: alles, was in irgendeinem eigenen Filter steckt und sonst nicht angeboten wird
+    const benutzt = [...karte.bauten.values()].flatMap((b) => (b.p === ich && b.weiche ? b.weiche[0] : []));
+    const eigene = [...new Set([...wahl, ...benutzt])].filter((w) => istForm(w) && !stufen.includes(w) && !missionsFormen.includes(w));
+    el.innerHTML = filterHtml(wahl, { stufen, missionen: missionsFormen, eigene }, restLinks);
+  }
+}
+/** den Stand ans Spiel schicken: dasselbe wie den Filter neu setzen */
+function stelleFilter() {
+  const f = filterOffen!, b = karte.bauten.get(f.id);
+  if (!b) return schliesseFilter();
+  verlauf.beginne();
+  befehl({ t: 'place', p: ich, art: 'filter', x: b.x, y: b.y, dir: b.dir, spiegel: f.restLinks, weiche: [f.wahl, [], []] });
+}
+function filterKlick(e: Event) {
+  const k = (e.target as Element).closest<HTMLElement | SVGElement>('button, [data-feld]'), f = filterOffen;
+  if (!k || !f) return;
+  const { ware, tat, typ, farbe, feld: viertel } = k.dataset, ed = f.editor;
+  if (tat === 'zu') return schliesseFilter();
+  if (tat === 'editor') f.editor = { ebenen: [0], typ: 1, farbe: 0 };
+  else if (tat === 'zurueck') f.editor = null;
+  else if (tat === 'seite') f.restLinks = !f.restLinks, stelleFilter();
+  else if (ware !== undefined) {
+    const neu = waehleWare(f.wahl, +ware);
+    if (neu.length > 12) return toast('Mehr als 12 Waren passen nicht in einen Filter.');
+    f.wahl = neu;
+    stelleFilter();
+  } else if (ed) {
+    if (typ) ed.typ = +typ;
+    else if (farbe) ed.farbe = +farbe;
+    else if (viertel) {
+      const [n, i] = viertel.split(':').map(Number);
+      ed.ebenen = tippe(ed.ebenen, n, i, ed.typ, ed.farbe);
+    } else if (tat === 'ebene-neu' && ed.ebenen.length < MAX_EBENEN) ed.ebenen.push(0);
+    else if (tat === 'ebene-weg' && ed.ebenen.length > 1) ed.ebenen.pop();
+    else if (tat === 'nimm' && editorForm(ed.ebenen)) {
+      const w = editorForm(ed.ebenen);
+      f.editor = null;
+      if (!f.wahl.includes(w)) f.wahl = waehleWare(f.wahl, w), stelleFilter();
+    }
+  }
+  klaenge.spiele({ name: 'klick' });
+  zeigeFilter();
+}
+$('filterwahl').addEventListener('click', filterKlick);
+$('filterwahl').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).matches('[data-feld]')) e.preventDefault(), e.stopPropagation(), filterKlick(e);
+});
 
 // ---------- Blaupausen ----------
 const blaupausen = () => liesBlaupausen(localStorage.getItem(SPEICHER));
@@ -1487,6 +1537,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     karte.setzeBauten(m.liste, ich);
     bautenNeu = true;
     auswahl = new Set([...auswahl].filter((id) => karte.bauten.has(id)));
+    pruefeFilter();
     $('kopieren').hidden = $('loeschen').hidden = $('leeren').hidden = !auswahl.size;
     vorschau();
   }

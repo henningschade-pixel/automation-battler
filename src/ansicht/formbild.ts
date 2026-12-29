@@ -20,6 +20,15 @@ const TYPNAMEN = ['', 'Kreis', 'Quadrat', 'Stern'];
 const teil = (v: number, e: number, i: number, lage = '') =>
   `<path data-viertel="${e}:${i}" d="${PFADE[v >> 3]}" transform="${lage}rotate(${90 * i})" fill="${FARBTOENE[v & 7] || UNGEFAERBT}"/>`;
 
+/** eine Ebene zum Antippen: vier Felder (oben rechts, dann im Uhrzeigersinn) mit dem, was darin liegt */
+export function ebenenFeld(ebene: number, e: number, groesse: number): string {
+  const felder = [0, 1, 2, 3].map((i) => {
+    const v = quarter(ebene, i);
+    return `<g data-feld="${e}:${i}" role="button" tabindex="0" aria-label="Viertel ${i + 1}"><rect x="0" y="-1" width="1" height="1" transform="rotate(${90 * i})"/>${v ? teil(v, e, i) : ''}</g>`;
+  }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${groesse}" height="${groesse}" viewBox="-1.05 -1.05 2.1 2.1" stroke="${RAND}" stroke-width=".035" stroke-linejoin="round">${felder}</svg>`;
+}
+
 /** die Teile je Schicht in Worten, die oberste zuerst wie in der Explosionszeichnung */
 export const teileListe = (ware: number): string[] =>
   toLayers(ware).map((ebene) => {

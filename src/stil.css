@@ -125,13 +125,25 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #werkzeuge button.gesperrt { color: var(--leise); }
 #werkzeuge button.gesperrt kbd { display: none; }
 #werkzeuge button.gesperrt::after { content: attr(data-ab); position: absolute; top: 3px; right: 3px; font-size: 10px; background: var(--nacht); border-radius: 5px; padding: 0 4px; }
-#filterwahl { flex-direction: column; }
-@media (min-width: 1100px) { #filterwahl { max-width: calc(100vw - 680px); } } /* Platz für die Infokarte links */
-#filterwahl > div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
-#filterwahl span { color: var(--leise); padding: 0 6px; }
-#filterwahl button small { color: var(--leise); }
-#filterwahl button.an small { color: inherit; }
-#filterwahl button i { font-style: normal; }
+#filterwahl { position: fixed; right: 10px; bottom: 130px; z-index: 3; display: grid; align-content: start; gap: 8px; padding: 10px 14px 12px; width: 430px; max-width: calc(100vw - 20px); max-height: calc(100vh - 240px); overflow-y: auto; }
+#filterwahl[hidden] { display: none; }
+#filterwahl header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#filterwahl header b { font: 600 16px var(--titel); }
+#filterwahl header button { padding: 1px 8px; }
+#filterwahl .reihe { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 4px; margin: 0; }
+#filterwahl .reihe > span { color: var(--leise); flex-basis: 100%; font-size: 13px; text-align: left; }
+#filterwahl .reihe button { display: flex; align-items: center; gap: 3px; min-height: 36px; padding: 5px 8px; }
+#filterwahl footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+#filterwahl small { color: var(--leise); }
+#filterwahl .farbwahl i { width: 20px; height: 20px; border-radius: 50%; }
+#filterwahl .farbwahl button.an { outline: 2px solid var(--papier); }
+#filterwahl .reihe.schichten { justify-content: center; align-items: flex-end; gap: 12px; }
+#filterwahl figure { margin: 0; display: grid; justify-items: center; gap: 2px; }
+#filterwahl figcaption { color: var(--leise); font-size: 13px; }
+#filterwahl [data-feld] { cursor: pointer; }
+#filterwahl [data-feld] rect { fill: var(--knopf); }
+#filterwahl [data-feld]:hover rect { stroke: var(--leise); }
+#filterwahl figure:last-child { margin-left: 10px; }
 #blaupausen { position: fixed; right: 10px; bottom: 170px; z-index: 3; width: 420px; max-width: calc(100vw - 20px); max-height: calc(100vh - 260px); overflow: auto; display: grid; gap: 8px; align-content: start; padding: 12px 14px; }
 #blaupausen[hidden] { display: none; }
 #blaupausen header { display: flex; justify-content: space-between; align-items: center; }
@@ -142,8 +154,7 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #blaupausen li { display: flex; align-items: center; gap: 6px; }
 #blaupausen li .nimm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #blaupausen li small { color: var(--leise); }
-#aktionen, #filterwahl { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 4px; }
-#filterwahl button { display: flex; align-items: center; gap: 3px; min-height: 36px; }
+#aktionen { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 4px; }
 body.zuschauen #fuss > :not(#hinweis) { display: none; }
 body.zuschauen #forschknopf { display: none; }
 /* Infokarte (etwa zum angeklickten Vortex) weicht der offenen Forschung aus */
