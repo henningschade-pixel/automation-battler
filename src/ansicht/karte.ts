@@ -1,5 +1,5 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
-import { Application, Container, Graphics, Sprite, Texture, TilingSprite, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { FRONTPOSTEN_REICHWEITE, GEBAEUDE, GEBIET, TURM, UEBERNAHME } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
@@ -65,15 +65,13 @@ export class Karte {
   private tempo = 1;
   private empfangen = 0;
   private hervor = 0; // Brücke unter der Maus
-  private raten = new Container(); // Entwurf: Durchsatz über den Gebäuden
-  private ratenTexte = new Map<number, Text>();
 
   async init(host: HTMLElement) {
     await this.app.init({ resizeTo: host, background: aktiv().hintergrund, antialias: true, autoDensity: true, resolution: devicePixelRatio || 1 });
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben, this.raten);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -351,7 +349,6 @@ export class Karte {
 
   private bewege() {
     // die Zahlen bleiben auch herausgezoomt lesbar
-    for (const t of this.ratenTexte.values()) t.scale.set(Math.max(1, 0.95 / this.welt.scale.x));
     const t = performance.now() / 1000;
     const dt = Math.min(0.1, this.app.ticker.deltaMS / 1000);
     for (const { s, dreh, lauf } of this.dreher) {
@@ -535,28 +532,6 @@ export class Karte {
       n++;
     }
     for (let i = n; i < this.deckSprites.length; i++) this.deckSprites[i].visible = false;
-  }
-
-  /** Entwurf: Schild je Gebäude mit seinem Durchsatz; voll: es schafft so viel, wie es kann */
-  setzeRaten(liste: [id: number, text: string, voll: boolean][]) {
-    const da = new Set<number>();
-    for (const [id, text, voll] of liste) {
-      const b = this.bauten.get(id);
-      if (!b) continue;
-      da.add(id);
-      let t = this.ratenTexte.get(id);
-      if (!t) {
-        t = new Text({ text, style: { fontSize: 13, fontWeight: '700', fill: 0xffffff, stroke: { color: 0x0b0e12, width: 4 } } });
-        t.anchor.set(0.5, 1);
-        this.ratenTexte.set(id, t);
-        this.raten.addChild(t);
-      }
-      if (t.text !== text) t.text = text;
-      t.tint = voll ? 0x7dffa1 : 0xffd23f;
-      const xs = b.felder.map((f) => f % W), ys = b.felder.map((f) => Math.floor(f / W));
-      t.position.set(((Math.min(...xs) + Math.max(...xs) + 1) * T) / 2, Math.min(...ys) * T + T * 0.3);
-    }
-    for (const [id, t] of this.ratenTexte) if (!da.has(id)) { t.destroy(); this.ratenTexte.delete(id); }
   }
 
   hebeHervor(id: number) {

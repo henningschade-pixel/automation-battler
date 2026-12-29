@@ -23,8 +23,6 @@ let gesendet = -1;
 let messung = new Map<number, { an: number; ticks: number; wert: number }>();
 let mitschrift = new Mitschrift();
 let auswertung: Auswertung | null = null;
-/** Entwurf: Stand der Stückzähler zu früheren Ticks, für den Durchsatz der letzten 30 s */
-let zaehlungen: { tick: number; stand: Map<number, [n: number, wann: number]> }[] = [];
 // Online-Partie: beim Gastgeber läuft die Partie frei, der Gast rechnet nach
 let gastgeber: Gastgeber | null = null;
 let gast: Gast | null = null;
@@ -39,7 +37,7 @@ const sende = (m: VonWorker) => postMessage(m);
 
 const meldeKarte = () => sende({
   t: 'karte', werte: sim.werte, breite: W, hoehe: H, vorkommen: sim.vorkommen, loch: sim.loch, tuerme: sim.tuerme, punkte: sim.punkte, satz: sim.satz, teams: sim.teams, missionen: sim.missionen.length > 0,
-  vortex: sim.entwurf ? [] : sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
+  vortex: sim.teams.map((_, p) => p).map((p) => ({ x: sim.vortex(p).x, y: sim.vortex(p).y, front: sim.front(p) })),
 });
 
 /** Ringe voller Waren für den Leistungstest: gut 2.000 Bänder, alle in Bewegung */
@@ -60,7 +58,6 @@ function frisch() {
   messung = new Map();
   mitschrift = new Mitschrift();
   auswertung = null;
-  zaehlungen = [];
   gesendet = -1;
 }
 
@@ -93,35 +90,6 @@ function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sie
   if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
   if (last) lasttest();
   meldeKarte();
-}
-
-/** die Werkbank für Blaupausen: kein Gegner, alles freigeschaltet, Tempo-Ausbau wie in der Partie */
-function entwurf(m: Extract<AnWorker, { t: 'entwurf' }>) {
-  gast = gastgeber = null;
-  ich = 0;
-  zuschauen = false;
-  kis = [];
-  frisch();
-  sim = new Sim(1, { frei: true, entwurf: true, ohneVorkommen: true, missionen: false, satz: m.satz, werte: m.werte });
-  Object.assign(sim.seiten[0].forschung, { band: m.forschung.band, foerderung: m.forschung.foerderung, maschine: m.forschung.maschine });
-  meldeKarte();
-}
-
-/**
- * Stück je Minute über die letzten 30 s Spielzeit, je Maschine und Abnehmer. Gerechnet wird von Stück zu Stück,
- * nicht von Fensterrand zu Fensterrand: so stimmt eine gleichmäßige Rate genau.
- */
-function durchsatz(): [number, number][] {
-  const stand = new Map<number, [number, number]>();
-  for (const b of sim.bauten.values()) if (istMaschine(b.art) || b.art === 'muell' || b.art === 'vortex') stand.set(b.id, [b.stueck, b.stueckTick]);
-  if (!zaehlungen.length || sim.tick - zaehlungen[zaehlungen.length - 1].tick >= TICKS_PRO_SEKUNDE) zaehlungen.push({ tick: sim.tick, stand });
-  while (zaehlungen.length > 1 && sim.tick - zaehlungen[1].tick >= FENSTER) zaehlungen.shift();
-  const alt = zaehlungen[0];
-  return [...stand].map(([id, [n, wann]]) => {
-    const [n0, wann0] = alt.stand.get(id) ?? [0, 0];
-    // vor dem ersten Stück gibt es noch nichts zu messen
-    return [id, n > n0 && n0 && wann > wann0 ? ((n - n0) * 60 * TICKS_PRO_SEKUNDE) / (wann - wann0) : n > n0 ? ((n - n0) * 60 * TICKS_PRO_SEKUNDE) / Math.max(1, sim.tick - alt.tick) : 0];
-  });
 }
 
 function info(): InfoBild | null {
@@ -187,7 +155,6 @@ function melde() {
       unterwegs.push(b.id, ware, Math.max(0, Math.min(1 - i / (b.weg.length + 1), 1 - (ankunft - sim.tick) / dauer))));
   }
   const s = sim.seiten[ich];
-  if (sim.entwurf) sende({ t: 'durchsatz', liste: durchsatz() });
   if (sim.sieger >= 0) auswertung ??= werteAus();
   sende({
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), takt: BAND_TICKS[s.forschung.band], unterwegs,
@@ -232,7 +199,6 @@ onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
   if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.raten);
   else if (m.t === 'netz') netz(m);
-  else if (m.t === 'entwurf') entwurf(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') fehlt = m.fehlt;
   else if (m.t === 'uebernahme') return gastgeber?.uebernahme(m.p);

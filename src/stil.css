@@ -133,21 +133,15 @@ kbd { font: 600 11px/1.5 var(--titel); background: var(--nacht); color: var(--le
 #filterwahl button.an small { color: inherit; }
 #filterwahl button i { font-style: normal; }
 #blaupausen { position: fixed; right: 10px; bottom: 170px; z-index: 3; width: 420px; max-width: calc(100vw - 20px); max-height: calc(100vh - 260px); overflow: auto; display: grid; gap: 8px; align-content: start; padding: 12px 14px; }
-#blaupausen[hidden], #entwurfsfenster[hidden] { display: none; }
+#blaupausen[hidden] { display: none; }
 #blaupausen header { display: flex; justify-content: space-between; align-items: center; }
 #blaupausen header b { font: 600 16px var(--titel); }
-#blaupausen .neu { display: flex; gap: 6px; }
 #blaupausen input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--nacht); border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; }
 #blaupausen p { color: var(--leise); }
 #blaupausen ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 #blaupausen li { display: flex; align-items: center; gap: 6px; }
-#blaupausen li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#blaupausen li .nimm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #blaupausen li small { color: var(--leise); }
-#entwurfsfenster { position: fixed; inset: 0; z-index: 4; background: #0a0d1c; }
-#entwurfsfenster iframe { border: 0; width: 100%; height: 100%; display: block; }
-#entwurfzu { display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; }
-body.entwurf #entwurfzu { display: block; }
-body.entwurf :is(#front, #forschplatz, #mission, #menueknopf, #raumchip, #tonknopf) { display: none; }
 #aktionen, #filterwahl { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 4px; }
 #filterwahl button { display: flex; align-items: center; gap: 3px; min-height: 36px; }
 body.zuschauen #fuss > :not(#hinweis) { display: none; }
