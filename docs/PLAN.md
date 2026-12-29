@@ -82,16 +82,14 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; erst nach dem ersten Ausbau, dann 1, 2, 3, 4 Felder (Henning, 23.12.2026) |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
 | Zerschneider | 2×1 | hinten links | vorne links: linke Hälfte, vorne rechts: rechte Hälfte | 4 s (15/min) |
-| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht (gespiegelt gegen den Uhrzeigersinn) | 0,4 s (150/min), ohne Upgrade |
+| Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht (gespiegelt gegen den Uhrzeigersinn) | 2 s (30/min) |
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 6 s (10/min) |
 | Färber | 2×1 | hinten links: Form, hinten rechts: Farbe (2 je Form) | vorne links | 6 s (10/min) |
 | Mischer | 2×1 | hinten links und rechts: je eine Grundfarbe | vorne links: die Mischfarbe (zweimal dieselbe bleibt) | 2 s (30/min) |
 | Frontposten | 3×3 | jede Seite | keiner | verbraucht jede gelieferte Form sofort |
 | Vortex | 3×3 | 4, je Seite einer in der Mitte (Henning, 23.12.2026) | keiner | sofort |
 
-**Rotor (Henning, 29.12.2026):** so schnell wie das schnellste Band, weil man ihn nicht ausbauen kann und er sonst bremst.
-
-**Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, die Maschinen sind langsamer und verschieden schnell: unten 2:1 (1 Extraktor versorgt 2 Zerschneider), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge; Henning, 24.12.2026). Ein volles Band braucht 2 Extraktoren, 4 Zerschneider, 6 Stapler oder 6 Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
+**Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, die Maschinen sind langsamer und verschieden schnell: unten 2:1 (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge; Henning, 24.12.2026). Ein volles Band braucht 2 Extraktoren, 4 Zerschneider, 2 Rotoren, 6 Stapler oder 6 Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
 
 Das Verhalten der Maschinen folgt dem Vorbild:
 
