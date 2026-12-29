@@ -92,6 +92,7 @@ export type VonWorker =
       waren: Float64Array; // je drei: Gebäude-ID, Ware, Ticks auf dem Feld; negativ: verlässt den Filter zur Seite, -1 - (4 * Ticks + Drehung)
       /** Maschinen mit Inhalt, je neun: ID, Fortschritt (0 bis 1), Fortschritt je Tick, Eingang links, rechts, in Arbeit links, rechts, heraus links, rechts */
       werke: Float64Array;
+      verschluckt: number[]; // seit dem letzten Abbild in Müll und Vortex gefallen, je drei: Feld, Laufrichtung, Ware
       takt: number; // Ticks je Bandfeld
       unterwegs: number[]; // Ware im Untergrund, je drei: Einstieg-ID, Ware, Anteil des Wegs (0 bis 1)
       lagen: [id: number, lage: Lage][];

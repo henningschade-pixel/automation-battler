@@ -1,7 +1,7 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
 import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION, GEBIET } from '../config';
 import { postenEingaenge, vortexEingaenge } from './anschluss';
-import { Bauplan, gedreht, parallel, planDerStufe, rezeptPlan, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
+import { Bauplan, gedreht, parallel, passtGedreht, planDerStufe, rezeptPlan, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { grundfarben, vorkommenWare } from './satz';
 import { turmZone, ZH, ZW } from './gebiet';
 import { istForm } from './formen';
@@ -780,6 +780,7 @@ export class KI {
   private setzeBlock(s: Sim, stufe: number, vor: Modul | null, block: Bauplan, breite: number, anker: Anker[], sperre: Set<number>): Modul | null {
     const plaetze: { x: number; y: number; n: number; plan: Bauplan; wert: number }[] = [];
     for (let n = 0; n < 4; n++) {
+      if (!passtGedreht(block, n)) continue;
       const plan = gedreht(block, n);
       for (let y = 1; y + plan.hoch < H; y += 2)
         for (let x = 1; x + plan.breit < W; x += 2) {

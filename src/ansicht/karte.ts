@@ -10,7 +10,7 @@ import { aktiv } from './design';
 import { AUSGANG_DREH, ausgaenge, Weiche, ZIELFORMEN } from '../sim/weiche';
 import { bandBild, bauBild, bodenBild, eingangBild, einlassBild, KACHEL, muendungBild, POSTEN_RINGE, ringBild, vorkommenBild, vortexLagen } from './grafik';
 import { drehe, Drehung, neueDrehung } from './dreher';
-import { buehne } from './maschinenbild';
+import { buehne, sturz } from './maschinenbild';
 import { FARBTOENE } from './texte';
 import { warenTextur } from './waren';
 
@@ -56,6 +56,9 @@ export class Karte {
   private werkSprites: Sprite[] = [];
   private werke: Float64Array = new Float64Array(0);
   private warenEbene = new Container();
+  // was gerade in Müll oder Vortex fällt: von (x, y) relativ zur Mitte (mx, my), t läuft von 0 bis 1
+  private stuerze: { s: Sprite; ware: number; mx: number; my: number; x: number; y: number; wirbel: number; t: number; dauer: number }[] = [];
+  private sturzEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
   private deckWaren = new Container();
   private deckSprites: Sprite[] = [];
@@ -78,12 +81,13 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.sturzEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
       this.zeichneWaren();
       this.zeichneWerke();
+      this.zeichneStuerze();
       this.bewege();
     });
   }
@@ -125,6 +129,7 @@ export class Karte {
     this.sperrBild = '';
     this.sperren.clear();
     this.werke = new Float64Array(0);
+    this.stuerze.splice(0).forEach(({ s }) => s.destroy());
     this.land.clear();
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
@@ -466,8 +471,9 @@ export class Karte {
     return b.dir === d;
   }
 
-  setzeStand(waren: Float64Array, takt: number, tempo: number, lagen: [number, Lage][], unterwegs: number[], werke: Float64Array) {
+  setzeStand(waren: Float64Array, takt: number, tempo: number, lagen: [number, Lage][], unterwegs: number[], werke: Float64Array, verschluckt: number[]) {
     this.werke = werke;
+    for (let i = 0; i < verschluckt.length; i += 3) this.stuerzt(verschluckt[i], verschluckt[i + 1], verschluckt[i + 2]);
     this.unterwegs = unterwegs;
     this.waren = waren;
     this.takt = takt;
@@ -485,6 +491,40 @@ export class Karte {
   /** Ticks seit dem letzten Abbild: zwischen zwei Abbildern weiterrechnen, damit alles gleitet */
   private seit() {
     return Math.min(1, (performance.now() - this.empfangen) / 50) * this.tempo;
+  }
+
+  private stuerzt(f: number, d: number, ware: number) {
+    const b = this.belegt.get(f), z = this.welt.scale.x;
+    if (!b || z < 0.4 || this.stuerze.length >= 300) return;
+    // Start an der Kante, über die die Ware kommt; Ziel ist die Mitte des Gebäudes
+    const x = ((f % W) + 0.5 - 0.5 * DX[d]) * T, y = (Math.floor(f / W) + 0.5 - 0.5 * DY[d]) * T;
+    const vortex = b.art === 'vortex';
+    const mx = vortex ? (b.x + GEBAEUDE.vortex.breit / 2) * T : ((f % W) + 0.5) * T;
+    const my = vortex ? (b.y + GEBAEUDE.vortex.breit / 2) * T : (Math.floor(f / W) + 0.5) * T;
+    const sx = mx * z + this.welt.x, sy = my * z + this.welt.y;
+    if (sx < -3 * T * z || sy < -3 * T * z || sx > this.app.screen.width + 3 * T * z || sy > this.app.screen.height + 3 * T * z) return;
+    const s = new Sprite();
+    s.anchor.set(0.5);
+    s.visible = false;
+    this.sturzEbene.addChild(s);
+    this.stuerze.push({ s, ware, mx, my, x: x - mx, y: y - my, wirbel: vortex ? 3.5 : 0, t: 0, dauer: vortex ? 900 : 550 });
+  }
+
+  private zeichneStuerze() {
+    // in der Pause bleibt alles stehen
+    const ms = this.tempo ? Math.min(100, this.app.ticker.deltaMS) : 0;
+    this.stuerze = this.stuerze.filter((q) => {
+      q.t += ms / q.dauer;
+      if (q.t >= 1) return q.s.destroy(), false;
+      const o = sturz(q.t, q.x, q.y, q.wirbel), tex = warenTextur(q.ware);
+      q.s.texture = tex;
+      q.s.width = q.s.height = T * 0.62 * o.anteil;
+      q.s.position.set(q.mx + o.x, q.my + o.y);
+      q.s.rotation = o.dreh;
+      q.s.alpha = o.alpha;
+      q.s.visible = tex !== Texture.EMPTY;
+      return true;
+    });
   }
 
   private zeichneWerke() {
@@ -513,7 +553,7 @@ export class Karte {
         }
       }
       for (const t of buehne({ art: b.art, p, spiegel: b.spiegel, ein: [w[i + 3], w[i + 4]], arbeit: [w[i + 5], w[i + 6]], raus: [w[i + 7], w[i + 8]] })) {
-        const x = x0 + t.q * qx + (t.u * DX[b.dir] + t.dx) * T, y = y0 + t.q * qy + t.u * DY[b.dir] * T;
+        const x = x0 + t.q * qx + t.u * DX[b.dir] * T, y = y0 + t.q * qy + t.u * DY[b.dir] * T;
         grund.circle(x, y, (t.groesse * T) / 2 + 1).fill({ color: 0x0b0e12, alpha: 0.6 * t.alpha });
         let s = this.werkSprites[n];
         if (!s) {
@@ -529,7 +569,9 @@ export class Karte {
         s.alpha = t.alpha;
         s.visible = tex !== Texture.EMPTY;
         n++;
-        if (t.schnitt > 0) oben.moveTo(x - t.dx * T, y - T * 0.36).lineTo(x - t.dx * T, y + T * 0.36).stroke({ width: 2.5, color: 0xffffff, alpha: t.schnitt });
+        // der Strich sitzt auf der Mitte der noch ganzen Form
+        const sx = x - t.q * qx, sy = y - t.q * qy, lx = DX[b.dir] * T * 0.36, ly = DY[b.dir] * T * 0.36;
+        if (t.schnitt > 0) oben.moveTo(sx - lx, sy - ly).lineTo(sx + lx, sy + ly).stroke({ width: 2.5, color: 0xffffff, alpha: t.schnitt });
       }
     }
     for (let i = n; i < this.werkSprites.length; i++) this.werkSprites[i].visible = false;

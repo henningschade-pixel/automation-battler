@@ -81,7 +81,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Filter | hinten | vorne, rechts und links: je Ausgang anklickbare Waren (Standard: jede Zielform vorne), der Rest rechts, gespiegelt links | wie Band |
 | Brücke (im Code `untergrund`) | Anfang und Ende | hinten | vorne | wie Band; erst nach dem ersten Ausbau, dann 1, 2, 3, 4 Felder (Henning, 23.12.2026) |
 | Müllschlucker | 1×1 | jede Seite | keiner | sofort |
-| Zerschneider | 2×1 | hinten links | vorne links: Osthälfte, vorne rechts: Westhälfte | 4 s (15/min) |
+| Zerschneider | 2×1 | hinten links | vorne links: linke Hälfte, vorne rechts: rechte Hälfte | 4 s (15/min) |
 | Rotor | 1×1 | hinten | vorne, um 90° im Uhrzeigersinn gedreht (gespiegelt gegen den Uhrzeigersinn) | 2 s (30/min) |
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 6 s (10/min) |
 | Färber | 2×1 | hinten links: Form, hinten rechts: Farbe (2 je Form) | vorne links | 6 s (10/min) |
@@ -93,7 +93,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 
 Das Verhalten der Maschinen folgt dem Vorbild:
 
-- **[Zerschneider](https://shapez2.wiki.gg/wiki/Cutting)****:** Er trennt immer in Ost und West, egal wie das Gebäude steht. Ist ein Ausgang voll, steht die Maschine. Eine leere Hälfte erzeugt keine Ware.
+- **[Zerschneider](https://shapez2.wiki.gg/wiki/Cutting)****:** Er schneidet entlang seiner Laufrichtung, die linke Hälfte geht links hinaus, die rechte rechts (Henning, 29.12.2026). `cut` in der Formenrechnung ist der Fall „nach Süden gebaut“. Ist ein Ausgang voll, steht die Maschine. Eine leere Hälfte erzeugt keine Ware.
 - **[Rotor](https://shapez2.wiki.gg/wiki/Rotator)****:** Es gibt nur eine Variante. Für 180° setzt man zwei hintereinander.
 - **[Stapler](https://shapez2.wiki.gg/wiki/Stacker)****:** Die obere Form fällt so weit wie möglich. Zwei passende Hälften werden so zu einer Ebene. Ebenen über der dritten verfallen.
 - **[Färber](https://shapez2.wiki.gg/wiki/Painter)****:** Er färbt nur die oberste Ebene.

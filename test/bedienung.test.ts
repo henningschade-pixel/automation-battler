@@ -16,15 +16,15 @@ describe('Spiegeln', () => {
     expect(felder('stapler', 5, 5, 0, true)).toEqual([feld(5, 5), feld(5, 4)]);
   });
 
-  it('der gespiegelte Zerschneider gibt geradeaus dieselbe Hälfte und die andere zur anderen Seite', () => {
+  it('der gespiegelte Zerschneider gibt jede Hälfte zu ihrer Seite hinaus', () => {
     const s = leer();
     quelle(s, 'CuCuRuRu', 3, 5);
     s.anwenden({ t: 'place', p: 0, art: 'zerschneider', x: 4, y: 5, dir: 0, spiegel: true });
     baue(s, 'band', 5, 5);
     baue(s, 'band', 5, 4);
     lauf(s, 200);
-    expect(code(s.bei(5, 5)!.ware)).toBe('CuCu----');
-    expect(code(s.bei(5, 4)!.ware)).toBe('----RuRu');
+    expect(code(s.bei(5, 5)!.ware)).toBe('--CuRu--');
+    expect(code(s.bei(5, 4)!.ware)).toBe('Cu----Ru');
   });
 
   it('der gespiegelte Stapler nimmt die obere Form links an', () => {
@@ -106,7 +106,7 @@ describe('Mehrfachauswahl', () => {
     setze(s, v, 20, 20);
     lauf(s, 200);
     const band = [...s.bauten.values()].slice(n).find((b) => b.art === 'band')!;
-    expect(code(band.ware)).toBe('CuCu----');
+    expect(code(band.ware)).toBe('Cu----Cu');
     expect(lage(s, n)).toHaveLength(3);
   });
 });

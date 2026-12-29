@@ -1,6 +1,6 @@
 // Extraktor, Zerschneider, Rotor, Stapler, Färber.
 import { FARBE, FOERDER_PLUS, MASCHINEN_PLUS } from '../config';
-import { cut, istFarbe, istForm, paint, rotate, stack } from './formen';
+import { istFarbe, istForm, paint, rotate, schneide, stack } from './formen';
 import { mische } from './satz';
 import { nachbar } from './raster';
 import type { Bau, Sim } from './sim';
@@ -10,11 +10,11 @@ const istGrundfarbe = (w: number) => w === FARBE.rot || w === FARBE.blau || w ==
 
 type Maschine = {
   eingaenge: ((ware: number) => boolean)[]; // je Eingang (links, rechts): passt die Ware?
-  ergebnis: (arbeit: number[], spiegel: boolean) => number[]; // je Ausgang (links, rechts), 0 = nichts
+  ergebnis: (arbeit: number[], spiegel: boolean, dir: number) => number[]; // je Ausgang (links, rechts), 0 = nichts
 };
 const MASCHINEN: Partial<Record<Bau['art'], Maschine>> = {
   extraktor: { eingaenge: [], ergebnis: (a) => a },
-  zerschneider: { eingaenge: [istForm], ergebnis: ([w]) => cut(w) }, // links Osthälfte, rechts Westhälfte
+  zerschneider: { eingaenge: [istForm], ergebnis: ([w], spiegel, dir) => schneide(w, dir, spiegel) },
   // gespiegelt dreht er gegen den Uhrzeigersinn (= dreimal im Uhrzeigersinn)
   rotor: { eingaenge: [istForm], ergebnis: ([w], spiegel) => [spiegel ? rotate(rotate(rotate(w))) : rotate(w)] },
   stapler: { eingaenge: [istForm, istForm], ergebnis: ([unten, oben]) => [stack(unten, oben)] },
@@ -46,7 +46,7 @@ export function maschinenSchub(s: Sim, b: Bau): number {
 }
 
 /** was am Ende des laufenden Takts je Ausgang herauskommt */
-export const ergebnisVon = (b: Bau): number[] => MASCHINEN[b.art]!.ergebnis(b.arbeit, b.spiegel);
+export const ergebnisVon = (b: Bau): number[] => MASCHINEN[b.art]!.ergebnis(b.arbeit, b.spiegel, b.dir);
 
 /** für die Animationen: je Maschine mit Inhalt neun Zahlen, Reihenfolge siehe protokoll.ts (`werke`). Liest nur */
 export function werkeBild(s: Sim): number[] {
