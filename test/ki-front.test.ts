@@ -102,6 +102,52 @@ describe('KI an der Front', () => {
     expect(s.bei(24, 41)?.art).toBe('band');
   });
 
+  it('baut nach Verlust des Postens nur einen neuen ans Band', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    const a = versorgt(s, l, 31, 39);
+    const alt = a.befehle.map((c: any) => s.bei(c.x, c.y)!);
+    s.entferne(posten(s)[0]);
+    expect(ki.flicke(s, l, a)).toBe(true);
+    expect(posten(s).length).toBe(1);
+    expect(alt.map((b) => s.bauten.get(b.id))).toEqual(alt);
+    fuehrtZumPosten(s, a);
+  });
+
+  it('baut um ein verlorenes Stück Band nur herum', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    const a = versorgt(s, l, 31, 39);
+    const alt = a.befehle.map((c: any) => s.bei(c.x, c.y)!);
+    const p = posten(s)[0];
+    s.entferne(alt[5]);
+    s.loch[feld(26, 40)] = 1;
+    expect(ki.flicke(s, l, a)).toBe(true);
+    expect(posten(s)[0]).toBe(p);
+    const bleibt = [...alt.slice(0, 4), ...alt.slice(8)];
+    expect(bleibt.map((b) => s.bauten.get(b.id))).toEqual(bleibt);
+    fuehrtZumPosten(s, a);
+  });
+
+  it('hängt die Wege an eine neue Ausgabe um, ohne sie abzureißen', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    const a = versorgt(s, l, 41, 39);
+    const alt = a.befehle.map((c: any) => s.bei(c.x, c.y)!);
+    ki.umhaengen(s, l, linie(23, 43).module[0]);
+    expect(l.abnehmer).toEqual([a]);
+    const bleibt = alt.slice(6);
+    expect(bleibt.map((b) => s.bauten.get(b.id))).toEqual(bleibt);
+    expect(s.bei(21, 40)).toBeFalsy();
+    fuehrtZumPosten(s, a);
+  });
+
+  it('räumt eine fertige Fabrik nicht ab, nur weil nichts zu tun ist', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    versorgt(s, l, 41, 39);
+    ki.linien = [l];
+    ki.hoechsteStufe = () => 1;
+    ki.raeumeAuf(s);
+    expect(l.abnehmer.length).toBe(1);
+  });
+
   it('führt eine Linie ohne Abnehmer in das Zuband eines Postens, wenn kein Posten mehr frei ist', () => {
     const s = lage(90), ki = new KI(0, 'normal') as any;
     s.seiten[0].forschung.posten = 1;
