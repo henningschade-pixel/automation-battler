@@ -11,7 +11,7 @@ import { Sim } from '../src/sim/sim';
 import { liesRaten, STANDARD, STANDARD_RATEN, werteFuer, zieheWerte } from '../src/sim/werte';
 import { lauf, quelle, baue, weg } from './hilfen';
 
-const MASCHINEN = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const;
+const MASCHINEN = ['extraktor', 'zerschneider', 'stapler', 'faerber'] as const;
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, tunnel: 0 };
 
@@ -101,7 +101,7 @@ describe('Zufällige Raten', () => {
 });
 
 describe('Eigene Raten', () => {
-  const eigene = { extraktor: 20, zerschneider: 30, rotor: 15, stapler: 20, faerber: 15, mischer: 30, farbe: 3 };
+  const eigene = { extraktor: 20, zerschneider: 30, stapler: 20, faerber: 15, mischer: 30, farbe: 3 };
   it('Simulation und Infokarte nehmen die eingestellten Werte', () => {
     const s = new Sim(3, { wechselnd: true, raten: eigene });
     for (const art of MASCHINEN) expect(jeMinute(art, s.werte)).toBe(eigene[art]);
@@ -112,7 +112,7 @@ describe('Eigene Raten', () => {
     expect(werteFuer(STANDARD_RATEN, 1)).toEqual(STANDARD);
   });
   it('Unbekanntes aus Speicher oder Netz wird je Eintrag zum Standard', () => {
-    expect(liesRaten({ extraktor: 20, rotor: 7, stapler: '20', farbe: 99 })).toEqual({ ...STANDARD_RATEN, extraktor: 20 });
+    expect(liesRaten({ extraktor: 20, rotor: 15, stapler: '20', farbe: 99 })).toEqual({ ...STANDARD_RATEN, extraktor: 20 });
     for (const x of [null, undefined, 'x', 5]) expect(liesRaten(x)).toEqual(STANDARD_RATEN);
     expect(new Sim(3, { raten: 'quatsch' as never }).werte).toEqual(STANDARD);
   });

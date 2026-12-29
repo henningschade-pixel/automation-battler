@@ -127,7 +127,7 @@ const MODI: [RatenModus, string, string][] = [
 export const leseModus = (text: string | null): RatenModus => MODI.find(([w]) => w === text)?.[0] ?? 'standard';
 
 const RATEN_NAMEN: Record<keyof EigeneRaten, string> = {
-  extraktor: 'Extraktor', zerschneider: 'Zerschneider', rotor: 'Rotor', stapler: 'Stapler', faerber: 'Färber', mischer: 'Mischer', farbe: 'Farbe je Form',
+  extraktor: 'Extraktor', zerschneider: 'Zerschneider', stapler: 'Stapler', faerber: 'Färber', mischer: 'Mischer', farbe: 'Farbe je Form',
 };
 
 /** Spieloption Raten; die einzelnen Werte sieht man nur bei „Manuell“ */

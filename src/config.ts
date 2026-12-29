@@ -36,8 +36,8 @@ export const FOERDER_PLUS = 25;
 /**
  * Gebäude: breit = Felder quer zur Blickrichtung (bzw. Kantenlänge beim Vortex), takt in Ticks.
  * Maschinen sind langsamer als das Band (60 je Minute) und verschieden schnell. Henning: unten passen die Raten
- * einfach (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge).
- * Je Minute, und wie viele ein volles Band braucht: Extraktor 30 (2), Zerschneider 15 (4), Rotor 30 (2),
+ * einfach (1 Extraktor versorgt 2 Zerschneider), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge).
+ * Je Minute, und wie viele ein volles Band braucht: Extraktor 30 (2), Zerschneider 15 (4), Rotor 150 (bremst nie),
  * Stapler 10 (6), Färber 10 (6), Mischer 30 (2).
  */
 export const GEBAEUDE = {
@@ -47,7 +47,7 @@ export const GEBAEUDE = {
   untergrund: { breit: 1, takt: 0 },
   muell: { breit: 1, takt: 0 },
   zerschneider: { breit: 2, takt: 80 },
-  rotor: { breit: 1, takt: 40 },
+  rotor: { breit: 1, takt: BAND_TICKS[4] }, // so schnell wie das schnellste Band und ohne Upgrade: er bremst nie (Henning)
   stapler: { breit: 2, takt: 120 },
   faerber: { breit: 2, takt: 120 },
   vortex: { breit: 3, takt: 0 },
@@ -64,7 +64,6 @@ export const GEBAEUDE = {
 export const ZUFALLSRATEN = {
   extraktor: [15, 20, 30],
   zerschneider: [10, 15, 20, 30],
-  rotor: [15, 20, 30],
   stapler: [10, 15, 20],
   faerber: [10, 15],
   mischer: [20, 30],
