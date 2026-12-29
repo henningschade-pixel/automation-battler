@@ -73,11 +73,8 @@ export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
   return teile; // der Nachschub für den nächsten Takt bleibt unsichtbar, sonst verdeckt er Eingang und Schild
 }
 
-/**
- * Verschluckte Ware: von (x, y), vom Ziel aus gemessen, fällt sie mit t = 0..1 in die Mitte.
- * wirbel: Bogenmaß, um die sie dabei um die Mitte kreist (Vortex), 0 = gerade (Müll).
- */
-export function sturz(t: number, x: number, y: number, wirbel: number) {
-  const rest = 1 - t * t, a = wirbel * t, c = Math.cos(a), s = Math.sin(a);
-  return { x: (x * c - y * s) * rest, y: (x * s + y * c) * rest, anteil: 1 - t * t * t, dreh: t * t * 5, alpha: 1 - t * t * t * t };
+/** Verschluckte Ware: von (x, y), vom Ziel aus gemessen, fällt sie mit t = 0..1 gerade in die Mitte */
+export function sturz(t: number, x: number, y: number) {
+  const rest = 1 - t * t;
+  return { x: x * rest, y: y * rest, anteil: 1 - t * t * t, alpha: 1 - t * t * t * t };
 }
