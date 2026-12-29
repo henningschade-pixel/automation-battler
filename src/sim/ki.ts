@@ -314,6 +314,8 @@ export class KI {
       if ((this.gesperrt.get(sperre) ?? 0) > s.tick || !(muessig || auchAktive)) continue;
       const passt = (nx: number, ny: number) => this.hatZiel(s, nx, ny) && (muessig || weit(x, y) - weit(nx, ny) >= 6);
       if (!plaetze.some(([nx, ny]) => passt(nx, ny))) continue;
+      if (this.rueckeVor(s, l, a, passt)) return;
+      // das Band lässt sich nicht weiterführen: alles neu
       this.entferne(s, l, a);
       if (this.zumPosten(s, l, l.module[l.module.length - 1], passt)) return;
       // kein Weg dorthin: wieder aufbauen und eine Weile in Ruhe lassen, jeder Umbau kostet den Anlauf
@@ -324,6 +326,61 @@ export class KI {
       this.gesperrt.set(sperre, s.tick + 180 * TICKS_PRO_SEKUNDE);
       return;
     }
+  }
+
+  /**
+   * Nur den Posten versetzen und sein Band ab dem Ende weiterbauen, die Waren darauf bleiben liegen (Henning,
+   * 29.12.2026). Geht es vom Ende aus nicht, fällt so wenig wie möglich vom Ende weg. false: nichts verändert.
+   */
+  private rueckeVor(s: Sim, l: Linie, a: Abnehmer, passt: (x: number, y: number) => boolean): boolean {
+    const posten = a.posten!;
+    this.reisseAb(s, posten);
+    if (this.steht(s, posten.befehle[0])) return false; // vom Partner gesperrt
+    const heim = s.front(this.p), alt = a.befehle;
+    let tiefste = alt.length;
+    for (const weg_ of [0, 2, 5, 10, 20, 40]) {
+      // an einem Band geht es weiter: es lässt sich drehen, ohne dass die Ware darauf verloren geht
+      let k = alt.length - 1 - weg_;
+      while (k >= 0 && !(alt[k].t === 'place' && this.steht(s, alt[k]))) k--;
+      if (k < 0) break;
+      if (k === tiefste) continue;
+      tiefste = k;
+      const anker = alt[k] as Extract<Befehl, { t: 'place' }>, rest = alt.slice(k + 1);
+      this.reisseAb(s, { befehle: rest, fehltSeit: 0 });
+      const starts = [0, 1, 2, 3].map((d) => ({ f: nachbar(feld(anker.x, anker.y), d), d }));
+      for (const [x, y] of this.postenPlaetze(s).filter(([x, y]) => passt(x, y)).slice(0, 8)) {
+        const neu: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir: heim }], fehltSeit: 0 };
+        if (!this.baue(s, neu.befehle)) continue;
+        const ein = new Map(postenEingaenge(x, y, heim).map((e) => [e.f, e.d]));
+        // liegt der Eingang direkt neben dem Band, genügt es, das Ende zu drehen
+        const direkt = starts.find((q) => ein.get(q.f) === q.d);
+        const weg = direkt ? { befehle: [], startDir: direkt.d } : this.weg(s, starts, new Set(ein.keys()), undefined, -1, ein);
+        if (weg && this.baue(s, weg.befehle)) {
+          const ende = { ...anker, dir: weg.startDir };
+          s.anwenden(ende);
+          a.befehle = [...alt.slice(0, k), ende, ...weg.befehle];
+          a.posten = neu;
+          this.kappeZulaeufe(s, a);
+          return true;
+        }
+        this.reisseAb(s, neu);
+      }
+      this.heile(s, { befehle: rest, fehltSeit: 0 });
+    }
+    this.baue(s, posten.befehle);
+    return false;
+  }
+
+  /** abreißen, was in ein weggefallenes Stück des Wegs münden würde */
+  private kappeZulaeufe(s: Sim, a: Abnehmer) {
+    const da = new Map(a.befehle.map((c) => [c.t === 'place' ? feld(c.x, c.y) : feld(c.x0, c.y0), c.dir]));
+    for (const l of this.linien)
+      for (const b of [...l.abnehmer]) {
+        if (b.muendet !== a) continue;
+        const c = b.befehle[b.befehle.length - 1];
+        const dir = da.get(nachbar(c.t === 'place' ? feld(c.x, c.y) : feld(c.x1, c.y1), c.dir));
+        if (dir === undefined || dir === gegen(c.dir)) this.entferne(s, l, b);
+      }
   }
 
   /** Liegt fremdes oder freies Gebiet dort, wo ein Posten bei (x, y) noch spürbar drückt? */
