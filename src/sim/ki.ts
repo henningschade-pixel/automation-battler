@@ -1,5 +1,5 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION, GEBIET, FRONTPOSTEN_REICHWEITE } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION, GEBIET } from '../config';
 import { postenEingaenge, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, rezeptPlan, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { grundfarben, vorkommenWare } from './satz';
@@ -328,8 +328,7 @@ export class KI {
 
   /** Liegt fremdes oder freies Gebiet dort, wo ein Posten bei (x, y) noch spürbar drückt? */
   private hatZiel(s: Sim, x: number, y: number): boolean {
-    const posten = s.bei(x, y);
-    const reich = Math.min((posten?.art === 'posten' && posten.reich) || FRONTPOSTEN_REICHWEITE[0], 2 * FRONTPOSTEN.halbwert);
+    const reich = 2 * FRONTPOSTEN.halbwert;
     const meins = s.teams[this.p] + 1, n = GEBIET.zone;
     for (let z = 0; z < ZW * ZH; z++) {
       if (s.gebiet.herr[z] === meins) continue;

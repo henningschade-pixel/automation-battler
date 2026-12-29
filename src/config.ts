@@ -214,14 +214,10 @@ export const SIEG: Sieg = { art: 'zeit', wert: 40 };
  */
 /**
  * Der Frontposten nimmt wie der Vortex alles an, was geliefert wird; sein Druck folgt der Anlieferung (Henning, 29.12.2026).
+ * Sein Druck hat keinen Wirkradius (Henning, 29.12.2026): er nimmt nur mit der Entfernung ab.
  * staerke: Druck bei einer Form der Stufe 1 alle `takt` Ticks. mittel: über so viele Ticks wird die Anlieferung geglättet.
  */
 export const FRONTPOSTEN = { staerke: 16, halbwert: 7, takt: 3 * TICKS_PRO_SEKUNDE, mittel: 15 * TICKS_PRO_SEKUNDE, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
-/**
- * Weiter als so viele Felder wirkt ein Frontposten nicht, je Stufe der Form, die er gerade verbraucht
- * (Henning, 25.12.2026: Reichweite soll mit der Stufe wachsen; Werte von Claude).
- */
-export const FRONTPOSTEN_REICHWEITE = [12, 16, 22, 30, 40] as const;
 export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
 
 export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'tunnel';

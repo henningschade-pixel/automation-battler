@@ -1,6 +1,6 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
 import { abfall, druckVon, gebietSchritt, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
@@ -286,32 +286,40 @@ describe('Abfall nach außen', () => {
   });
 });
 
-describe('Reichweite des Frontpostens', () => {
-  /** Zonen mit Anspruch nach einer Verrechnung, als Abstand (Felder) zur Postenmitte */
-  const weiten = (stufe: number) => {
+describe('Frontposten ohne Wirkradius', () => {
+  /** ein eingeschwungener Posten links, sonst leere Karte */
+  const aufbauen = (stufe: number) => {
     const s = neu(), b = posten(s, 0, 30, 27);
-    versorgt(s, GEBIET.alle * 2, [[b, stufe]]);
     b.aufbau = FRONTPOSTEN.aufbau;
-    b.schub = 1000 * STUFEN[stufe - 1].wert; // eingeschwungen: die Glättung der Anlieferung wäre sonst noch am Anfang
+    b.schub = 1000 * STUFEN[stufe - 1].wert;
     s.gebiet.wert.fill(0);
     s.gebiet.anspruch.fill(0);
-    gebietSchritt(s);
-    return s.gebiet.wert.flatMap((w, z) => {
-      const x = (z % ZW) * GEBIET.zone + 1, y = Math.floor(z / ZW) * GEBIET.zone + 1;
-      // nur rechts vom Posten: links drückt der eigene Vortex mit
-      return w && s.gebiet.anspruch[z] === 1 && x > b.x + 1 && Math.abs(y - (b.y + 1)) <= 1 ? [x - (b.x + 1)] : [];
-    });
+    return s;
   };
+  /** die Zone auf Höhe des Postens am rechten Kartenrand, weit hinter jedem früheren Radius */
+  const fern = Math.floor(28 / GEBIET.zone) * ZW + ZW - 1;
+  const nach = (s: Sim, mal: number) => { for (let i = 0; i < mal; i++) gebietSchritt(s); return s.gebiet.wert[fern]; };
 
-  it('wächst mit jeder Stufe', () => {
-    expect(FRONTPOSTEN_REICHWEITE.length).toBe(STUFEN.length);
-    expect([...FRONTPOSTEN_REICHWEITE]).toEqual([...FRONTPOSTEN_REICHWEITE].sort((a, b) => a - b));
-    expect(new Set(FRONTPOSTEN_REICHWEITE).size).toBe(STUFEN.length);
+  it('nimmt auch eine ferne Zone ein, nur sehr langsam', () => {
+    const s = aufbauen(1);
+    // der gegnerische Vortex drückt dort nicht mit
+    s.lebt[1] = false;
+    const wert = nach(s, 2000);
+    expect(s.gebiet.anspruch[fern]).toBe(1);
+    expect(wert).toBeGreaterThan(0);
+    expect(wert).toBeLessThan(GEBIET.kritisch);
   });
 
-  it.each([1, 2, 3, 4, 5])('Stufe %i wirkt bis an ihre Grenze und keinen Schritt weiter', (stufe) => {
-    const r = FRONTPOSTEN_REICHWEITE[stufe - 1], da = weiten(stufe);
-    expect(Math.max(...da)).toBeLessThanOrEqual(r);
-    expect(Math.max(...da)).toBeGreaterThan(r - GEBIET.zone);
+  it('höhere Stufen kommen dort schneller voran', () => {
+    const wert = (stufe: number) => { const s = aufbauen(stufe); s.lebt[1] = false; return nach(s, 400); };
+    expect(wert(3)).toBeGreaterThan(wert(1) * 3);
+  });
+
+  it('der Vortex allein kriecht nicht über die Karte', () => {
+    const s = neu();
+    for (let i = 0; i < 100; i++) gebietSchritt(s);
+    const vorher = [...s.gebiet.wert];
+    for (let i = 0; i < 2000; i++) gebietSchritt(s);
+    expect(s.gebiet.wert).toEqual(vorher);
   });
 });

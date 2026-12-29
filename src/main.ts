@@ -520,21 +520,21 @@ function vorschau() {
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
   $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.punktBei(feld(...maus)) ? PUNKT_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug || auswahl.size ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
-  if (!maus) return karte.vorschau([], [], null, null, gewaehlt().flatMap((b) => b.felder));
+  if (!maus) return karte.vorschau([], [], null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
-  if (raeumen) return karte.vorschau([], [], { felder: imRechteck(maus).flatMap((b) => b.felder) }, null, [], [...raeumen, x, y]);
-  if (werkzeug === 'leeren') return karte.vorschau([], [], null, null, b && b.p === ich && b.art !== 'vortex' ? b.felder : []);
-  if (werkzeug === 'sperre') return karte.vorschau([], [], null, null, [], rahmen && [...rahmen, x, y]);
-  if (!werkzeug && !auswahl.size && !umzug) return karte.vorschau([], [], null, b?.art === 'posten' ? [b.x + 1, b.y + 1, stand.stufe] : null);
+  if (raeumen) return karte.vorschau([], [], { felder: imRechteck(maus).flatMap((b) => b.felder) }, [], [...raeumen, x, y]);
+  if (werkzeug === 'leeren') return karte.vorschau([], [], null, b && b.p === ich && b.art !== 'vortex' ? b.felder : []);
+  if (werkzeug === 'sperre') return karte.vorschau([], [], null, [], rahmen && [...rahmen, x, y]);
+  if (!werkzeug && !auswahl.size && !umzug) return karte.vorschau([]);
   if (!werkzeug || werkzeug === 'auswahl') {
     if (umzug) {
       const alt = [...umzug.ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
-      return karte.vorschau(ablegen(umzug.vorlage, ...umzugMitte(maus)).geister, [], null, null, alt);
+      return karte.vorschau(ablegen(umzug.vorlage, ...umzugMitte(maus)).geister, [], null, alt);
     }
     if (vorlage) return karte.vorschau(ablegen(vorlage, x, y).geister);
     const ids = rahmen ? kombiniere(auswahl, waehleAus([...karte.bauten.values()], rahmen, maus, ich).map((b) => b.id), wahlart) : auswahl;
     const markiert = [...ids].flatMap((id) => karte.bauten.get(id)?.felder ?? []);
-    return karte.vorschau([], [], null, null, markiert, rahmen && [...rahmen, x, y]);
+    return karte.vorschau([], [], null, markiert, rahmen && [...rahmen, x, y]);
   }
   if (werkzeug === 'band' && zug) {
     const geister = bandGeister(), unten: number[] = [];
@@ -550,7 +550,7 @@ function vorschau() {
   const [ax, ay] = anker(werkzeug, x, y);
   const l = lageBei(werkzeug, ax, ay);
   const d = (werkzeug === 'verteiler' || werkzeug === 'filter') && b?.art === 'band' ? b.dir : l.dir;
-  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel: l.spiegel, ok: darf(werkzeug, ax, ay, l.dir, l.spiegel) }], [], null, werkzeug === 'posten' ? [x, y, stand.stufe] : null);
+  karte.vorschau([{ art: werkzeug, x: ax, y: ay, dir: d, spiegel: l.spiegel, ok: darf(werkzeug, ax, ay, l.dir, l.spiegel) }]);
 }
 
 function waehle(w: Werkzeug) {
