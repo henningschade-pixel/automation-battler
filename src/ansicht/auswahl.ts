@@ -122,15 +122,16 @@ function ablauf(b: BauBild, belegt: ReadonlyMap<number, BauBild>, bauten: Readon
   return nah.filter((q): q is BauBild => !!q && q.p === b.p && istTransport(q.art) && zulauf(q, belegt, bauten).some((v) => v.id === b.id));
 }
 
-/** Klicks nacheinander auf dasselbe Feld: 1 das Gebäude, 2 bis hier, 3 ab hier, 4 das ganze Band */
-export function klickWahl(start: BauBild, n: number, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): number[] {
-  if (n === 1 || !istTransport(start.art)) {
+export type Klickart = 'feld' | 'bis' | 'ab' | 'ganz';
+/** Klick: das Gebäude. Umschalt: bis hier. Alt: ab hier. Doppelklick: das ganze Band */
+export function klickWahl(start: BauBild, art: Klickart, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): number[] {
+  if (art === 'feld' || !istTransport(start.art)) {
     const paar = start.art === 'untergrund' ? bauten.get(start.partner) : undefined; // Brücken nur ganz
     return paar ? [start.id, paar.id] : [start.id];
   }
   const kette = new Set([start.id]), offen = [start];
   for (let b = offen.pop(); b; b = offen.pop()) {
-    const weiter = [...(n !== 3 ? zulauf(b, belegt, bauten) : []), ...(n !== 2 ? ablauf(b, belegt, bauten) : [])];
+    const weiter = [...(art !== 'ab' ? zulauf(b, belegt, bauten) : []), ...(art !== 'bis' ? ablauf(b, belegt, bauten) : [])];
     for (const q of weiter) if (!kette.has(q.id)) kette.add(q.id), offen.push(q);
   }
   return [...kette];

@@ -8,7 +8,7 @@ import { Bauen, Verlauf } from './ansicht/rueck';
 import { Anker, Hub, kurveVon, planeZug, richteWeg, passendeRichtung, wegUeber, zulauf, } from './ansicht/bauen';
 import { benenneUm, liesBlaupausen, merke, SPEICHER } from './ansicht/blaupausen';
 import { AUSGANG_DREH, ausgaenge, schalte, spiegleWeiche, STANDARD_WEICHE, Weiche, ZIELFORMEN } from './sim/weiche';
-import { drehe, kopiere, mitte, ohne, schneidbar, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, klickWahl, Teil } from './ansicht/auswahl';
+import { drehe, kopiere, mitte, ohne, schneidbar, spiegle, strecke, versetzen, Vorlage, waehleAus, kombiniere, Wahlart, istTransport, klickWahl, Klickart, Teil } from './ansicht/auswahl';
 import { bauBild } from './ansicht/grafik';
 import { DesignId, leseDesign, setzeDesign } from './ansicht/design';
 import { Geist, Karte, T } from './ansicht/karte';
@@ -238,29 +238,20 @@ function leere(x: number, y: number) {
 function leereAuswahl() {
   for (const b of gewaehlt()) leere(b.x, b.y);
 }
-/** Klicks nacheinander auf dasselbe Feld: Feld, bis hier, ab hier, ganzes Band. Mit dem X-Werkzeug wird gleich geleert */
-let folge: { feld: number; n: number; basis: Set<number>; wahl: Set<number> } | null = null;
-const WAHLSTUFEN = ['', 'bis hier: ', 'ab hier: ', 'ganzes Band: '];
-function klick(x: number, y: number, dazu = false) {
+const klickart = (e: MouseEvent): Klickart => (e.altKey ? 'ab' : e.shiftKey ? 'bis' : 'feld');
+/** Klick auf ein eigenes Gebäude: Feld, bis hier, ab hier oder ganzes Band. Mit dem X-Werkzeug wird gleich geleert */
+function klick(x: number, y: number, art: Klickart) {
   const b = zuschaut() ? undefined : bei(x, y);
-  if (!b || b.p !== ich || b.art === 'vortex' || b.felder.some(fremdGesperrt)) {
-    folge = null;
-    if (!dazu) auswahl = new Set();
-    return zeigeAuswahl();
-  }
-  // hat sich die Auswahl seit dem letzten Klick anders geändert, beginnt die Folge neu
-  const weiter = folge && folge.feld === feld(x, y) && folge.wahl === auswahl ? folge : null;
-  const n = weiter ? (weiter.n % 4) + 1 : 1;
-  const basis = weiter ? weiter.basis : dazu ? auswahl : new Set<number>();
-  const ids = klickWahl(b, n, karte.belegt, karte.bauten).filter((id) => !karte.bauten.get(id)!.felder.some(fremdGesperrt));
+  const meins = b && b.p === ich && b.art !== 'vortex' && !b.felder.some(fremdGesperrt);
+  const ids = meins ? klickWahl(b, art, karte.belegt, karte.bauten).filter((id) => !karte.bauten.get(id)!.felder.some(fremdGesperrt)) : [];
   if (werkzeug === 'leeren') {
-    // das angeklickte Feld ist beim Drücken schon geleert
-    if (n > 1) for (const id of ids) leere(karte.bauten.get(id)!.x, karte.bauten.get(id)!.y);
-  } else auswahl = kombiniere(basis, ids, 'dazu');
-  folge = { feld: feld(x, y), n, basis, wahl: auswahl };
+    for (const id of ids) leere(karte.bauten.get(id)!.x, karte.bauten.get(id)!.y);
+    return;
+  }
+  // Umschalt nimmt Maschinen wie gewohnt dazu; bei Bändern heißt es "bis hier"
+  const dazu = art === 'bis' && !(meins && istTransport(b.art));
+  auswahl = kombiniere(auswahl, ids, dazu ? 'dazu' : 'neu');
   zeigeAuswahl();
-  if (ids.length > 1 && werkzeug !== 'leeren') grundhinweis = WAHLSTUFEN[n - 1] + grundhinweis;
-  vorschau();
 }
 function baue(x: number, y: number) {
   if (werkzeug === 'leeren') return leere(x, y);
@@ -391,9 +382,10 @@ function greife(x: number, y: number) {
 }
 const umzugMitte = ([x, y]: [number, number]): [number, number] => [x + umzug!.griff[0], y + umzug!.griff[1]];
 /** losgelassen: nur verschieben, wenn alles Platz hat */
-function setzeAb(ziel: [number, number]) {
+function setzeAb(ziel: [number, number], art: Klickart) {
   const u = umzug!, wahl = [...u.ids].map((id) => karte.bauten.get(id)).filter((b): b is BauBild => !!b);
-  if (ziel[0] === u.von[0] && ziel[1] === u.von[1] && !u.gedreht) return umzug = null, klick(...ziel);
+  // nicht verschoben: dann war es ein Klick
+  if (ziel[0] === u.von[0] && ziel[1] === u.von[1] && !u.gedreht) return umzug = null, klick(...ziel, art);
   if (wahl.length < u.ids.size) return void (umzug = null);
   const [mx, my] = umzugMitte(ziel);
   const lage = ablegen(u.vorlage, mx, my);
@@ -611,7 +603,7 @@ function zeiger() {
       else abreissen = true, abriss(x, y);
     } else if (e.button === 0 && werkzeug === 'sperre') {
       rahmen = [x, y];
-    } else if (e.button === 0 && (werkzeug === 'auswahl' || e.shiftKey)) {
+    } else if (e.button === 0 && (werkzeug === 'auswahl' || (e.shiftKey && !(werkzeug === 'leeren' && istTransport(bei(x, y)?.art ?? 'vortex'))))) {
       auswahlWerkzeug();
       if (vorlage) fuegeEin(x, y);
       else if (!e.shiftKey && auswahl.has(bei(x, y)?.id ?? -1)) greife(x, y);
@@ -630,7 +622,7 @@ function zeiger() {
     else {
       if (werkzeug !== 'leeren' && werkzeug !== 'sperre' && werkzeug !== 'auswahl' && !passt(werkzeug, ...anker(werkzeug, x, y))) klaenge.spiele({ name: 'nein' });
       bauen = true, baue(x, y);
-      if (werkzeug === 'leeren') klick(x, y);
+      if (werkzeug === 'leeren' && (e.shiftKey || e.altKey)) klick(x, y, klickart(e));
     }
     vorschau();
   });
@@ -660,7 +652,7 @@ function zeiger() {
     vorschau();
   });
   const ende = (e: PointerEvent) => {
-    if (umzug && e.button === 0) setzeAb(feldVon(e));
+    if (umzug && e.button === 0) setzeAb(feldVon(e), klickart(e));
     if (zug) {
       maus = feldVon(e);
       const { stuecke, bruecken } = bandPlan();
@@ -682,7 +674,7 @@ function zeiger() {
       const [x0, y0] = rahmen, [x1, y1] = feldVon(e);
       rahmen = null;
       // ein Rechteck aus nur einem Feld ist ein Klick
-      if (x0 === x1 && y0 === y1 && wahlart !== 'weg') klick(x1, y1, wahlart === 'dazu');
+      if (x0 === x1 && y0 === y1 && wahlart !== 'weg') klick(x1, y1, klickart(e));
       else {
         auswahl = kombiniere(auswahl, waehleAus([...karte.bauten.values()], [x0, y0], [x1, y1], ich).map((b) => b.id), wahlart);
         zeigeAuswahl();
@@ -694,7 +686,7 @@ function zeiger() {
     }
     if (druck && e.button === 0) {
       // wer die Karte zieht, behält seine Markierung
-      if (Math.hypot(e.clientX - druck.x, e.clientY - druck.y) < 5) klick(...feldVon(e));
+      if (Math.hypot(e.clientX - druck.x, e.clientY - druck.y) < 5) klick(...feldVon(e), klickart(e));
       druck = null;
     }
     abreissen = bauen = false;
@@ -703,6 +695,13 @@ function zeiger() {
   };
   c.addEventListener('pointerup', ende);
   c.addEventListener('pointercancel', () => { zug = rahmen = raeumen = umzug = null; abreissen = bauen = false; schieben = druck = null; });
+  c.addEventListener('dblclick', (e) => {
+    if (e.shiftKey || e.altKey || (werkzeug && werkzeug !== 'auswahl' && werkzeug !== 'leeren') || vorlage) return;
+    const r = c.getBoundingClientRect(), w = karte.welt;
+    const [x, y] = [Math.floor((e.clientX - r.left - w.x) / w.scale.x / T), Math.floor((e.clientY - r.top - w.y) / w.scale.y / T)];
+    const b = bei(x, y);
+    if (b && istTransport(b.art)) klick(x, y, 'ganz');
+  });
   c.addEventListener('pointerleave', () => { if (!zug && !rahmen && !raeumen && !umzug) { maus = null; vorschau(); } });
   c.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -1545,6 +1544,8 @@ await karte.init($('spiel'));
 baueLeisten();
 zeiger();
 addEventListener('keydown', taste);
+// sonst springt unter Windows nach dem Alt-Klick der Fokus in die Menüleiste des Browsers
+addEventListener('keyup', (e) => { if ((e as KeyboardEvent).key === 'Alt') e.preventDefault(); });
 // Erst die Fläche an die gefüllten Leisten anpassen, sonst sitzt der erste Ausschnitt daneben
 karte.app.resize();
 einpassen(false);
