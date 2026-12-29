@@ -52,7 +52,7 @@ export const ergebnisVon = (b: Bau): number[] => MASCHINEN[b.art]!.ergebnis(b.ar
 export function werkeBild(s: Sim): number[] {
   const out: number[] = [];
   for (const b of s.bauten.values()) {
-    if (!MASCHINEN[b.art]) continue;
+    if (!MASCHINEN[b.art] || b.art === 'extraktor') continue;
     const raus = b.laeuft ? ergebnisVon(b) : b.aus;
     const inhalt = [b.ein[0], b.ein[1], b.arbeit[0], b.arbeit[1], raus[0], raus[1]].map((w) => w || 0);
     if (inhalt.every((w) => !w)) continue;
