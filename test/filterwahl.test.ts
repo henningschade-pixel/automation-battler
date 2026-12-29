@@ -23,6 +23,7 @@ describe('Auswahl, was durchläuft', () => {
     expect(html).toMatch(new RegExp(`data-ware="${A}"[^>]*class="an"`));
     expect(html).toContain('data-tat="editor"');
     expect(html).toContain('nach rechts');
+    expect(html).not.toContain('Seite wechseln'); // Henning, 29.12.
     expect(filterHtml([A], angebot, true)).toContain('nach links');
   });
 });

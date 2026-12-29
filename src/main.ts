@@ -1044,7 +1044,6 @@ function filterKlick(e: Event) {
   if (tat === 'zu') return schliesseFilter();
   if (tat === 'editor') f.editor = { ebenen: [0], typ: 1, farbe: 0 };
   else if (tat === 'zurueck') f.editor = null;
-  else if (tat === 'seite') f.restLinks = !f.restLinks, stelleFilter();
   else if (ware !== undefined) {
     const neu = waehleWare(f.wahl, +ware);
     if (neu.length > 12) return toast('Mehr als 12 Waren passen nicht in einen Filter.');
