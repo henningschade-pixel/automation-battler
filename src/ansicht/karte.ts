@@ -549,16 +549,6 @@ export class Karte {
       if (x0 < links || x0 > rechts || y0 < hoch || y0 > tief) continue;
       const qx = ((g % W) - (f % W)) * T, qy = (Math.floor(g / W) - Math.floor(f / W)) * T;
       const p = Math.min(1, w[i + 1] + seit * w[i + 2]);
-      // Drehteller: zeigt den Rotor auch bei Formen, denen man die Drehung nicht ansieht
-      if (b.art === 'rotor') {
-        const a = (b.spiegel ? -1 : 1) * p * Math.PI, r = T * 0.38;
-        grund.circle(x0, y0, r).fill({ color: 0x0b0e12, alpha: 0.75 });
-        for (const s of [a, a + Math.PI]) {
-          const vor = b.spiegel ? -1 : 1, px = x0 + r * Math.cos(s), py = y0 + r * Math.sin(s), tx = -Math.sin(s) * vor, ty = Math.cos(s) * vor;
-          grund.moveTo(x0 + r * Math.cos(s - vor), y0 + r * Math.sin(s - vor)).arc(x0, y0, r, s - vor, s, vor < 0).stroke({ width: 2, color: 0xffffff });
-          grund.poly([px + tx * 5, py + ty * 5, px + ty * 4, py - tx * 4, px - ty * 4, py + tx * 4]).fill(0xffffff);
-        }
-      }
       for (const t of buehne({ art: b.art, p, spiegel: b.spiegel, ein: [w[i + 3], w[i + 4]], arbeit: [w[i + 5], w[i + 6]], raus: [w[i + 7], w[i + 8]] })) {
         const x = x0 + t.q * qx + t.u * DX[b.dir] * T, y = y0 + t.q * qy + t.u * DY[b.dir] * T;
         grund.circle(x, y, (t.groesse * T) / 2 + 1).fill({ color: 0x0b0e12, alpha: 0.6 * t.alpha });
