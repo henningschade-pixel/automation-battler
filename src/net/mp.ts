@@ -10,6 +10,7 @@ import { Landkarte, pruefeKarte } from '../sim/landkarte';
 import type { Eintrag, Rahmen } from './gleichlauf';
 import { Aufstellung, aufstellung, beitreten, fabrikVon, Lobby, neueLobby, PlatzArt, platzVon, sauber, setzeGastgeber, verlasse, waehleTeam, ZU_ZWEIT } from './lobby';
 import { joinRoom, newCode, type Room } from './peer';
+import { Ergebnis, TempoRegel } from './tempo';
 
 declare const __BUILD__: string;
 export const BUILD = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
@@ -33,7 +34,8 @@ export interface Partie {
   gaeste: Map<string, string>; // beim Gastgeber: Verbindung → Kennung
   log: Eintrag[]; // nur beim Gastgeber
   upTo: number;
-  tempo: number; // zuletzt gemeldet
+  tempo: number; // zuletzt gemeldet, 0 auch solange jemand fehlt
+  regel: TempoRegel; // nur beim Gastgeber: gewähltes Tempo und offene Frage
   online: boolean;
   subs: (() => void)[];
   hello?: ReturnType<typeof setInterval>;
@@ -41,11 +43,16 @@ export interface Partie {
   bad: number;
 }
 
+/** offene Frage zum Tempo, aus der Sicht eines Spielers */
+export interface TempoFrage { nr: number; v: number; name: string; gefragt: boolean }
+
 export interface Hooks {
   worker(m: AnWorker): void;
   /** Fenster über der Karte; null schließt es */
   status(titel: string | null, html?: string, knoepfe?: { text: string; tu: () => void; wichtig?: boolean }[]): void;
   toast(t: string): void;
+  /** Frage zum Tempo zeigen; null blendet sie aus */
+  tempofrage(f: TempoFrage | null): void;
   /** Raum, Verbindung oder Rolle haben sich geändert */
   chip(): void;
   /** neue oder neu aufgebaute Partie: Anzeige zurücksetzen */
@@ -176,7 +183,7 @@ async function open(code: string, host: boolean): Promise<boolean> {
     return false;
   }
   const kennung = eigeneKennung(), name = meinName();
-  MP = { code, host, room, started: false, seed: 0, kennung, name, lobby: neueLobby(name, kennung), platz: host ? 0 : -1, wer: ZU_ZWEIT, ich: 0, zuschauer: false, gaeste: new Map(), log: [], upTo: 0, tempo: 1, online: false, subs: [], bad: 0 };
+  MP = { code, host, room, started: false, seed: 0, kennung, name, lobby: neueLobby(name, kennung), platz: host ? 0 : -1, wer: ZU_ZWEIT, ich: 0, zuschauer: false, gaeste: new Map(), log: [], upTo: 0, tempo: 1, regel: new TempoRegel(1), online: false, subs: [], bad: 0 };
   // fremde Daten: alles, was kommt, ist erst einmal unbekannt
   const on = (t: string, f: (d: any, von: string) => void) => MP!.subs.push(room.on(t, (d, von) => f(d || {}, von)));
   if (host) gastgeberEmpfang(on);
@@ -206,6 +213,7 @@ function abgang(von: string) {
   const m = MP!, k = m.gaeste.get(von);
   if (k === undefined) return;
   m.gaeste.delete(von);
+  verwirfFrage();
   if (!m.started) {
     verlasse(m.lobby, k);
     lobbyGeaendert();
@@ -238,6 +246,7 @@ function gastgeberEmpfang(on: Empfang) {
     if (m.started) {
       if (fabrikVon(m.wer, k) < 0) return emit('voll', { laeuft: true }, von);
       m.gaeste.set(von, k);
+      verwirfFrage();
       sendStart(von);
       H.worker({ t: 'da', fehlt: fehltAn() });
       H.lobby();
@@ -260,7 +269,8 @@ function gastgeberEmpfang(on: Empfang) {
   });
   on('ctl', (d, von) => {
     if (platz(von) < 0) return;
-    if (d.t === 'tempo') H.worker({ t: 'tempo', v: [0, 1, 2, 4, 8, 16].includes(d.v) ? d.v : 1 });
+    if (d.t === 'tempo' && [0, 1, 2, 4, 8, 16].includes(d.v)) tempoWunsch(d.v, absender(von));
+    if (d.t === 'antwort') tempoAntwort(+d.nr, !!d.ja, absender(von));
   });
   on('need', (d, von) => {
     if (platz(von) >= 0) sendFrom(+d.from || 0, von);
@@ -303,10 +313,13 @@ function gastEmpfang(on: Empfang) {
     m.ich = d.ich;
     m.upTo = d.upTo;
     H.status(null);
+    H.tempofrage(null);
     zumWorker('gast', d.log, d.upTo, d.tempo);
     save();
     H.chip();
   });
+  on('frage', (d) => H.tempofrage(d.frage ?? null));
+  on('meldung', (d) => H.toast(String(d.text)));
   on('rahmen', (r: Rahmen) => {
     if (!MP!.started) return;
     if (r.from > MP!.upTo) return emit('need', { from: MP!.upTo }); // Lücke: ab dem eigenen Stand nachfordern
@@ -325,11 +338,69 @@ const neuerSeed = () => (Math.random() * 2 ** 31) | 0; // außerhalb der Simulat
 
 function begin(seed: number, log: Eintrag[] = [], upTo = 0, tempo = 1) {
   const m = MP!;
-  Object.assign(m, { started: true, seed, log, upTo, tempo });
+  Object.assign(m, { started: true, seed, log, upTo, tempo, regel: new TempoRegel(tempo) });
+  verteileFrage();
   H.status(null);
   zumWorker('gastgeber', [...log], upTo, tempo);
   save();
   H.chip();
+}
+
+/** Menschen mit eigener oder geteilter Fabrik, die gerade verbunden sind */
+const amSpiel = () => [...new Set([MP!.kennung, ...MP!.gaeste.values()])].filter((k) => fabrikVon(MP!.wer, k) >= 0);
+
+/** eine Nachricht an genau einen Menschen, auch an sich selbst */
+function anKennung(kennung: string, t: 'frage' | 'meldung', d: { frage?: TempoFrage | null; text?: string }) {
+  if (kennung === MP!.kennung) return t === 'frage' ? H.tempofrage(d.frage ?? null) : H.toast(d.text!);
+  for (const [wer, k] of MP!.gaeste) if (k === kennung) emit(t, d, wer);
+}
+
+function verteileFrage() {
+  const m = MP!, a = m.regel.antrag;
+  for (const k of new Set([m.kennung, ...m.gaeste.values()])) {
+    const gefragt = !!a?.offen.includes(k);
+    anKennung(k, 'frage', { frage: a && (gefragt || a.von === k) ? { nr: a.nr, v: a.v, name: nameVon(a.von), gefragt } : null });
+  }
+}
+
+function verwirfFrage() {
+  if (!MP!.started || !MP!.regel.antrag) return;
+  MP!.regel.antrag = null;
+  verteileFrage();
+}
+
+function tempoFolge(e: Ergebnis) {
+  if (e === 'gilt') H.worker({ t: 'tempo', v: MP!.regel.tempo });
+  if (e !== 'nichts' && e !== 'belegt') verteileFrage();
+}
+
+function tempoWunsch(v: number, von: string) {
+  const e = MP!.regel.wunsch(v, von, amSpiel().filter((k) => k !== von));
+  if (e === 'belegt') anKennung(von, 'meldung', { text: 'Es ist schon eine Frage zum Tempo offen.' });
+  tempoFolge(e);
+}
+
+function tempoAntwort(nr: number, ja: boolean, von: string) {
+  const frager = MP!.regel.antrag?.von;
+  const e = MP!.regel.antwort(nr, von, ja);
+  if (e === 'abgelehnt') anKennung(frager!, 'meldung', { text: `${nameVon(von)} hat abgelehnt.` });
+  tempoFolge(e);
+}
+
+/** Antwort des eigenen Spielers; ja = false beim Fragenden zieht die Frage zurück */
+export function mpAntwort(nr: number, ja: boolean) {
+  if (!MP?.started) return;
+  H.tempofrage(null);
+  if (MP.host) tempoAntwort(nr, ja, MP.kennung);
+  else emit('ctl', { t: 'antwort', nr, ja });
+}
+
+/** Gastgeber: vor dem Start für die Raten-Übersicht anhalten und wieder freigeben, ohne Rückfrage */
+export function mpHalt(an: boolean) {
+  if (!MP?.host || !MP.started || (!an && MP.regel.tempo)) return;
+  MP.regel.setze(an ? 0 : 1);
+  H.worker({ t: 'tempo', v: MP.regel.tempo });
+  verteileFrage();
 }
 
 /** Gastgeber: aus der Lobby in die Partie. Liefert den Grund, falls es noch nicht geht */
@@ -427,7 +498,11 @@ export function mpLocal(m: AnWorker): boolean {
     else H.toast('Eine neue Partie startet der Gastgeber.');
     return true;
   }
-  if (MP.host) return false;
+  if (MP.host) {
+    if (m.t !== 'tempo') return false;
+    tempoWunsch(m.v, MP.kennung);
+    return true;
+  }
   if (m.t === 'befehl') emit('cmd', { cmd: m.c });
   else if (m.t === 'tempo') emit('ctl', { t: 'tempo', v: m.v });
   else return false;
@@ -535,6 +610,7 @@ export async function mpLeave(toSolo = false) {
     mpForget();
   }
   H.status(null);
+  H.tempofrage(null);
   H.chip();
   if (toSolo && m?.started) H.solo();
 }
