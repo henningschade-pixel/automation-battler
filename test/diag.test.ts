@@ -4,14 +4,32 @@ import { MISSION } from '../src/config';
 import { KI } from '../src/sim/ki';
 import { Sim } from '../src/sim/sim';
 
-const k = KI.prototype as any, um = k.stelleUm, zu = k.zumZuband;
+const k = KI.prototype as any, um = k.stelleUm, frei = k.macheFrei;
+/** vor dem Platzschaffen für die Mission weichen erst die Wege zu den Posten */
+const postenWeichen = function (this: any, s: Sim, nr: number) {
+  if (this.geraeumt === nr) return false;
+  for (const l of this.linien) for (const a of [...l.abnehmer]) if (a.art === 'posten') this.entferne(s, l, a);
+  this.gesperrt.set('um', s.tick + 60 * 20);
+  frei.call(this, s, nr);
+  this.geraeumt = nr;
+  return true;
+};
+/** nur Posten ohne Ziel umsetzen */
+const nurMuessig = function (this: any, s: Sim) {
+  const alt = this.linien;
+  this.linien = alt.map((l: any) => ({ ...l, module: l.module, abnehmer: l.abnehmer }));
+  const hat = this.hatZiel;
+  const plaetze = alt.flatMap((l: any) => l.abnehmer).filter((a: any) => a.posten).map((a: any) => a.posten.befehle[0]);
+  this.linien = alt;
+  if (plaetze.some((c: any) => !hat.call(this, s, c.x, c.y))) um.call(this, s);
+};
 const VARIANTEN: Record<string, () => void> = {
-  ohneZuband: () => { k.zumZuband = () => false; },
-  ohneUmstellen: () => { k.stelleUm = () => {}; },
-  umstellenNurMitExtraOderOhneAuftrag: () => { k.stelleUm = function (this: any, s: Sim) { if (!s.auftrag || this.extra) um.call(this, s); }; },
+  nurMuessig: () => { k.stelleUm = nurMuessig; },
+  postenWeichen: () => { k.macheFrei = postenWeichen; },
+  beides: () => { k.stelleUm = nurMuessig; k.macheFrei = postenWeichen; },
 };
 it.each(Object.keys(VARIANTEN))('%s', { timeout: 900000 }, async (name) => {
-  k.stelleUm = um; k.zumZuband = zu;
+  k.stelleUm = um; k.macheFrei = frei;
   VARIANTEN[name]();
   for (const seed of [1, 2, 3]) {
     const s = new Sim(seed, { wechselnd: true }), kis = [new KI(0, 'normal'), new KI(1, 'oekonom')];
