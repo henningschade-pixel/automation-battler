@@ -1,5 +1,5 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
-import { FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME, VORTEX_DRUCK } from '../config';
+import { FRONTPOSTEN, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME, VORTEX_DRUCK } from '../config';
 import { W, ZH, ZW } from './raster';
 
 export { ZH, ZW };
@@ -18,6 +18,7 @@ export class Gebiet {
   wert = new Array<number>(ZW * ZH).fill(0); // wie fest der Anspruch ist, 0 bis GEBIET.max
   anspruch = new Array<number>(ZW * ZH).fill(0); // Team + 1, das gerade an der Zone baut
   herr = new Array<number>(ZW * ZH).fill(0); // 0 niemand, sonst Team + 1
+  rest = new Array<number>(ZW * ZH).fill(0); // angesammelte Bruchteile ferner Posten: (Team + 1) * 1000 + Tausendstel
 
   private startNah = new Array<number>(ZW * ZH).fill(Infinity);
 
@@ -57,8 +58,8 @@ function isqrt(n: number) {
   while ((x + 1) * (x + 1) <= n) x++;
   return x;
 }
-/** Überproportionaler Druck: P * sqrt(P / 100), damit sich Konzentration lohnt */
-const wucht = (p: number) => (p > 0 ? Math.trunc((p * isqrt(p * 100)) / 100) : 0);
+/** Überproportionaler Druck, damit sich Konzentration lohnt. Druck in Hundertsteln, Wucht in Tausendsteln eines Punktes je Verrechnung */
+const wucht = (p: number) => (p > 0 ? Math.trunc((p * isqrt(p)) / 100) : 0);
 
 /** Druck eines Gebäudes in seiner Mitte (mal 10) und sein Halbwertsabstand */
 export function druckVon(s: Sim, b: Bau): [number, number] {
@@ -82,10 +83,9 @@ export function postenSchritt(s: Sim) {
     }
     b.vorrat.length = 0;
     if (b.brennt > 0 && !--b.brennt) b.kraft = 0;
-    // Reichweite und Anzeige richten sich nach der besten Stufe; bleibt sie aus, übernimmt die nächste
+    // die Anzeige richtet sich nach der besten Stufe; bleibt sie aus, übernimmt die nächste
     if (beste && (STUFEN[beste - 1].wert >= b.kraft || b.brennt < FRONTPOSTEN.mittel / 2)) {
       b.kraft = STUFEN[beste - 1].wert;
-      b.reich = FRONTPOSTEN_REICHWEITE[beste - 1];
       b.brennt = FRONTPOSTEN.mittel;
     }
     if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau = Math.min(FRONTPOSTEN.aufbau, b.aufbau + s.zaehltakte(b.p));
@@ -101,16 +101,22 @@ export function gebietSchritt(s: Sim) {
   const zonen = ZW * ZH, mitten = Array.from({ length: zonen }, (_, z) => zonenMitte(z));
   const teams = [...new Set(s.teams)].sort();
   const druck = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
+  // wo ein Posten drückt, sammeln sich auch Bruchteile: so wirkt er ohne Radius, fern nur sehr langsam
+  const posten = Array.from({ length: MAX_SPIELER }, () => new Uint8Array(zonen));
   for (const b of s.bauten.values()) {
     if (b.art !== 'vortex' && b.art !== 'posten') continue;
     const [staerke, halbwert] = druckVon(s, b);
     if (!staerke) continue;
-    const [x, y] = bauMitte(b), eigener = druck[s.teams[b.p]];
-    const grenze = b.art === 'posten' ? b.reich * b.reich : Infinity;
+    const [x, y] = bauMitte(b), team = s.teams[b.p], eigener = druck[team];
     for (let z = 0; z < zonen; z++) {
       const [a, c] = mitten[z];
       const d2 = (a - x) ** 2 + (c - y) ** 2;
-      if (d2 <= grenze) eigener[z] += abfall(staerke, halbwert, d2);
+      // Druck in Hundertsteln; der Vortex zählt nur in ganzen Schritten und kriecht so nicht über die Karte
+      if (b.art === 'vortex') eigener[z] += abfall(staerke, halbwert, d2) * 100;
+      else {
+        eigener[z] += abfall(staerke * 100, halbwert, d2);
+        posten[team][z] = 1;
+      }
     }
   }
   // Türme: wer ihn übernommen hat, lässt von fremdem Druck im Umkreis nur einen Teil durch
@@ -137,7 +143,13 @@ export function gebietSchritt(s: Sim) {
       if (w > erster) zweiter = erster, erster = w, vorn = t + 1;
       else if (w > zweiter) zweiter = w;
     }
-    const zug = Math.trunc((erster - zweiter) / 10);
+    let summe = erster - zweiter;
+    // nur ohne nennenswerten Gegendruck: wo beide spürbar drücken, ruht eine ausgeglichene Front
+    if (summe && zweiter < 1000 && posten[vorn - 1][z]) {
+      if (Math.trunc(g.rest[z] / 1000) === vorn) summe += g.rest[z] % 1000;
+      g.rest[z] = vorn * 1000 + (summe % 1000);
+    }
+    const zug = Math.trunc(summe / 1000);
     if (zug) {
       if (g.anspruch[z] === vorn) g.wert[z] = Math.min(GEBIET.max, g.wert[z] + zug);
       else if (g.wert[z] >= zug) g.wert[z] -= zug; // erst den fremden Anspruch abbauen
@@ -191,6 +203,7 @@ function scheideAus(s: Sim, p: number) {
   for (let z = 0; z < g.herr.length; z++) {
     if (g.herr[z] === team + 1) g.herr[z] = 0;
     if (g.anspruch[z] === team + 1) g.wert[z] = g.anspruch[z] = 0;
+    if (Math.trunc(g.rest[z] / 1000) === team + 1) g.rest[z] = 0;
   }
   for (const q of s.staetten) {
     if (q.herr === team + 1) q.herr = 0;

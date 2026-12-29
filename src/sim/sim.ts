@@ -74,11 +74,10 @@ export interface Bau {
   schlange: [ware: number, ankunft: number][]; // nur Einstieg: unterwegs
   // Frontposten
   vorrat: number[]; // in diesem Tick angelieferte Formen als Stufen
-  brennt: number; // Ticks, die die beste gelieferte Stufe noch für Reichweite und Anzeige zählt
+  brennt: number; // Ticks, die die beste gelieferte Stufe noch für die Anzeige zählt
   speicher: number; // angeliefert, aber noch nicht in Druck umgesetzt
   schub: number; // Druckleistung in Tausendsteln einer Form der Stufe 1 je FRONTPOSTEN.takt
   kraft: number; // Druckfaktor der laufenden Form, 0 = keine
-  reich: number; // Felder, so weit wirkt sein Druck: nach der zuletzt verbrauchten Stufe
   aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
   uebung: number; // Übungsgegner: feste Stufe ohne Nachschub, 0 = normaler Posten
   spiegel: boolean; // zweites Feld links statt rechts; Filter: der Rest geht nach links; Rotor: gegen den Uhrzeigersinn
@@ -285,7 +284,7 @@ export class Sim {
     const b: Bau = {
       id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter' || art === 'rotor'), filter, felder: felder(art, x, y, dir, spiegel)!,
       ware: 0, alter: 0, rest: 0, rr: 0, her: dir, ein: [0, 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
-      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, speicher: 0, schub: 0, kraft: 0, reich: 0, aufbau: 0, uebung: 0,
+      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, speicher: 0, schub: 0, kraft: 0, aufbau: 0, uebung: 0,
     };
     this.bauten.set(b.id, b);
     this.stand++;
@@ -518,7 +517,7 @@ export class Sim {
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rest, b.rr, b.her,
-        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.speicher, b.schub, b.kraft, b.reich, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
+        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.speicher, b.schub, b.kraft, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
       b.weiche?.forEach(liste);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }
@@ -531,6 +530,7 @@ export class Sim {
     this.gebiet.wert.forEach(add);
     this.gebiet.herr.forEach(add);
     this.gebiet.anspruch.forEach(add);
+    this.gebiet.rest.forEach(add);
     for (const q of this.staetten) { add(q.herr); add(q.anspruch); add(q.zeit); }
     add(this.sieger);
     this.boost.forEach(add);
