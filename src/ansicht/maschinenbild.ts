@@ -23,6 +23,8 @@ const GROSS = 0.56, KLEIN = 0.4;
 /** Anteile des Takts: bis REIN schiebt sich die Ware hinein, ab RAUS wieder hinaus */
 const REIN = 0.3, RAUS = 0.72;
 const WARTET = -0.35, VOLL = 0.3;
+/** ab diesem Anteil des Takts kommt die Ware aus dem Extraktor */
+const FOERDERT = 0.6;
 
 /** 0 vor `a`, 1 nach `b`, dazwischen weich */
 const weich = (p: number, a: number, b: number) => {
@@ -40,6 +42,12 @@ export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
   const hinein = zwischen(WARTET, 0, weich(p, 0, REIN)), hinaus = zwischen(0, 0.5, weich(p, RAUS, 1));
   const u = p < REIN ? hinein : hinaus;
   const [a, b] = arbeit, [neu, zweite] = raus;
+  if (art === 'extraktor') {
+    // der Müll rückwärts: aus der Mitte wachsend gerade zum Ausgang, wo das Band sie übernimmt
+    if (p <= FOERDERT) return [];
+    const o = sturz(1 - (p - FOERDERT) / (1 - FOERDERT), 0, 0.5);
+    return [teil(neu, 0, o.y, { alpha: o.alpha, groesse: 0.62 * o.anteil })]; // 0.62 wie auf dem Band
+  }
   let teile: Teil[];
   if (art === 'rotor') {
     const gedreht = p >= RAUS;
