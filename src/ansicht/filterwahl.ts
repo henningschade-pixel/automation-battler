@@ -26,7 +26,7 @@ export function filterHtml(liste: readonly number[], { stufen, missionen, eigene
     + (missionen.length ? reihe('Missionen', missionen.map((w) => knopf(w, warenBild(w, 28), code(w))).join('')) : '')
     + reihe('Eigene', eigene.map((w) => knopf(w, warenBild(w, 28), code(w))).join('') + '<button data-tat="editor">Form bauen …</button>')
     + reihe('Farben', FARBEN.map((w) => knopf(w, warenBild(w, 22), `Farbe ${FARBNAMEN[w]}`)).join(''))
-    + `<footer><small>Alles andere geht nach ${restLinks ? 'links' : 'rechts'}.</small><button data-tat="seite">Seite wechseln</button></footer>`;
+    + `<footer><small>Alles andere geht nach ${restLinks ? 'links' : 'rechts'}.</small></footer>`;
 }
 
 // ---------- Editor: je Ebene eine Zahl wie in toLayers ----------
