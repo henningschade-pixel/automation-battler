@@ -72,12 +72,12 @@ describe('Maschinen zeigen, was passiert', () => {
     expect(s.verschluckt).toEqual([feld(30, 30), 1, kreis]);
   });
 
-  it('Verschluckte Ware fällt von der Kante in die Mitte und verschwindet, im Vortex im Wirbel', () => {
-    const start = sturz(0, -1, 0, 0), ende = sturz(1, -1, 0, 0), mitte = sturz(0.5, -1, 0, 0);
-    expect(start).toMatchObject({ x: -1, y: 0, anteil: 1, alpha: 1 });
-    expect([Math.abs(ende.x), ende.anteil, ende.alpha]).toEqual([0, 0, 0]);
-    expect(mitte.y).toBeCloseTo(0);
+  // Henning, 29.12.2026: gerade hineinfallen, ohne Wirbel (zu nah an Shapez)
+  it('Verschluckte Ware fällt gerade von der Kante in die Mitte und verschwindet', () => {
+    expect(sturz(0, -1, 0.5)).toMatchObject({ x: -1, y: 0.5, anteil: 1, alpha: 1 });
+    const mitte = sturz(0.5, -1, 0.5), ende = sturz(1, -1, 0.5);
+    expect(mitte.y / mitte.x).toBeCloseTo(-0.5); // auf der Geraden zur Mitte
     expect(mitte.anteil).toBeLessThan(1);
-    expect(sturz(0.5, -1, 0, 3).y).not.toBeCloseTo(0);
+    expect([Math.abs(ende.x), ende.anteil, ende.alpha]).toEqual([0, 0, 0]);
   });
 });

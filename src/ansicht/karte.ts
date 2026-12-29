@@ -57,7 +57,7 @@ export class Karte {
   private werke: Float64Array = new Float64Array(0);
   private warenEbene = new Container();
   // was gerade in Müll oder Vortex fällt: von (x, y) relativ zur Mitte (mx, my), t läuft von 0 bis 1
-  private stuerze: { s: Sprite; ware: number; mx: number; my: number; x: number; y: number; wirbel: number; t: number; dauer: number }[] = [];
+  private stuerze: { s: Sprite; ware: number; mx: number; my: number; x: number; y: number; dreht: boolean; t: number; dauer: number }[] = [];
   private sturzEbene = new Container();
   private decks = new Graphics(); // Brücken (in der Simulation "untergrund"): Fahrbahnen über allem, darauf die Ware
   private deckWaren = new Container();
@@ -507,7 +507,7 @@ export class Karte {
     s.anchor.set(0.5);
     s.visible = false;
     this.sturzEbene.addChild(s);
-    this.stuerze.push({ s, ware, mx, my, x: x - mx, y: y - my, wirbel: vortex ? 3.5 : 0, t: 0, dauer: vortex ? 900 : 550 });
+    this.stuerze.push({ s, ware, mx, my, x: x - mx, y: y - my, dreht: !vortex, t: 0, dauer: vortex ? 900 : 550 });
   }
 
   private zeichneStuerze() {
@@ -516,11 +516,11 @@ export class Karte {
     this.stuerze = this.stuerze.filter((q) => {
       q.t += ms / q.dauer;
       if (q.t >= 1) return q.s.destroy(), false;
-      const o = sturz(q.t, q.x, q.y, q.wirbel), tex = warenTextur(q.ware);
+      const o = sturz(q.t, q.x, q.y), tex = warenTextur(q.ware);
       q.s.texture = tex;
       q.s.width = q.s.height = T * 0.62 * o.anteil;
       q.s.position.set(q.mx + o.x, q.my + o.y);
-      q.s.rotation = o.dreh;
+      q.s.rotation = q.dreht ? q.t * q.t * 5 : 0; // in den Müll trudelnd, in den Vortex gerade
       q.s.alpha = o.alpha;
       q.s.visible = tex !== Texture.EMPTY;
       return true;
