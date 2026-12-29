@@ -538,7 +538,12 @@ export class KI {
       }
     }
     wahl.sort((x, y) => y.lohnt - x.lohnt || y.i - x.i || x.j - y.j);
-    for (const { i, j } of wahl.slice(0, 24)) {
+    // nur wenige, deutlich verschiedene Versuche: die Wegsuche ist das Teuerste an der KI
+    const probiert: { i: number; j: number }[] = [];
+    for (const { i, j } of wahl) {
+      if (probiert.length >= VERSUCHE) break;
+      if (probiert.some((p) => Math.abs(p.i - i) < UMWEG && Math.abs(p.j - j) < UMWEG)) continue;
+      probiert.push({ i, j });
       const weg_ = alt.slice(i + 1, j);
       const frei = new Set(zellen.slice(i + 1, j).flat());
       const nur = new Map<number, number>(), quer = new Map<number, number>(), ziel = new Set<number>();
@@ -1230,6 +1235,8 @@ export class KI {
 
 /** So viele Felder muss eine Abkürzung mindestens sparen, damit ein stehendes Band dafür weicht */
 const UMWEG = 6;
+/** so viele Abkürzungen werden je Durchgang höchstens gesucht */
+const VERSUCHE = 6;
 /** Kosten eines Felds Band; eine Kurve kostet ein Viertel davon */
 const SCHRITT = 4;
 /** quelle: Extraktorplatz; mit zapf stattdessen das Band, das zum Verteiler wird */
