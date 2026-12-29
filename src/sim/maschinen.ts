@@ -41,7 +41,8 @@ export function maschinenEingang(w: Werte, b: Bau, f: number, d: number, ware: n
 /** Fortschritt je Tick, in Hundertstel-Ticks */
 export function maschinenSchub(s: Sim, b: Bau): number {
   const f = s.seiten[b.p].forschung;
-  const tempo = 100 + (b.art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine);
+  // der Rotor läuft schon am Anschlag; der Missions-Boost gilt aber auch für ihn, weil er das Band mit beschleunigt
+  const tempo = 100 + (b.art === 'extraktor' ? FOERDER_PLUS * f.foerderung : b.art === 'rotor' ? 0 : MASCHINEN_PLUS * f.maschine);
   return Math.floor((tempo * (100 + s.plus(b.p))) / 100);
 }
 

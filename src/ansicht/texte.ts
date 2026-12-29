@@ -90,7 +90,7 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'posten', name: 'Frontposten', wirkung: (n) => `jetzt höchstens ${POSTEN_MAX[n]}` },
   { was: 'band', name: 'Bandtempo', wirkung: (n) => `jetzt ${jeMinute(BAND_TICKS[n])} Stück je Minute` },
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
-  { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren)` },
+  { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren und Rotoren)` },
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => (n ? `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` : 'noch keine Brücken') },
 ];
 
@@ -108,7 +108,7 @@ export function raten(art: Art, f: Record<Forschung, number>, spiegel = false, w
     return { ein: [['', zahl(band)]], aus: [['', zahl(band)]], hinweis: art === 'untergrund' ? [['Überspringt höchstens', felderWort(UNTERGRUND_LAENGE[f.tunnel])]] : [] };
   if (art === 'posten') return { ein: [], aus: [], hinweis: [['Zielform', 'jede Menge, Druck folgt dem Nachschub']] };
   if (!istMaschine(art)) return { ein: [], aus: [], hinweis: [] };
-  const plus = art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine;
+  const plus = art === 'extraktor' ? FOERDER_PLUS * f.foerderung : art === 'rotor' ? 0 : MASCHINEN_PLUS * f.maschine;
   const rate = (jeMinute(w.takt[art]) * (100 + plus)) / 100;
   const links = (k: number) => SEITE[spiegel ? 1 - k : k];
   const namen = EINGANG_NAMEN[art] ?? [];

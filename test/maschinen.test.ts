@@ -66,12 +66,26 @@ describe('Maschinen', () => {
   it('unten 2:1, oben 3:2, und ein volles Band geht auf ganze Gebäude auf', () => {
     const jeMinute = (art: keyof typeof GEBAEUDE) => (60 * TICKS_PRO_SEKUNDE) / GEBAEUDE[art].takt;
     expect(jeMinute('extraktor')).toBe(2 * jeMinute('zerschneider'));
-    expect(jeMinute('rotor')).toBe(2 * jeMinute('zerschneider'));
+    expect(GEBAEUDE.rotor.takt).toBe(Math.min(...BAND_TICKS)); // Henning 29.12.: der Rotor bremst nie
     expect(2 * jeMinute('zerschneider')).toBe(3 * jeMinute('stapler'));
     expect(2 * jeMinute('extraktor')).toBe(3 * jeMinute('faerber') * 2); // Farbe: 2 je Form
     const band = (60 * TICKS_PRO_SEKUNDE) / BAND_TICKS[0];
-    const braucht = (['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const).map((art) => band / jeMinute(art));
-    expect(braucht).toEqual([2, 4, 2, 6, 6]);
+    const braucht = (['extraktor', 'zerschneider', 'stapler', 'faerber'] as const).map((art) => band / jeMinute(art));
+    expect(braucht).toEqual([2, 4, 6, 6]);
+  });
+
+  it('der Rotor hält das schnellste Band aus, ohne eigenes Upgrade', () => {
+    const s = leer();
+    s.seiten[0].forschung.band = BAND_TICKS.length - 1;
+    const m = baue(s, 'rotor', 40, 30, 0);
+    baue(s, 'band', 41, 30, 0);
+    baue(s, 'muell', 42, 30, 0);
+    let angenommen = 0;
+    for (let i = 0; i < 800; i++) {
+      if (s.annehmen(0, m.felder[0], 0, parse('CuCu----'))) angenommen++;
+      lauf(s, 1);
+    }
+    expect(angenommen).toBeGreaterThanOrEqual(800 / BAND_TICKS[BAND_TICKS.length - 1]);
   });
 
   it('der Färber braucht je Form 2 Farbe derselben Sorte', () => {
