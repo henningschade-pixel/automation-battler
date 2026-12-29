@@ -160,7 +160,7 @@ describe('Missionen', () => {
     return { band, extraktor };
   }
 
-  it('mit Boost verbrauchen Frontposten schneller und drücken stärker', () => {
+  it('mit Boost bauen Frontposten schneller auf; der Druck folgt der Anlieferung', () => {
     const lauf = (boost: boolean) => {
       const s = leer();
       const b = baue(s, 'posten', 40, 40);
@@ -170,7 +170,7 @@ describe('Missionen', () => {
       return b;
     };
     const ohne = lauf(false), mit = lauf(true);
-    expect(mit.schub / ohne.schub).toBeCloseTo(1 + MISSION.boost / 100, 1);
+    expect(mit.schub).toBe(ohne.schub);
     expect(mit.aufbau / ohne.aufbau).toBeCloseTo(1 + MISSION.boost / 100, 1);
   });
 

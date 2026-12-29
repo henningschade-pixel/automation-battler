@@ -1,5 +1,5 @@
 // Zustand, Befehle, Tick-Ablauf, Prüfsumme. Rechnet nur mit ganzen Zahlen.
-import { Forschung, FORSCHUNG, FRONTPOSTEN, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION, KARTEN_GRENZEN } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, GEBIET, KARTE, STUFEN, TICKS_PRO_SEKUNDE, UEBUNG, SIEG, Sieg, FARBE, MAX_SPIELER, KARTE4, POSTEN_MAX, MISSION, KARTEN_GRENZEN } from '../config';
 import { Gebiet, gebietSchritt, postenSchritt } from './gebiet';
 import { Eingang, postenEingaenge, vortexEingaenge } from './anschluss';
 import { istForm } from './formen';
@@ -73,9 +73,10 @@ export interface Bau {
   weg: number[]; // nur Einstieg: Felder unter der Erde
   schlange: [ware: number, ankunft: number][]; // nur Einstieg: unterwegs
   // Frontposten
-  vorrat: number[]; // wartende Formen als Stufen
-  brennt: number; // Ticks, die die laufende Form noch reicht
-  schub: number; // Druckleistung in Tausendsteln eines Stücks der Stufe 1 bei Grundtempo
+  vorrat: number[]; // in diesem Tick angelieferte Formen als Stufen
+  brennt: number; // Ticks, die die beste gelieferte Stufe noch für Reichweite und Anzeige zählt
+  speicher: number; // angeliefert, aber noch nicht in Druck umgesetzt
+  schub: number; // Druckleistung in Tausendsteln einer Form der Stufe 1 je FRONTPOSTEN.takt
   kraft: number; // Druckfaktor der laufenden Form, 0 = keine
   reich: number; // Felder, so weit wirkt sein Druck: nach der zuletzt verbrauchten Stufe
   aufbau: number; // Ticks seit dem Bau, in denen er gedrückt hat
@@ -166,7 +167,7 @@ export class Sim {
     const n4 = this.teams.length;
     this.lebt = this.teams.map(() => true);
     this.seiten = this.teams.map(() => ({
-      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0 },
+      forschung: { stufe: this.frei ? FORSCHUNG.stufe.length : 0, posten: this.frei ? FORSCHUNG.posten.length : 0, band: 0, foerderung: 0, maschine: 0, tunnel: this.frei ? FORSCHUNG.tunnel.length : 0 },
       punkte: 0,
       geliefert: STUFEN.map(() => 0),
     }));
@@ -284,7 +285,7 @@ export class Sim {
     const b: Bau = {
       id: this.naechste++, art, p, x, y, dir, spiegel: spiegel && (GEBAEUDE[art].breit === 2 || art === 'filter' || art === 'rotor'), filter, felder: felder(art, x, y, dir, spiegel)!,
       ware: 0, alter: 0, rest: 0, rr: 0, her: dir, ein: [0, 0], gesammelt: 0, aus: [0, 0], arbeit: [], laeuft: false, fortschritt: 0, warte: 0,
-      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, schub: 0, kraft: 0, reich: 0, aufbau: 0, uebung: 0,
+      partner: 0, einstieg: false, weg: [], schlange: [], vorrat: [], brennt: 0, speicher: 0, schub: 0, kraft: 0, reich: 0, aufbau: 0, uebung: 0,
     };
     this.bauten.set(b.id, b);
     this.stand++;
@@ -431,7 +432,7 @@ export class Sim {
         return true;
       case 'posten': {
         const stufe = this.zaehlt(p, ware);
-        if (!stufe || b.uebung || b.vorrat.length >= FRONTPOSTEN.vorrat || !this.istEingang(b, f, d)) return false;
+        if (!stufe || b.uebung || !this.istEingang(b, f, d)) return false;
         b.vorrat.push(stufe);
         return true;
       }
@@ -517,7 +518,7 @@ export class Sim {
     liste(this.vorkommen);
     for (const b of this.bauten.values()) {
       [b.id, Object.keys(GEBAEUDE).indexOf(b.art), b.p, b.x, b.y, b.dir, +b.spiegel, b.ware, b.alter, b.rest, b.rr, b.her,
-        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.schub, b.kraft, b.reich, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
+        +b.laeuft, b.fortschritt, b.warte, b.partner, +b.einstieg, b.brennt, b.speicher, b.schub, b.kraft, b.reich, b.aufbau, b.uebung, b.filter, b.gesammelt].forEach(add);
       b.weiche?.forEach(liste);
       liste(b.ein); liste(b.aus); liste(b.arbeit); liste(b.weg); liste(b.schlange.flat()); liste(b.vorrat);
     }

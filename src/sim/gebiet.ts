@@ -1,5 +1,5 @@
 // Druck, Zonen, Sieg. Rechnet nur mit ganzen Zahlen.
-import { FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME, VORTEX_DRUCK } from '../config';
+import { FRONTPOSTEN, FRONTPOSTEN_REICHWEITE, GEBIET, MAX_SPIELER, STUFEN, TICKS_PRO_SEKUNDE, TURM, UEBERNAHME, VORTEX_DRUCK } from '../config';
 import { W, ZH, ZW } from './raster';
 
 export { ZH, ZW };
@@ -68,28 +68,30 @@ export function druckVon(s: Sim, b: Bau): [number, number] {
   return [Math.trunc((FRONTPOSTEN.staerke * 10 * b.schub * b.aufbau) / (1000 * FRONTPOSTEN.aufbau)), FRONTPOSTEN.halbwert];
 }
 
-/** Frontposten verbrauchen Formen; die beste zuerst */
+/**
+ * Frontposten verbrauchen alles sofort. Jede Form füllt den Speicher, der gleichmäßig in Druck abfließt: im Mittel
+ * ist der Druck so groß wie die Anlieferung mal Wert der Form.
+ */
 export function postenSchritt(s: Sim) {
   for (const b of s.bauten.values()) {
     if (b.art !== 'posten') continue;
-    const tempo = s.seiten[b.p].forschung.frontTempo;
-    // mit Boost verbraucht der Posten schneller und drückt entsprechend stärker (Henning: Durchbrüche)
-    const takt = Math.floor((FRONTPOSTEN_TAKT[tempo] * 100) / (100 + s.plus(b.p)));
-    if (b.brennt > 0) b.brennt--;
-    if (!b.brennt) {
-      let stufe = b.uebung;
-      if (!stufe && b.vorrat.length) {
-        stufe = Math.max(...b.vorrat);
-        b.vorrat.splice(b.vorrat.indexOf(stufe), 1);
-      }
-      b.kraft = stufe ? STUFEN[stufe - 1].wert : 0;
-      if (stufe) b.brennt = takt, b.reich = FRONTPOSTEN_REICHWEITE[stufe - 1];
+    let beste = b.uebung;
+    for (const stufe of b.vorrat) {
+      b.speicher += 1000 * FRONTPOSTEN.takt * STUFEN[stufe - 1].wert;
+      beste = Math.max(beste, stufe);
+    }
+    b.vorrat.length = 0;
+    if (b.brennt > 0 && !--b.brennt) b.kraft = 0;
+    // Reichweite und Anzeige richten sich nach der besten Stufe; bleibt sie aus, übernimmt die nächste
+    if (beste && (STUFEN[beste - 1].wert >= b.kraft || b.brennt < FRONTPOSTEN.mittel / 2)) {
+      b.kraft = STUFEN[beste - 1].wert;
+      b.reich = FRONTPOSTEN_REICHWEITE[beste - 1];
+      b.brennt = FRONTPOSTEN.mittel;
     }
     if (b.kraft && b.aufbau < FRONTPOSTEN.aufbau) b.aufbau = Math.min(FRONTPOSTEN.aufbau, b.aufbau + s.zaehltakte(b.p));
-    // wer doppelt so schnell verbraucht, drückt doppelt so stark
-    const ziel = Math.trunc((1000 * b.kraft * FRONTPOSTEN_TAKT[0]) / takt);
-    // ausgebautes Tempo ohne genug Nachschub liefe stoßweise: geglättet zählt nur, was wirklich verbraucht wird
-    b.schub += tempo ? Math.trunc((ziel - b.schub) / 32) : ziel - b.schub;
+    const ab = Math.ceil(b.speicher / FRONTPOSTEN.mittel);
+    b.speicher -= ab;
+    b.schub = b.uebung ? 1000 * STUFEN[b.uebung - 1].wert : ab;
   }
 }
 

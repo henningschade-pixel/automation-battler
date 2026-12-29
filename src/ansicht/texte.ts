@@ -1,5 +1,5 @@
 // Namen, Rezepte und die Erklärung der Infokarte
-import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_REICHWEITE, FRONTPOSTEN_TAKT, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN, UEBERNAHME } from '../config';
+import { AB_STUFE, BAND_TICKS, FOERDER_PLUS, Forschung, FORSCHUNG, FRONTPOSTEN_REICHWEITE, MASCHINEN_PLUS, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, POSTEN_MAX, TURM, STUFEN, UEBERNAHME } from '../config';
 import type { InfoBild } from '../protokoll';
 import { code, istFarbe } from '../sim/formen';
 import { eingaenge, istMaschine } from '../sim/lage';
@@ -92,7 +92,6 @@ export const FORSCHUNGEN: { was: Forschung; name: string; wirkung: (n: number) =
   { was: 'foerderung', name: 'Fördertempo', wirkung: (n) => `Extraktoren: jetzt +${n * FOERDER_PLUS} %` },
   { was: 'maschine', name: 'Maschinentempo', wirkung: (n) => `jetzt +${n * MASCHINEN_PLUS} % (ohne Extraktoren)` },
   { was: 'tunnel', name: 'Brückenlänge', wirkung: (n) => (n ? `jetzt über ${felderWort(UNTERGRUND_LAENGE[n])}` : 'noch keine Brücken') },
-  { was: 'frontTempo', name: 'Frontposten-Tempo', wirkung: (n) => `jetzt ${Math.round((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[n])} Formen je Minute` },
 ];
 
 const zahl = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
@@ -107,7 +106,7 @@ export function raten(art: Art, f: Record<Forschung, number>, spiegel = false, w
   const band = jeMinute(BAND_TICKS[f.band]);
   if (art === 'band' || art === 'verteiler' || art === 'filter' || art === 'untergrund')
     return { ein: [['', zahl(band)]], aus: [['', zahl(band)]], hinweis: art === 'untergrund' ? [['Überspringt höchstens', felderWort(UNTERGRUND_LAENGE[f.tunnel])]] : [] };
-  if (art === 'posten') return { ein: [['Zielform', zahl(jeMinute(FRONTPOSTEN_TAKT[f.frontTempo]))]], aus: [], hinweis: [] };
+  if (art === 'posten') return { ein: [], aus: [], hinweis: [['Zielform', 'jede Menge, Druck folgt dem Nachschub']] };
   if (!istMaschine(art)) return { ein: [], aus: [], hinweis: [] };
   const plus = art === 'extraktor' ? FOERDER_PLUS * f.foerderung : MASCHINEN_PLUS * f.maschine;
   const rate = (jeMinute(w.takt[art]) * (100 + plus)) / 100;
