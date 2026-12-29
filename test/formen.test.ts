@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FARBE } from '../src/config';
-import { canon, code, cut, fromLayers, istFarbe, istForm, paint, parse, rotate, stack, toLayers } from '../src/sim/formen';
+import { canon, code, cut, fromLayers, istFarbe, istForm, paint, parse, rotate, schneide, stack, toLayers } from '../src/sim/formen';
 
 const codes = (ns: number[]) => ns.map(code);
 const st = (a: string, b: string) => code(stack(parse(a), parse(b)));
@@ -11,6 +11,22 @@ describe('Zerschneiden', () => {
     ['CuCu----', 'CuCu----', ''],
     ['----CuCu:RuRuRuRu', 'RuRu----', '----CuCu:----RuRu'],
   ])('%s', (form, ost, west) => expect(codes(cut(parse(form)))).toEqual([ost, west]));
+});
+
+// Henning, 29.12.2026: der Zerschneider schneidet entlang seiner Laufrichtung, jede Hälfte geht zu ihrem Ausgang
+describe('Zerschneiden folgt dem Gebäude', () => {
+  // [linker Anschluss in Laufrichtung, rechter]; Viertel: NO, SO, SW, NW
+  it.each([
+    [0, 'Cu----Su', '--RuRu--'], // nach Osten: oben, unten
+    [1, 'CuRu----', '----RuSu'], // nach Süden: Osten, Westen
+    [2, '--RuRu--', 'Cu----Su'], // nach Westen: unten, oben
+    [3, '----RuSu', 'CuRu----'], // nach Norden: Westen, Osten
+  ])('Richtung %i', (dir, links, rechts) => {
+    const w = parse('CuRuRuSu');
+    expect(codes(schneide(w, dir, false))).toEqual([links, rechts]);
+    // gespiegelt liegt das erste Feld rechts
+    expect(codes(schneide(w, dir, true))).toEqual([rechts, links]);
+  });
 });
 
 describe('Drehen, Stapeln, Färben', () => {

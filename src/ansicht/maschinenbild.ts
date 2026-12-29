@@ -13,11 +13,10 @@ export interface Teil {
   ware: number;
   q: number; // quer: 0 erstes Feld, 1 zweites
   u: number; // in Laufrichtung, in Feldern: -0.5 Rückkante, 0 Mitte, 0.5 Vorderkante
-  dx: number; // Verschiebung auf dem Bildschirm nach Osten, in Feldern
   dreh: number; // Bogenmaß
   alpha: number;
   groesse: number; // in Feldern
-  schnitt: number; // Deckkraft des Schnittstrichs
+  schnitt: number; // Deckkraft des Schnittstrichs in Laufrichtung
 }
 
 const GROSS = 0.56, KLEIN = 0.4;
@@ -31,7 +30,7 @@ const weich = (p: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 const zwischen = (a: number, b: number, t: number) => a + (b - a) * t;
-const teil = (ware: number, q: number, u: number, mehr: Partial<Teil> = {}): Teil => ({ ware, q, u, dx: 0, dreh: 0, alpha: 1, groesse: GROSS, schnitt: 0, ...mehr });
+const teil = (ware: number, q: number, u: number, mehr: Partial<Teil> = {}): Teil => ({ ware, q, u, dreh: 0, alpha: 1, groesse: GROSS, schnitt: 0, ...mehr });
 
 /** von unten nach oben: später in der Liste liegt obenauf */
 export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
@@ -49,11 +48,11 @@ export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
     if (p < REIN) teile = [teil(a, 0, u)];
     else {
       // erst der Schnitt, dann rücken die Hälften auseinander, dann wandert die zweite auf ihr Feld
-      const luecke = 0.14 * weich(p, REIN + 0.05, 0.5) * (1 - weich(p, RAUS, 1));
+      const luecke = 0.14 * weich(p, REIN + 0.05, 0.5);
       const strich = p < 0.5 ? 1 - weich(p, 0.4, 0.5) : 0;
       teile = [
-        ...(neu ? [teil(neu, 0, u, { dx: luecke, schnitt: strich })] : []),
-        ...(zweite ? [teil(zweite, weich(p, 0.45, RAUS), u, { dx: -luecke })] : []),
+        ...(neu ? [teil(neu, 0 - luecke * (1 - weich(p, RAUS, 1)), u, { schnitt: strich })] : []),
+        ...(zweite ? [teil(zweite, zwischen(luecke, 1, weich(p, 0.45, RAUS)), u)] : []),
       ];
     }
   } else if (art === 'stapler') {
@@ -72,4 +71,13 @@ export function buehne({ art, p, spiegel, ein, arbeit, raus }: Szene): Teil[] {
       : [teil(neu, 0, u)];
   } else return [];
   return teile; // der Nachschub für den nächsten Takt bleibt unsichtbar, sonst verdeckt er Eingang und Schild
+}
+
+/**
+ * Verschluckte Ware: von (x, y), vom Ziel aus gemessen, fällt sie mit t = 0..1 in die Mitte.
+ * wirbel: Bogenmaß, um die sie dabei um die Mitte kreist (Vortex), 0 = gerade (Müll).
+ */
+export function sturz(t: number, x: number, y: number, wirbel: number) {
+  const rest = 1 - t * t, a = wirbel * t, c = Math.cos(a), s = Math.sin(a);
+  return { x: (x * c - y * s) * rest, y: (x * s + y * c) * rest, anteil: 1 - t * t * t, dreh: t * t * 5, alpha: 1 - t * t * t * t };
 }

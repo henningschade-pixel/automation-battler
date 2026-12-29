@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buehne, Teil } from '../src/ansicht/maschinenbild';
+import { buehne, sturz, Teil } from '../src/ansicht/maschinenbild';
+import { baue, leer } from './hilfen';
+import { feld } from '../src/sim/raster';
 import { cut, parse, paint, rotate, stack } from '../src/sim/formen';
 
 const kreis = parse('CuCuCuCu'), eck = parse('RuRu----');
@@ -61,5 +63,21 @@ describe('Maschinen zeigen, was passiert', () => {
     const voll = buehne({ art: 'rotor', p: 0, spiegel: false, ein: [0, 0], arbeit: [0, 0], raus: [eck, 0] });
     expect(voll).toMatchObject([{ ware: eck, q: 0 }]);
     expect(voll[0].u).toBeGreaterThan(0);
+  });
+
+  it('Müll und Vortex melden, was sie verschluckt haben', () => {
+    const s = leer();
+    baue(s, 'muell', 30, 30);
+    expect(s.annehmen(0, feld(30, 30), 1, kreis)).toBe(true);
+    expect(s.verschluckt).toEqual([feld(30, 30), 1, kreis]);
+  });
+
+  it('Verschluckte Ware fällt von der Kante in die Mitte und verschwindet, im Vortex im Wirbel', () => {
+    const start = sturz(0, -1, 0, 0), ende = sturz(1, -1, 0, 0), mitte = sturz(0.5, -1, 0, 0);
+    expect(start).toMatchObject({ x: -1, y: 0, anteil: 1, alpha: 1 });
+    expect([Math.abs(ende.x), ende.anteil, ende.alpha]).toEqual([0, 0, 0]);
+    expect(mitte.y).toBeCloseTo(0);
+    expect(mitte.anteil).toBeLessThan(1);
+    expect(sturz(0.5, -1, 0, 3).y).not.toBeCloseTo(0);
   });
 });

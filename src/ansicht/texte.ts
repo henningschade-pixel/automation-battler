@@ -20,7 +20,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   untergrund: 'Führt über Bänder und Gebäude hinweg: beim Bandziehen hebt E an, Q setzt ab. Der Anfang nimmt nur von hinten an. Beide Enden lassen sich direkt auf ein Band setzen. Die Länge ist begrenzt und im Vortex ausbaubar.',
   muell: 'Vernichtet alles, von jeder Seite.',
   filter: 'Anklicken und wählen, was durchlaufen soll: das geht geradeaus, alles andere zur Seite (rechts, mit M links). Lässt sich direkt auf ein Band setzen.',
-  zerschneider: 'Trennt in Ost- und Westhälfte, egal wie er steht: links kommt die Ost-, rechts die Westhälfte heraus.',
+  zerschneider: 'Schneidet in Laufrichtung: die linke Hälfte geht links hinaus, die rechte rechts.',
   rotor: 'Dreht die Form um 90° im Uhrzeigersinn, gespiegelt (M) gegen den Uhrzeigersinn.',
   stapler: 'Legt die Form vom rechten Eingang auf die vom linken.',
   faerber: 'Links die Form (Schild mit Scheibe), rechts die Farbe (Schild mit Tropfen): färbt die oberste Ebene.',

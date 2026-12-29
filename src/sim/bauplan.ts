@@ -365,6 +365,13 @@ export function parallel(p: Bauplan, k: number): Bauplan {
   };
 }
 
+/**
+ * Die Grundrisse rechnen am Zerschneider mit „erstes Feld Osthälfte, zweites Westhälfte“ (cut). Das liefert er nach
+ * Süden gebaut, gespiegelt nach Norden. Andere Drehungen eines Plans mit Zerschneider gäben andere Teile.
+ */
+export const passtGedreht = (p: Bauplan, n: number): boolean =>
+  p.teile.every((q) => q.art !== 'zerschneider' || (q.dir + n) % 4 === (q.spiegel ? 3 : 1));
+
 /** n Vierteldrehungen im Uhrzeigersinn, danach wieder an (0, 0) geschoben */
 export function gedreht(p: Bauplan, n: number): Bauplan {
   for (let i = 0; i < n; i++) {

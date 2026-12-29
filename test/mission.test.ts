@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AB_STUFE, BAND_TICKS, FARBE, MISSION, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
-import { rezeptPlan, rezeptWare } from '../src/sim/bauplan';
+import { gedreht, passtGedreht, rezeptPlan, rezeptWare } from '../src/sim/bauplan';
 import { REZEPTE } from '../src/sim/rezepte';
 import { rezepte } from './rezeptsuche';
 import { DX, DY } from '../src/sim/raster';
@@ -32,10 +32,12 @@ describe('Missionen', () => {
 
   /** baut den Grundriss eines Rezepts mit einem Extraktor vor jedem Eingang und gibt zurück, was herauskommt */
   function liefert(rezept: string) {
-    const s = leer(), p = rezeptPlan(rezept, NAH, GELB), ax = 30, ay = 20;
+    // wie die KI: mit Zerschneider nur in der Drehung, in der die Teile stimmen
+    const roh = rezeptPlan(rezept, NAH, GELB), n = [0, 1, 2, 3].find((k) => passtGedreht(roh, k))!;
+    const s = leer(), p = gedreht(roh, n), ax = 30, ay = 20;
     for (const q of p.teile) s.anwenden({ t: 'place', p: 0, art: q.art, x: ax + q.x, y: ay + q.y, dir: q.dir });
-    for (const e of p.eingaenge) quelle(s, e.ware!, ax + e.x - DX[0], ay + e.y - DY[0]);
-    const ende = baue(s, 'band', ax + p.ausgang.x + 1, ay + p.ausgang.y);
+    for (const e of p.eingaenge) quelle(s, e.ware!, ax + e.x - DX[n], ay + e.y - DY[n], n);
+    const ende = baue(s, 'band', ax + p.ausgang.x + DX[n], ay + p.ausgang.y + DY[n], n);
     lauf(s, 1500);
     return ende.ware;
   }

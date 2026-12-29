@@ -138,6 +138,8 @@ export class Sim {
   naechste = 1;
   stand = 0; // zählt jede Änderung an Gebäuden, nur für die Anzeige
   befehle: Befehl[] = [];
+  /** nur für die Anzeige: was Müll und Vortex verschluckt haben, je drei: Feld, Laufrichtung, Ware. Die Anzeige leert es */
+  verschluckt: number[] = [];
   seiten: Seite[];
   gebiet: Gebiet;
   sieger = -1; // Siegerteam oder UNENTSCHIEDEN
@@ -414,6 +416,11 @@ export class Sim {
    * Die eine Übergabe für alle Gebäude: Ware, die sich in Richtung d auf das Feld f bewegt.
    * Liefert true, wenn sie angenommen wurde.
    */
+  private schlucke(f: number, d: number, ware: number): true {
+    if (this.verschluckt.length < 900) this.verschluckt.push(f, d, ware); // ohne Anzeige läuft die Liste nicht voll
+    return true;
+  }
+
   annehmen(p: number, f: number, d: number, ware: number): boolean {
     const b = this.bauten.get(this.belegt[f] ?? 0);
     if (!b || b.p !== p || f < 0 || !this.lebt[p]) return false;
@@ -428,7 +435,7 @@ export class Sim {
         b.her = d;
         return true;
       case 'muell':
-        return true;
+        return this.schlucke(f, d, ware);
       case 'posten': {
         const stufe = this.zaehlt(p, ware);
         if (!stufe || b.uebung || !this.istEingang(b, f, d)) return false;
@@ -440,13 +447,13 @@ export class Sim {
         const stufe = this.zaehlt(p, ware);
         const mission = this.auftrag?.stufe;
         if (!stufe) { // eine Missionsform bringt die Punkte ihrer Stufe, zählt aber nicht als Zielform
-          if (!missionLiefern(this, p, ware)) return altlast(this, ware);
+          if (!missionLiefern(this, p, ware)) return altlast(this, ware) && this.schlucke(f, d, ware);
           this.seiten[p].punkte += STUFEN[mission! - 1].wert;
-          return true;
+          return this.schlucke(f, d, ware);
         }
         this.seiten[p].punkte += STUFEN[stufe - 1].wert;
         this.seiten[p].geliefert[stufe - 1]++;
-        return true;
+        return this.schlucke(f, d, ware);
       }
       default:
         return maschinenEingang(this.werte, b, f, d, ware);

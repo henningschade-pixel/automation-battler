@@ -75,6 +75,15 @@ function settle(layers: number[]): number[] {
 export const rotate = (n: number) => fromLayers(toLayers(n).map((l) => ((l << 5) | (l >> 15)) & 0xfffff));
 /** [Osthälfte, Westhälfte]; 0 = leer */
 export const cut = (n: number) => [0x003ff, 0xffc00].map((m) => fromLayers(settle(toLayers(n).map((l) => l & m))));
+/**
+ * Der Zerschneider schneidet entlang seiner Laufrichtung: [linker, rechter] Ausgang bekommt die Hälfte auf seiner Seite.
+ * Nach Süden gebaut sind das Ost und West wie bei cut. Gespiegelt liegt das erste Feld rechts.
+ */
+export function schneide(n: number, dir: number, spiegel: boolean): number[] {
+  const drehe = (w: number, k: number) => { for (let i = 0; i < k % 4; i++) w = rotate(w); return w; };
+  const halb = cut(drehe(n, 5 - dir)).map((h) => (h ? drehe(h, dir + 3) : 0));
+  return spiegel ? halb.reverse() : halb;
+}
 export const stack = (bottom: number, top: number) =>
   fromLayers(settle([...toLayers(bottom), ...toLayers(top)]).slice(0, MAX_LAYERS));
 export function paint(n: number, color: number) {
