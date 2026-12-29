@@ -178,7 +178,7 @@ describe('Forschung', () => {
     forsche(s, 'stufe'); // der Rotor kommt mit Stufe 2
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 15, y: 25, dir: 0 });
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 16, y: 25, dir: 0 });
-    s.anwenden({ t: 'place', p: 0, art: 'zerschneider', x: 15, y: 30, dir: 0 });
+    s.anwenden({ t: 'place', p: 0, art: 'rotor', x: 15, y: 30, dir: 0 });
     const dauer = () => {
       const a = s.bei(15, 25)!, b = s.bei(16, 25)!, r = s.bei(15, 30)!;
       a.ware = b.ware = 0;
@@ -204,7 +204,7 @@ describe('Forschung', () => {
   it('Fördertempo und Maschinentempo sind getrennt', () => {
     const lauf = (was: 'foerderung' | 'maschine') => {
       const s = reich();
-      const e = s.setze('extraktor', 0, 15, 25, 0), r = s.setze('zerschneider', 0, 15, 30, 0);
+      const e = s.setze('extraktor', 0, 15, 25, 0), r = s.setze('rotor', 0, 15, 30, 0);
       s.vorkommen[e.felder[0]] = parse('CuCu----');
       r.ein = [parse('CuCu----'), 0];
       forsche(s, was, 3);

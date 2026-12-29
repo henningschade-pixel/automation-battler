@@ -6,7 +6,7 @@ import { STANDARD, Werte } from '../sim/werte';
 import { bauBild } from './grafik';
 import { NAMEN } from './texte';
 
-const ARTEN = ['extraktor', 'zerschneider', 'stapler', 'faerber', 'mischer'] as const;
+const ARTEN = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber', 'mischer'] as const;
 const BAND = 60; // Grundtempo des Bandes je Minute
 
 const zahl = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');

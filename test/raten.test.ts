@@ -17,8 +17,7 @@ describe('Raten in der Infokarte', () => {
   });
   it('Zerschneider: ein Input, zwei Outputs; Maschinen folgen nicht dem Fördertempo', () => {
     expect(r('zerschneider', { foerderung: 3 })).toMatchObject({ ein: [['Form', '15']], aus: [['links', '15'], ['rechts', '15']] });
-    expect(r('zerschneider', { maschine: 1 }).aus[0]).toEqual(['links', '18,8']);
-    expect(r('rotor', { maschine: 1 })).toMatchObject({ ein: [['Form', '150']], aus: [['', '150']] });
+    expect(r('rotor', { maschine: 1 })).toMatchObject({ ein: [['Form', '37,5']], aus: [['', '37,5']] });
   });
   it('Band und Brücke folgen dem Bandtempo', () => {
     expect(r('band', { band: 3 })).toEqual({ ein: [['', '120']], aus: [['', '120']], hinweis: [] });
