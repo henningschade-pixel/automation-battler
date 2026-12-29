@@ -13,7 +13,7 @@ import { lauf, quelle, baue, weg } from './hilfen';
 
 const MASCHINEN = ['extraktor', 'zerschneider', 'rotor', 'stapler', 'faerber'] as const;
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
-const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0 };
+const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, tunnel: 0 };
 
 describe('Zufällige Raten', () => {
   it('jede Rate ist ein Vielfaches von 5, füllt das Band mit ganzen Maschinen und hat ganze Takte', () => {

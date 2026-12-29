@@ -65,7 +65,7 @@ Fünf befristete Wettrennen für alle Seiten dieselben (`src/sim/mission.ts`, We
 - Erst wenn alle den Stapler haben, frühestens nach 4 Minuten. Die niedrigste Stufe, die ein Spieler erforscht hat, bestimmt die Geräte: mit Stapler grau, mit Färber mit der nahen Grundfarbe, mit Mischer mit der Gelbmischung dieser Farbe.
 - Die möglichen Formen stehen als Rezepte in `src/sim/rezepte.ts` (514, 567 und 84), erzeugt aus `test/rezeptsuche.ts`. Keine Mission ist eine Zielform der Partie.
 - Offen ist jede 8 Minuten. Die nächste kommt 1 Minute, nachdem sie verfallen oder der Boost des Siegers abgelaufen ist (Henning: Pause, nie während des Boosts).
-- Wer im Team zuerst 25 Stück an den Vortex liefert, bekommt 60 s lang +50 % auf die ganze Fabrik: Extraktoren, Bänder, Maschinen, Frontposten (verbrauchen schneller, drücken entsprechend stärker, bauen ihren Druck schneller auf).
+- Wer im Team zuerst 25 Stück an den Vortex liefert, bekommt 60 s lang +50 % auf die ganze Fabrik: Extraktoren, Bänder, Maschinen, Frontposten (bauen ihren Druck schneller auf; mehr Nachschub heißt mehr Druck).
 - Ein Stück bringt die Vortex-Punkte der Stufe, deren Geräte die Mission braucht. Nach dem Ende schluckt der Vortex die Form ohne Punkte, damit Reste kein Band verstopfen.
 - Die KI baut dafür eine eigene Zusatzlinie ab den Vorkommen (`rezeptPlan` in `src/sim/bauplan.ts`).
 
@@ -86,7 +86,7 @@ Alle Maschinen haben feste Ein- und Ausgänge und eine Blickrichtung. „Links�
 | Stapler | 2×1 | hinten links: unten, hinten rechts: oben | vorne links | 6 s (10/min) |
 | Färber | 2×1 | hinten links: Form, hinten rechts: Farbe (2 je Form) | vorne links | 6 s (10/min) |
 | Mischer | 2×1 | hinten links und rechts: je eine Grundfarbe | vorne links: die Mischfarbe (zweimal dieselbe bleibt) | 2 s (30/min) |
-| Frontposten | 3×3 | jede Seite | keiner | verbraucht 1 Stück je 3 s |
+| Frontposten | 3×3 | jede Seite | keiner | verbraucht jede gelieferte Form sofort |
 | Vortex | 3×3 | 4, je Seite einer in der Mitte (Henning, 23.12.2026) | keiner | sofort |
 
 **Skalieren (Henning, 23.12.2026):** Ein Band trägt 60 Stück je Minute, die Maschinen sind langsamer und verschieden schnell: unten 2:1 (1 Extraktor versorgt 2 Zerschneider, 2 Zerschneider 1 Rotor), oben 3:2 (2 Zerschneider auf 3 Stapler-Eingänge; Henning, 24.12.2026). Ein volles Band braucht 2 Extraktoren, 4 Zerschneider, 2 Rotoren, 6 Stapler oder 6 Färber nebeneinander: verteilen, parallel verarbeiten, wieder zusammenführen.
@@ -111,7 +111,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
-- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er Formen verbraucht. Druck = Grundstärke × Druckfaktor × Verbrauch: Die Forschung „Frontposten-Tempo“ lässt ihn schneller verbrauchen (20 bis 80 Formen je Minute) und damit stärker drücken. Band, Eingang und Verbrauch begrenzen sich gegenseitig (Henning, 23.12.2026).
+- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an; ein Tempolimit und die Forschung dazu gibt es nicht (Henning, 29.12.2026). Druck = Grundstärke × Druckfaktor × Anlieferung, gemessen an einer Form je 3 s, über 15 s geglättet.
 - Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Beim Frontposten endet er an einer Grenze je Stufe der verbrauchten Form: 12, 16, 22, 30, 40 Felder (Henning, 25.12.2026). Die Anzeige zeigt diese Grenzen als Kreise.
 - Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
 - Jede Seite beginnt ohne Frontposten und kann bis zu zehn freischalten, einzeln (Henning, 27.12.2026).

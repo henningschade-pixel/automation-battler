@@ -1,5 +1,5 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN_TAKT, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION } from '../config';
 import { postenEingaenge, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, rezeptPlan, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { grundfarben, vorkommenWare } from './satz';
@@ -80,7 +80,7 @@ export class KI {
     const liste = reihe.filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
     let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'frontTempo', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
+      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
@@ -199,7 +199,7 @@ export class KI {
   private verteile(s: Sim, l: Linie, i: number): boolean {
     const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
     const traegt = (m.breite * planRate(m.plan, s.werte) * (100 + MASCHINEN_PLUS * f.maschine)) / 100;
-    const platz = Math.max(1, Math.min(3, Math.floor(traegt / ((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN_TAKT[f.frontTempo]))));
+    const platz = Math.max(1, Math.min(3, Math.floor(traegt / ((60 * TICKS_PRO_SEKUNDE) / FRONTPOSTEN.takt))));
     if (l.abnehmer.length >= platz) return false;
     if (l.abnehmer.some((a) => a.art === 'vortex')) return this.zumPosten(s, l, m);
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;

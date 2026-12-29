@@ -16,7 +16,7 @@ function posten(s: Sim, p: number, x: number, y: number) {
 }
 function versorgt(s: Sim, ticks: number, ziele: [Bau, number][]) {
   for (let t = 0; t < ticks; t++) {
-    for (const [b, stufe] of ziele) if (s.bauten.has(b.id) && !b.vorrat.length) b.vorrat.push(stufe);
+    for (const [b, stufe] of ziele) if (s.bauten.has(b.id) && s.tick % FRONTPOSTEN.takt === 0) b.vorrat.push(stufe);
     s.schritt();
   }
 }
@@ -91,18 +91,17 @@ describe('Front', () => {
 });
 
 describe('Frontposten', () => {
-  it('nimmt nur erforschte Zielformen, verbraucht eine je 3 Sekunden und baut 45 Sekunden auf', () => {
+  it('nimmt nur erforschte Zielformen, verbraucht sie sofort und baut 45 Sekunden auf', () => {
     const s = neu();
     const b = posten(s, 0, 15, 27);
     expect(liefere(s, b, parse(STUFEN[1].form))).toBe(false);
     expect(liefere(s, b, parse('RuRuRuRu'))).toBe(false);
-    for (let i = 0; i < 4; i++) expect(liefere(s, b, parse(STUFEN[0].form))).toBe(true);
-    expect(liefere(s, b, parse(STUFEN[0].form))).toBe(false); // voll
-    lauf(s, 121);
-    expect(b.vorrat).toHaveLength(1);
+    for (let i = 0; i < 6; i++) expect(liefere(s, b, parse(STUFEN[0].form))).toBe(true); // nie voll
+    lauf(s, 1);
+    expect(b.vorrat).toHaveLength(0);
     expect(druckVon(s, b)[0]).toBeLessThan(2 * FRONTPOSTEN.staerke);
-    versorgt(s, 900, [[b, 1]]);
-    expect(druckVon(s, b)[0]).toBe(10 * FRONTPOSTEN.staerke);
+    versorgt(s, 3000, [[b, 1]]);
+    expect(druckVon(s, b)[0] / (10 * FRONTPOSTEN.staerke)).toBeCloseTo(1, 0);
   });
 });
 
@@ -157,7 +156,7 @@ describe('Forschung', () => {
 
   it('Wert je Stufe und Preise der Tempo-Pfade', () => {
     expect(STUFEN.map((x) => x.wert)).toEqual([1, 2, 4, 8, 16]); // am Vortex und am Frontposten gleich (Henning)
-    for (const was of ['band', 'foerderung', 'maschine', 'frontTempo'] as const) expect(FORSCHUNG[was], was).toEqual([100, 250, 500, 1000]);
+    for (const was of ['band', 'foerderung', 'maschine'] as const) expect(FORSCHUNG[was], was).toEqual([100, 250, 500, 1000]);
   });
 
   it('jeder Postenschritt erlaubt genau einen Frontposten mehr, höchstens zehn', () => {
@@ -218,39 +217,31 @@ describe('Forschung', () => {
     expect(r1 / e1).toBeCloseTo(1.75);
   });
 
-  it('Frontpostentempo: jeder Schritt verbraucht schneller und drückt entsprechend stärker', () => {
-    const messe = (stufen: number) => {
+  it('Frontposten ohne Tempolimit: nimmt alles an, der Druck folgt der Anlieferung', () => {
+    const messe = (alle: number, stufe = 1) => {
       const s = reich(), b = posten(s, 0, 15, 27);
-      forsche(s, 'frontTempo', stufen);
-      let verbraucht = 0;
-      for (let t = 0; t < 3000; t++) {
-        while (b.vorrat.length < 4) b.vorrat.push(1);
-        const vorher = b.vorrat.length;
-        s.schritt();
-        verbraucht += vorher - b.vorrat.length;
-      }
-      return [verbraucht, druckVon(s, b)[0]];
-    };
-    expect(messe(0)).toEqual([50, 10 * FRONTPOSTEN.staerke]);
-    expect(messe(1)).toEqual([75, expect.closeTo(15 * FRONTPOSTEN.staerke - 3, -1)]);
-    expect(messe(4)).toEqual([200, expect.closeTo(40 * FRONTPOSTEN.staerke - 3, -1)]);
-  });
-
-  it('Frontposten: bei hohem Tempo begrenzt das Band, mehr Tempo allein bringt dann nichts', () => {
-    const messe = (tempo: number, alle: number) => {
-      const s = reich(), b = posten(s, 0, 15, 27);
-      forsche(s, 'frontTempo', tempo);
       let summe = 0;
       for (let t = 0; t < 6000; t++) {
-        if (t % alle === 0 && b.vorrat.length < 4) b.vorrat.push(1);
+        if (t % alle === 0) b.vorrat.push(stufe);
         s.schritt();
+        expect(b.vorrat).toHaveLength(0);
         if (t >= 3000) summe += druckVon(s, b)[0];
       }
-      return summe / 3000;
+      return summe / 3000 / (10 * FRONTPOSTEN.staerke);
     };
-    // Grundband: ein Stück alle 20 Ticks. Verbrauch alle 15 (Stufe 4) bringt kaum mehr als alle 20 (Stufe 3)
-    expect(messe(4, 20)).toBeLessThan(messe(3, 20) * 1.1);
-    expect(messe(4, 10)).toBeGreaterThan(messe(4, 20) * 1.25);
+    expect(messe(60)).toBeCloseTo(1, 1);
+    expect(messe(20)).toBeCloseTo(3, 1);
+    expect(messe(5)).toBeCloseTo(12, 1);
+    expect(messe(60, 3)).toBeCloseTo(STUFEN[2].wert, 1);
+  });
+
+  it('ohne Nachschub läuft der Druck aus', () => {
+    const s = reich(), b = posten(s, 0, 15, 27);
+    b.vorrat.push(1);
+    lauf(s, 1);
+    expect(b.kraft).toBe(1);
+    lauf(s, 4000);
+    expect([b.kraft, druckVon(s, b)[0]]).toEqual([0, 0]);
   });
 });
 
@@ -273,7 +264,7 @@ describe('Übungsgegner', () => {
       posten(s, 0, 15, 27);
       for (let t = 0; t < 10 * MINUTE; t++) {
         const b = s.bei(15, 27);
-        if (b && !b.vorrat.length) b.vorrat.push(1);
+        if (b && s.tick % FRONTPOSTEN.takt === 0) b.vorrat.push(1);
         s.schritt();
       }
       return s.pruefsumme();
@@ -301,6 +292,7 @@ describe('Reichweite des Frontpostens', () => {
     const s = neu(), b = posten(s, 0, 30, 27);
     versorgt(s, GEBIET.alle * 2, [[b, stufe]]);
     b.aufbau = FRONTPOSTEN.aufbau;
+    b.schub = 1000 * STUFEN[stufe - 1].wert; // eingeschwungen: die Glättung der Anlieferung wäre sonst noch am Anfang
     s.gebiet.wert.fill(0);
     s.gebiet.anspruch.fill(0);
     gebietSchritt(s);

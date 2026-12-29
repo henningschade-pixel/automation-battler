@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { raten } from '../src/ansicht/texte';
 import type { Forschung } from '../src/config';
 
-const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, frontTempo: 0, tunnel: 0};
+const ohne: Record<Forschung, number> = { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, tunnel: 0};
 const r = (art: Parameters<typeof raten>[0], f: Partial<Record<Forschung, number>> = {}, spiegel = false) => raten(art, { ...ohne, ...f }, spiegel);
 
 describe('Raten in der Infokarte', () => {
@@ -25,7 +25,7 @@ describe('Raten in der Infokarte', () => {
     expect(r('untergrund', { tunnel: 2 }).hinweis).toEqual([['Überspringt höchstens', '2 Felder']]);
   });
   it('Frontposten: nur Input', () => {
-    expect(r('posten', { frontTempo: 1 })).toMatchObject({ ein: [['Zielform', '30']], aus: [] });
+    expect(r('posten')).toMatchObject({ ein: [], aus: [], hinweis: [['Zielform', 'jede Menge, Druck folgt dem Nachschub']] });
   });
   it('Müllschlucker und Vortex haben keine Rate', () => {
     for (const art of ['muell', 'vortex'] as const) expect(r(art)).toEqual({ ein: [], aus: [], hinweis: [] });
