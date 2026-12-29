@@ -19,7 +19,8 @@ interface Zuleitung extends Gruppe { eingang?: number }
 /** ein Band einer Linie, das für eine Mission zum Verteiler wurde */
 interface Zapfen { g: Gruppe; band: Setzen; verteiler: Setzen }
 interface Abnehmer extends Gruppe { art: 'vortex' | 'posten'; posten?: Gruppe; muendet?: Abnehmer }
-interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number }
+/** fehl: vergebliche Versuche zu verlängern; radikal: für diese Stufe wurde schon einmal alles abgeräumt */
+interface Linie { module: Modul[]; abnehmer: Abnehmer[]; leerSeit: number; fehl?: number; radikal?: number }
 /** die Zusatzlinie für eine Mission: eigene Extraktoren und Maschinen, liefert in den Vortex */
 interface Extra { nr: number; modul: Modul; weg: Abnehmer }
 
@@ -179,17 +180,116 @@ export class KI {
     return true;
   }
 
+  /**
+   * Die Wege bleiben liegen (Henning, 29.12.2026: möglichst wenig umbauen): nur ihr Anfang wird auf die neue
+   * Ausgabe umgehängt. Erst wenn die neue Stufe dreimal nicht passt, wird einmal alles abgeräumt.
+   */
   private verlaengere(s: Sim, l: Linie): boolean {
-    const vor = l.module[l.module.length - 1];
-    // die bisherigen Abnehmer weichen: die alte Ausgabe speist künftig die neue Stufe
-    const alte = [...l.abnehmer];
-    for (const a of alte) this.entferne(s, l, a);
-    const m = this.baueModul(s, l.module.length + 1, vor);
+    const vor = l.module[l.module.length - 1], stufe = l.module.length + 1;
+    let m = this.baueModul(s, stufe, vor);
+    // die alte Ausgabe speist künftig nur noch die neue Stufe: das erste Stück jedes Wegs weicht, das macht auch Platz
+    const koepfe = l.abnehmer.map((a) => ({ a, c: this.kappeKopf(s, a, vor) }));
+    m ??= this.baueModul(s, stufe, vor);
     if (!m) {
-      l.abnehmer = alte.filter((a) => (!a.posten || this.baue(s, a.posten.befehle) || this.steht(s, a.posten.befehle[0])) && this.baue(s, a.befehle));
-      return false;
+      for (const { a, c } of koepfe) if (c) {
+        this.heile(s, { befehle: [c], fehltSeit: 0 });
+        a.befehle.unshift(c);
+      }
+      l.fehl = (l.fehl ?? 0) + 1;
+      if (l.fehl < 3 || l.radikal === stufe || !l.abnehmer.length) return false;
+      l.radikal = stufe;
+      const alte = [...l.abnehmer];
+      for (const a of alte) this.entferne(s, l, a);
+      m = this.baueModul(s, stufe, vor);
+      if (!m) {
+        l.abnehmer = alte.filter((a) => (!a.posten || this.baue(s, a.posten.befehle) || this.steht(s, a.posten.befehle[0])) && this.baue(s, a.befehle));
+        return false;
+      }
     }
+    l.fehl = 0;
     l.module.push(m);
+    this.umhaengen(s, l, m);
+    return true;
+  }
+
+  /** das erste Stück eines Wegs abreißen, wenn es an der Ausgabe von m liegt */
+  private kappeKopf(s: Sim, a: Abnehmer, m: Modul): Setzen | null {
+    const c = a.befehle[0];
+    if (!c || !this.ausgaenge(m).some((q) => q.f === (c.t === 'place' ? feld(c.x, c.y) : feld(c.x0, c.y0)))) return null;
+    this.reisseAb(s, { befehle: [c], fehltSeit: 0 });
+    a.befehle.shift();
+    return c;
+  }
+
+  /** die Wege einer Linie an die Ausgabe von m hängen; was sich nicht anschließen lässt, verschwindet */
+  private umhaengen(s: Sim, l: Linie, m: Modul) {
+    for (const a of [...l.abnehmer])
+      if (l.abnehmer.includes(a) && !this.anschliessen(s, a, this.ausgaenge(m), 0)) this.entferne(s, l, a);
+  }
+
+  /**
+   * Von den Starts so kurz wie möglich an das stehende Ende eines Wegs anschließen; was davor nicht mehr
+   * gebraucht wird, weicht. von: so viele Befehle am Anfang bleiben, das letzte davon (ein Band) wird gedreht.
+   */
+  private anschliessen(s: Sim, a: Abnehmer, starts: Start[], von: number): boolean {
+    const alt = a.befehle;
+    let i = alt.length;
+    while (i > von && this.steht(s, alt[i - 1])) i--;
+    const stelle = new Map<number, number>(), quer = new Map<number, number>();
+    for (let k = i; k < alt.length; k++) {
+      const c = alt[k];
+      if (c.t !== 'place' || c.art !== 'band') continue;
+      stelle.set(feld(c.x, c.y), k);
+      quer.set(feld(c.x, c.y), s.bei(c.x, c.y)!.dir);
+    }
+    const ziel = new Set(stelle.keys()), nur = new Map<number, number>();
+    // steht kein Band mehr, bleibt nur der Eingang selbst
+    if (!ziel.size && !a.muendet) {
+      const p = a.posten?.befehle[0];
+      const ein = p?.t === 'place' ? postenEingaenge(p.x, p.y, p.dir) : a.art === 'vortex' ? s.eingaenge(s.vortex(this.p)) : [];
+      for (const e of ein) if (!a.posten || this.steht(s, a.posten.befehle[0])) ziel.add(e.f), nur.set(e.f, e.d);
+    }
+    if (!ziel.size) return false;
+    // liegt das Ziel direkt daneben, braucht es kein neues Band
+    const direkt = starts.filter((q) => nur.get(q.f) === q.d || (quer.has(q.f) && q.d !== gegen(quer.get(q.f)!)))
+      .sort((x, y) => (stelle.get(x.f) ?? 0) - (stelle.get(y.f) ?? 0))[0];
+    const weg = direkt ? { befehle: [], startDir: direkt.d, ende: direkt.f } : this.weg(s, starts, ziel, undefined, -1, nur, quer);
+    if (!weg || !this.baue(s, weg.befehle)) return false;
+    const j = stelle.get(weg.ende) ?? alt.length;
+    this.reisseAb(s, { befehle: alt.slice(von, j), fehltSeit: 0 });
+    const vorn = alt.slice(0, von);
+    const anker = vorn[von - 1];
+    if (anker?.t === 'place') {
+      vorn[von - 1] = { ...anker, dir: weg.startDir };
+      s.anwenden(vorn[von - 1]);
+    }
+    a.befehle = [...vorn, ...weg.befehle, ...alt.slice(j)];
+    this.kappeZulaeufe(s, a);
+    return true;
+  }
+
+  /**
+   * Etwas an einem Weg ging verloren und lässt sich nicht ersetzen: das Stehende bleibt. Ist der Posten weg,
+   * kommt ein neuer ans Bandende; fehlt ein Stück Band, wird nur darum herum gebaut.
+   */
+  private flicke(s: Sim, l: Linie, a: Abnehmer): boolean {
+    const alt = a.befehle;
+    let n = 0;
+    while (n < alt.length && this.steht(s, alt[n])) n++;
+    while (n > 0 && alt[n - 1].t !== 'place') n--;
+    if (a.posten && !this.steht(s, a.posten.befehle[0])) {
+      if (!n) return false;
+      this.reisseAb(s, { befehle: alt.slice(n), fehltSeit: 0 });
+      a.befehle = alt.slice(0, n);
+      if (!this.rueckeVor(s, l, a, (x, y) => this.hatZiel(s, x, y)) && !this.rueckeVor(s, l, a, () => true)) return false;
+    } else {
+      const anker = alt[n - 1];
+      const starts = anker?.t === 'place' ? [0, 1, 2, 3].map((d) => ({ f: nachbar(feld(anker.x, anker.y), d), d }))
+        : this.ausgaenge(l.module[l.module.length - 1]);
+      if (!this.anschliessen(s, a, starts, n)) return false;
+    }
+    a.fehltSeit = 0;
+    if (a.posten) a.posten.fehltSeit = 0;
     return true;
   }
 
@@ -226,8 +326,19 @@ export class KI {
     for (const l of kandidaten) {
       if (this.linieZumVortex(s, l, l.module[l.module.length - 1])) return;
       if (!frei) continue;
-      this.entferne(s, l, l.abnehmer[l.abnehmer.length - 1]);
-      if (this.linieZumVortex(s, l, l.module[l.module.length - 1])) return;
+      const a = l.abnehmer.pop()!;
+      this.reisseAb(s, a);
+      if (a.posten) this.reisseAb(s, a.posten);
+      if (this.linieZumVortex(s, l, l.module[l.module.length - 1])) {
+        for (const x of this.linien) for (const b of [...x.abnehmer]) if (b.muendet === a) this.entferne(s, x, b);
+        return;
+      }
+      // es ging doch nicht: alles wie vorher und lange nicht wieder versuchen
+      if (a.posten) this.baue(s, a.posten.befehle);
+      this.baue(s, a.befehle);
+      l.abnehmer.push(a);
+      this.gesperrt.set('punkte', s.tick + 180 * TICKS_PRO_SEKUNDE);
+      return;
     }
   }
 
@@ -315,7 +426,12 @@ export class KI {
       const passt = (nx: number, ny: number) => this.hatZiel(s, nx, ny) && (muessig || weit(x, y) - weit(nx, ny) >= 6);
       if (!plaetze.some(([nx, ny]) => passt(nx, ny))) continue;
       if (this.rueckeVor(s, l, a, passt)) return;
-      // das Band lässt sich nicht weiterführen: alles neu
+      // nur um näher heranzukommen wird nichts abgerissen
+      if (!muessig) {
+        this.gesperrt.set(sperre, s.tick + 180 * TICKS_PRO_SEKUNDE);
+        return;
+      }
+      // der Posten nützt hier nichts und das Band lässt sich nicht weiterführen: alles neu
       this.entferne(s, l, a);
       if (this.zumPosten(s, l, l.module[l.module.length - 1], passt)) return;
       // kein Weg dorthin: wieder aufbauen und eine Weile in Ruhe lassen, jeder Umbau kostet den Anlauf
@@ -338,12 +454,12 @@ export class KI {
     if (this.steht(s, posten.befehle[0])) return false; // vom Partner gesperrt
     const heim = s.front(this.p), alt = a.befehle;
     let tiefste = alt.length;
-    for (const weg_ of [0, 2, 5, 10, 20, 40]) {
+    for (const weg_ of [0, 2, 5, 10, 20, 40, alt.length >> 1, alt.length - 1].sort((x, y) => x - y)) {
       // an einem Band geht es weiter: es lässt sich drehen, ohne dass die Ware darauf verloren geht
       let k = alt.length - 1 - weg_;
       while (k >= 0 && !(alt[k].t === 'place' && this.steht(s, alt[k]))) k--;
       if (k < 0) break;
-      if (k === tiefste) continue;
+      if (k >= tiefste) continue;
       tiefste = k;
       const anker = alt[k] as Extract<Befehl, { t: 'place' }>, rest = alt.slice(k + 1);
       this.reisseAb(s, { befehle: rest, fehltSeit: 0 });
@@ -396,6 +512,9 @@ export class KI {
 
   /** Nichts geht mehr: einen Weg abräumen, am liebsten den zum hintersten Posten, und neu planen */
   private raeumeAuf(s: Sim) {
+    // eine fertige Fabrik, in der nur nichts mehr zu tun ist, bleibt stehen
+    const hoechste = this.hoechsteStufe(s);
+    if (this.linien.every((l) => l.abnehmer.length) && this.linien.some((l) => l.module.length >= hoechste)) return;
     const [zx, zy] = this.ziel(s);
     let wahl: [Linie, Abnehmer] | null = null, weite = -1;
     for (const l of this.linien)
@@ -437,11 +556,13 @@ export class KI {
         gut++;
       }
       if (gut < l.module.length) {
-        for (const a of [...l.abnehmer]) this.entferne(s, l, a);
+        if (!gut) for (const a of [...l.abnehmer]) this.entferne(s, l, a);
         for (const m of l.module.splice(gut)) this.reisseModul(s, m);
+        // die Wege bleiben und bekommen die Ware der letzten Stufe, die noch steht
+        if (gut) this.umhaengen(s, l, l.module[gut - 1]);
       }
       for (const a of [...l.abnehmer])
-        if (l.abnehmer.includes(a) && ((a.posten && !this.heile(s, a.posten)) || !this.heile(s, a))) this.entferne(s, l, a);
+        if (l.abnehmer.includes(a) && ((a.posten && !this.heile(s, a.posten)) || !this.heile(s, a)) && !this.flicke(s, l, a)) this.entferne(s, l, a);
       // findet eine Linie zwei Minuten lang keinen Abnehmer, ist sie verbaut: abreißen und anderswo neu
       if (l.abnehmer.length) l.leerSeit = 0;
       else l.leerSeit ||= s.tick;
