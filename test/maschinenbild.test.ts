@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buehne, sturz, Teil } from '../src/ansicht/maschinenbild';
 import { baue, leer } from './hilfen';
+import { zielSeite } from '../src/sim/transport';
 import { feld } from '../src/sim/raster';
 import { cut, parse, paint, rotate, stack } from '../src/sim/formen';
 
@@ -79,5 +80,30 @@ describe('Maschinen zeigen, was passiert', () => {
     expect(mitte.y / mitte.x).toBeCloseTo(-0.5); // auf der Geraden zur Mitte
     expect(mitte.anteil).toBeLessThan(1);
     expect([Math.abs(ende.x), ende.anteil, ende.alpha]).toEqual([0, 0, 0]);
+  });
+
+  // Henning, 29.12.2026: die Ware läuft über den Verteiler und biegt ab, statt in der Mitte zu stehen
+  it('Verteiler: die Anzeige kennt die Seite, auf der die Ware hinausgeht', () => {
+    const s = leer();
+    const v = baue(s, 'verteiler', 30, 30, 0);
+    const ost = baue(s, 'band', 31, 30, 0);
+    baue(s, 'band', 30, 31, 1);
+    baue(s, 'muell', 30, 29);
+    v.her = 0;
+    const ziel = () => zielSeite(s, v);
+    v.rr = 0;
+    expect(ziel()).toBe(0);
+    v.rr = 1;
+    expect(ziel()).toBe(1);
+    v.rr = 2; // Westen ist der Rückweg, Norden der Müll: beide nie
+    expect(ziel()).toBe(0);
+    ost.ware = kreis; // steht: die andere Seite ist dran
+    ost.alter = 0;
+    v.ware = kreis;
+    v.alter = 10;
+    expect(ziel()).toBe(1);
+    // und dorthin geht sie dann auch
+    for (let i = 0; i < 25; i++) s.schritt();
+    expect(s.bei(30, 31)!.ware).toBe(kreis);
   });
 });

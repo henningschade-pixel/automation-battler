@@ -104,6 +104,31 @@ export function transportSchritt(s: Sim) {
 
 const richtungZu = (a: Bau, b: Bau) => [0, 1, 2, 3].find((d) => nachbar(a.felder[0], d) === b.felder[0])!;
 
+/**
+ * Nur für die Anzeige: auf welcher Seite die Ware den Verteiler voraussichtlich verlässt. Reihum wie oben; steht auf
+ * einer Seite noch eine Ware, die dann nicht weg ist, kommt die nächste dran. Ändert nichts.
+ */
+export function zielSeite(s: Sim, b: Bau): number {
+  let sonst = -1;
+  for (let k = 0; k < 4; k++) {
+    const d = (b.rr + k) % 4, f = nachbar(b.felder[0], d);
+    const t = f < 0 ? undefined : s.bauten.get(s.belegt[f]);
+    if (!t || t.p !== b.p || t.art === 'muell' || (t.art === 'verteiler' && d === gegen(b.her))) continue;
+    if (istTransport(t)) {
+      if (!s.passtTransport(t, d)) continue;
+      if (!t.ware || t.alter >= b.alter) return d;
+    } else if (t.art === 'vortex' || t.art === 'posten') {
+      if (s.eingaenge(t).some((e) => e.f === f && e.d === d)) return d;
+      continue;
+    } else {
+      if (t.art === 'extraktor' || t.dir !== d) continue;
+      if (!t.ein[t.felder.indexOf(f)]) return d;
+    }
+    if (sonst < 0) sonst = d;
+  }
+  return sonst < 0 ? b.her : sonst;
+}
+
 /** Ausstiege holen sich die vorderste angekommene Ware */
 export function tunnelAusgeben(s: Sim) {
   for (const b of s.bauten.values()) {
