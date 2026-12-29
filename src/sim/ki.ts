@@ -1,9 +1,9 @@
 // Der KI-Gegner. Er sieht den Zustand und ändert ihn nur über die Befehle place, dig, remove und research.
-import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION } from '../config';
+import { Forschung, FORSCHUNG, GEBAEUDE, KI_PROFILE, Profil, AB_STUFE, TICKS_PRO_SEKUNDE, UNTERGRUND_LAENGE, KI_BREITEN, FRONTPOSTEN, FOERDER_PLUS, MASCHINEN_PLUS, BAND_TICKS, POSTEN_MAX, MISSION, GEBIET, FRONTPOSTEN_REICHWEITE } from '../config';
 import { postenEingaenge, vortexEingaenge } from './anschluss';
 import { Bauplan, gedreht, parallel, planDerStufe, rezeptPlan, jeMinute, planRate, bedarf, groessterBedarf } from './bauplan';
 import { grundfarben, vorkommenWare } from './satz';
-import { turmZone } from './gebiet';
+import { turmZone, ZH, ZW } from './gebiet';
 import { istForm } from './formen';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
@@ -65,7 +65,8 @@ export class KI {
     this.pflege(s);
     this.forsche(s);
     this.zuwenigPunkte(s);
-    if (!this.mission(s) && !this.baueAus(s)) this.stelleUm(s);
+    if (!this.mission(s)) this.baueAus(s);
+    this.stelleUm(s);
     if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
     this.weichen(s);
     if (`${s.stand},${s.seiten[this.p].punkte}` !== vorher && s.stand) {
@@ -193,8 +194,9 @@ export class KI {
   }
 
   /**
-   * So viele Abnehmer, wie die Linie voll beliefern kann: der Verteiler gibt jedem gleich viel, ein satter
-   * Frontposten lässt seinen Anteil den anderen. Erst die Vortex-Linien des Profils, dann die Posten.
+   * Mehrere Abnehmer je Linie, damit sie an mehreren Stellen drückt: der Verteiler gibt jedem gleich viel.
+   * Erst die Vortex-Linien des Profils, dann die Posten. Ist kein Posten mehr frei, mündet eine Linie ohne
+   * Abnehmer in das Zuband eines Postens: der nimmt alles an und drückt entsprechend stärker.
    */
   private verteile(s: Sim, l: Linie, i: number): boolean {
     const m = l.module[l.module.length - 1], f = s.seiten[this.p].forschung;
@@ -205,7 +207,8 @@ export class KI {
     const amVortex = this.linien.filter((x) => x.abnehmer.some((a) => a.art === 'vortex')).length;
     const zuerstPosten = (s.posten(this.p) === 0 && amVortex > 0) || (amVortex >= KI_PROFILE[this.profil].vortexLinien && s.posten(this.p) < POSTEN_MAX[s.seiten[this.p].forschung.posten]);
     if (zuerstPosten && this.zumPosten(s, l, m)) return true;
-    return this.versuche(s, `v${i}`, () => this.linieZumVortex(s, l, m)) || this.zumPosten(s, l, m);
+    return this.versuche(s, `v${i}`, () => this.linieZumVortex(s, l, m)) || this.zumPosten(s, l, m)
+      || (!l.abnehmer.length && this.zumZuband(s, l, m));
   }
 
   /** Hängt an den Vortex noch zu wenig, gibt eine Linie einen Posten dafür her */
@@ -237,25 +240,42 @@ export class KI {
   /** ein Band vom Modul in den Vortex, oder null; l: die eigene Linie, in die nicht gemündet wird */
   private zumVortex(s: Sim, l: Linie | null, m: Modul): Abnehmer | null {
     const eingaenge = s.eingaenge(s.vortex(this.p)), nur = new Map(eingaenge.map((e) => [e.f, e.d]));
-    const ziel = new Set(nur.keys()), in_ = new Map<number, Abnehmer>();
     // auch seitlich in eine Leitung münden, die schon in den Vortex führt
+    return this.liefere(s, m, 'vortex', new Set(nur.keys()), nur, l);
+  }
+
+  /** seitlich in das Zuband eines Frontpostens: der nimmt alles an, sein Druck folgt der Anlieferung */
+  private zumZuband(s: Sim, l: Linie, m: Modul): boolean {
+    const a = this.liefere(s, m, 'posten', new Set(), undefined, l);
+    if (a) l.abnehmer.push(a);
+    return !!a;
+  }
+
+  /** Weg in eines der Zielfelder oder in ein Band, das schon zu einem Abnehmer dieser Art führt */
+  private liefere(s: Sim, m: Modul, art: Abnehmer['art'], ziel: Set<number>, nur: Map<number, number> | undefined, l: Linie | null): Abnehmer | null {
+    const in_ = new Map<number, Abnehmer>(), quer = new Map<number, number>();
+    const alle = this.linien.flatMap((o) => o.abnehmer);
     for (const x of this.linien)
       if (x !== l)
         for (const a of x.abnehmer)
           // ein Band trägt 60 je Minute: höchstens vier Linien teilen sich eines
-          if (a.art === 'vortex' && !a.muendet && this.linien.flatMap((o) => o.abnehmer).filter((q) => q.muendet === a).length < 3) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band') {
-            ziel.add(feld(c.x, c.y));
-            in_.set(feld(c.x, c.y), a);
+          if (a.art === art && !a.muendet && alle.filter((q) => q.muendet === a).length < 3) for (const c of a.befehle) if (c.t === 'place' && c.art === 'band' && this.steht(s, c)) {
+            const f = feld(c.x, c.y);
+            ziel.add(f);
+            quer.set(f, c.dir);
+            in_.set(f, a);
           }
-    const weg = this.weg(s, this.ausgaenge(m), ziel, undefined, -1, nur);
+    if (!ziel.size) return null;
+    const weg = this.weg(s, this.ausgaenge(m), ziel, undefined, -1, nur, quer);
     if (!weg || !this.baue(s, weg.befehle)) return null;
-    return { art: 'vortex', befehle: weg.befehle, fehltSeit: 0, muendet: in_.get(weg.ende) };
+    return { art, befehle: weg.befehle, fehltSeit: 0, muendet: in_.get(weg.ende) };
   }
 
-  private zumPosten(s: Sim, l: Linie, m: Modul): boolean {
+  /** passt: welche Plätze in Frage kommen */
+  private zumPosten(s: Sim, l: Linie, m: Modul, passt: (x: number, y: number) => boolean = () => true): boolean {
     if (s.posten(this.p) >= POSTEN_MAX[s.seiten[this.p].forschung.posten]) return false;
     const heim = s.front(this.p); // Eingang am liebsten zur eigenen Basis
-    for (const [x, y] of this.postenPlaetze(s).slice(0, 8)) {
+    for (const [x, y] of this.postenPlaetze(s).filter(([x, y]) => passt(x, y)).slice(0, 8)) {
       for (const dir of [heim, (heim + 1) % 4, (heim + 3) % 4, (heim + 2) % 4]) {
         const posten: Gruppe = { befehle: [{ t: 'place', p: this.p, art: 'posten', x, y, dir }], fehltSeit: 0 };
         if (!this.baue(s, posten.befehle)) break;
@@ -272,24 +292,49 @@ export class KI {
     return false;
   }
 
-  /** Wenn nichts zu bauen ist: den hintersten Frontposten nach vorne holen */
+  /**
+   * Frontposten nachziehen, höchstens einen alle 30 Sekunden: zuerst die, in deren Wirkung kein fremdes Feld
+   * mehr liegt, sonst den hintersten, wenn es deutlich nach vorne geht.
+   */
   private stelleUm(s: Sim) {
-    if (s.posten(this.p) < POSTEN_MAX[s.seiten[this.p].forschung.posten] || (this.gesperrt.get('um') ?? 0) > s.tick) return;
-    this.gesperrt.set('um', s.tick + 45 * TICKS_PRO_SEKUNDE);
-    const [zx, zy] = this.ziel(s);
-    const abstand = (g: Gruppe) => {
-      const b = g.befehle[0] as Extract<Befehl, { t: 'place' }>;
-      return (b.x + 1 - zx) ** 2 + (b.y + 1 - zy) ** 2;
-    };
+    if ((this.gesperrt.get('um') ?? 0) > s.tick) return;
     const alle = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.posten).map((a) => [l, a] as const));
     if (!alle.length) return;
-    alle.sort((a, b) => abstand(b[1].posten!) - abstand(a[1].posten!));
-    const [l, a] = alle[0];
-    const neu = this.postenPlaetze(s)[0];
-    // nur umsetzen, wenn es deutlich nach vorne geht
-    if (!neu || Math.sqrt(abstand(a.posten!)) - Math.sqrt((neu[0] + 1 - zx) ** 2 + (neu[1] + 1 - zy) ** 2) < 6) return;
-    this.entferne(s, l, a);
-    this.zumPosten(s, l, l.module[l.module.length - 1]);
+    this.gesperrt.set('um', s.tick + 30 * TICKS_PRO_SEKUNDE);
+    const [zx, zy] = this.ziel(s);
+    const weit = (x: number, y: number) => Math.sqrt((x + 1 - zx) ** 2 + (y + 1 - zy) ** 2);
+    const wahl = alle.map(([l, a]) => {
+      const { x, y } = a.posten!.befehle[0] as Extract<Befehl, { t: 'place' }>;
+      return { l, a, x, y, muessig: !this.hatZiel(s, x, y) };
+    }).sort((a, b) => +b.muessig - +a.muessig || weit(b.x, b.y) - weit(a.x, a.y));
+    const plaetze = this.postenPlaetze(s);
+    for (const { l, a, x, y, muessig } of wahl) {
+      const sperre = `um${feld(x, y)}`;
+      if ((this.gesperrt.get(sperre) ?? 0) > s.tick) continue;
+      const passt = (nx: number, ny: number) => this.hatZiel(s, nx, ny) && (muessig || weit(x, y) - weit(nx, ny) >= 6);
+      if (!plaetze.some(([nx, ny]) => passt(nx, ny))) continue;
+      this.entferne(s, l, a);
+      if (this.zumPosten(s, l, l.module[l.module.length - 1], passt)) return;
+      // kein Weg dorthin: wieder aufbauen und eine Weile in Ruhe lassen, jeder Umbau kostet den Anlauf
+      if (this.baue(s, a.posten!.befehle)) {
+        if (this.baue(s, a.befehle)) l.abnehmer.push(a);
+        else this.reisseAb(s, a.posten!);
+      }
+      this.gesperrt.set(sperre, s.tick + 180 * TICKS_PRO_SEKUNDE);
+      return;
+    }
+  }
+
+  /** Liegt fremdes oder freies Gebiet dort, wo ein Posten bei (x, y) noch spürbar drückt? */
+  private hatZiel(s: Sim, x: number, y: number): boolean {
+    const posten = s.bei(x, y);
+    const reich = Math.min((posten?.art === 'posten' && posten.reich) || FRONTPOSTEN_REICHWEITE[0], 2 * FRONTPOSTEN.halbwert);
+    const meins = s.teams[this.p] + 1, n = GEBIET.zone;
+    for (let z = 0; z < ZW * ZH; z++) {
+      if (s.gebiet.herr[z] === meins) continue;
+      if (((z % ZW) * n + 1 - x - 1) ** 2 + (Math.floor(z / ZW) * n + 1 - y - 1) ** 2 <= reich * reich) return true;
+    }
+    return false;
   }
 
   /** Nichts geht mehr: einen Weg abräumen, am liebsten den zum hintersten Posten, und neu planen */
