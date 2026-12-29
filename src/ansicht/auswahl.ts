@@ -100,24 +100,38 @@ const gibt = (q: BauBild, d: number) =>
 /** nimmt b Ware an, die in Richtung d ankommt? */
 const nimmt = (b: BauBild, d: number) => b.art === 'verteiler' || (b.art === 'band' ? d !== gegen(b.dir) : d === b.dir);
 
-/** Das Transportstück und alles Eigene, was rückwärts auf es zuläuft (Doppelklick): Kennungen */
-export function zulaufKette(start: BauBild, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): number[] {
-  if (!istTransport(start.art)) return [];
+/** Eigene Transportstücke, die unmittelbar in b liefern */
+function zulauf(b: BauBild, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): BauBild[] {
+  if (b.art === 'untergrund' && !b.einstieg) { // vom Ausstieg zurück zum Einstieg
+    const ein = bauten.get(b.partner);
+    return ein ? [ein] : [];
+  }
+  const von = [0, 1, 2, 3].flatMap((d) => {
+    const f = nachbar(b.felder[0], gegen(d)), q = f < 0 ? undefined : belegt.get(f);
+    return q && q.p === b.p && gibt(q, d) && nimmt(b, d) ? [q] : [];
+  });
+  // zwischen zwei Verteilern ist die Richtung nicht ablesbar: nur dorthin, wenn sonst nichts diesen speist
+  const gespeist = von.some((q) => q.art !== 'verteiler');
+  return von.filter((q) => istTransport(q.art) && !(b.art === 'verteiler' && q.art === 'verteiler' && gespeist));
+}
+
+/** Eigene Transportstücke, in die b unmittelbar liefert: die Umkehrung von zulauf */
+function ablauf(b: BauBild, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): BauBild[] {
+  const nah = b.art === 'untergrund' && b.einstieg ? [bauten.get(b.partner)]
+    : [0, 1, 2, 3].map((d) => { const f = nachbar(b.felder[0], d); return f < 0 ? undefined : belegt.get(f); });
+  return nah.filter((q): q is BauBild => !!q && q.p === b.p && istTransport(q.art) && zulauf(q, belegt, bauten).some((v) => v.id === b.id));
+}
+
+/** Klicks nacheinander auf dasselbe Feld: 1 das Gebäude, 2 bis hier, 3 ab hier, 4 das ganze Band */
+export function klickWahl(start: BauBild, n: number, belegt: ReadonlyMap<number, BauBild>, bauten: ReadonlyMap<number, BauBild>): number[] {
+  if (n === 1 || !istTransport(start.art)) {
+    const paar = start.art === 'untergrund' ? bauten.get(start.partner) : undefined; // Brücken nur ganz
+    return paar ? [start.id, paar.id] : [start.id];
+  }
   const kette = new Set([start.id]), offen = [start];
-  const dazu = (q: BauBild) => { if (!kette.has(q.id)) kette.add(q.id), offen.push(q); };
   for (let b = offen.pop(); b; b = offen.pop()) {
-    if (b.art === 'untergrund' && !b.einstieg) { // vom Ausstieg zurück zum Einstieg
-      const ein = bauten.get(b.partner);
-      if (ein) dazu(ein);
-      continue;
-    }
-    const zulauf = [0, 1, 2, 3].flatMap((d) => {
-      const f = nachbar(b!.felder[0], gegen(d)), q = f < 0 ? undefined : belegt.get(f);
-      return q && q.p === b!.p && gibt(q, d) && nimmt(b!, d) ? [q] : [];
-    });
-    // zwischen zwei Verteilern ist die Richtung nicht ablesbar: nur dorthin, wenn sonst nichts diesen speist
-    const gespeist = zulauf.some((q) => q.art !== 'verteiler');
-    for (const q of zulauf) if (istTransport(q.art) && !(b.art === 'verteiler' && q.art === 'verteiler' && gespeist)) dazu(q);
+    const weiter = [...(n !== 3 ? zulauf(b, belegt, bauten) : []), ...(n !== 2 ? ablauf(b, belegt, bauten) : [])];
+    for (const q of weiter) if (!kette.has(q.id)) kette.add(q.id), offen.push(q);
   }
   return [...kette];
 }
