@@ -139,6 +139,64 @@ describe('KI an der Front', () => {
     fuehrtZumPosten(s, a);
   });
 
+  /** ein Weg entlang dieser Punkte in den westlichen Eingang eines Postens */
+  function gelegt(s: Sim, punkte: [number, number][]) {
+    weg(s, punkte);
+    const [px, py] = punkte[punkte.length - 1];
+    baue(s, 'posten', px, py - 1, 0);
+    const befehle = [];
+    for (let k = 0; k + 1 < punkte.length; k++) {
+      let [x, y] = punkte[k];
+      while (x !== punkte[k + 1][0] || y !== punkte[k + 1][1]) {
+        befehle.push({ t: 'place', p: 0, art: 'band', x, y, dir: s.bei(x, y)!.dir });
+        x += Math.sign(punkte[k + 1][0] - x);
+        y += Math.sign(punkte[k + 1][1] - y);
+      }
+    }
+    return { art: 'posten', befehle, fehltSeit: 0, posten: { befehle: [{ t: 'place', p: 0, art: 'posten', x: px, y: py - 1, dir: 0 }], fehltSeit: 0 } };
+  }
+
+  it('schneidet eine Schleife aus einem Weg und lässt den Rest samt Ware liegen', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    const a = gelegt(s, [[21, 40], [30, 40], [30, 30], [33, 30], [33, 40], [41, 40]]);
+    l.abnehmer.push(a);
+    ki.linien = [l];
+    const bleibt = [...a.befehle.slice(0, 8), ...a.befehle.slice(-6)].map((c: any) => s.bei(c.x, c.y)!);
+    bleibt[0].ware = 7;
+    ki.glaette(s, l, a);
+    expect(a.befehle.length).toBe(20);
+    expect(bleibt.map((b) => s.bauten.get(b.id))).toEqual(bleibt);
+    expect(bleibt[0].ware).toBe(7);
+    expect(s.bei(30, 30)).toBeFalsy();
+    fuehrtZumPosten(s, a);
+  });
+
+  it('schneidet auch den Rückweg eines Hakens ab', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    // erst weit nach Osten, dann zurück zu einem Posten im Norden
+    const a = gelegt(s, [[21, 40], [44, 40], [44, 37], [27, 37], [27, 30], [30, 30]]);
+    l.abnehmer.push(a);
+    ki.linien = [l];
+    const vorher = a.befehle.length;
+    ki.glaette(s, l, a);
+    expect(a.befehle.length).toBeLessThan(vorher - 25);
+    expect(s.bei(44, 40)).toBeFalsy();
+    fuehrtZumPosten(s, a);
+  });
+
+  it('lässt einen Weg um ein Hindernis, wie er ist', () => {
+    const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
+    for (let y = 30; y <= 60; y++) for (let x = 29; x <= 32; x++) s.loch[feld(x, y)] = 1;
+    for (let x = 1; x <= 19; x++) s.loch[feld(x, 29)] = 1;
+    for (let x = 22; x <= 28; x++) s.loch[feld(x, 29)] = 1;
+    const a = gelegt(s, [[21, 40], [21, 28], [41, 28], [41, 40], [44, 40]]);
+    l.abnehmer.push(a);
+    ki.linien = [l];
+    const vorher = a.befehle.slice();
+    ki.glaette(s, l, a);
+    expect(a.befehle).toEqual(vorher);
+  });
+
   it('räumt eine fertige Fabrik nicht ab, nur weil nichts zu tun ist', () => {
     const s = lage(90), ki = new KI(0, 'normal') as any, l = linie(20, 40);
     versorgt(s, l, 41, 39);

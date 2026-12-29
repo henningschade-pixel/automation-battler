@@ -225,6 +225,7 @@ export class KI {
   private umhaengen(s: Sim, l: Linie, m: Modul) {
     for (const a of [...l.abnehmer])
       if (l.abnehmer.includes(a) && !this.anschliessen(s, a, this.ausgaenge(m), 0)) this.entferne(s, l, a);
+    for (const a of l.abnehmer) this.glaette(s, l, a);
   }
 
   /**
@@ -288,6 +289,7 @@ export class KI {
         : this.ausgaenge(l.module[l.module.length - 1]);
       if (!this.anschliessen(s, a, starts, n)) return false;
     }
+    this.glaette(s, l, a);
     a.fehltSeit = 0;
     if (a.posten) a.posten.fehltSeit = 0;
     return true;
@@ -477,6 +479,7 @@ export class KI {
           a.befehle = [...alt.slice(0, k), ende, ...weg.befehle];
           a.posten = neu;
           this.kappeZulaeufe(s, a);
+          this.glaette(s, l, a);
           return true;
         }
         this.reisseAb(s, neu);
@@ -484,6 +487,100 @@ export class KI {
       this.heile(s, { befehle: rest, fehltSeit: 0 });
     }
     this.baue(s, posten.befehle);
+    return false;
+  }
+
+  /**
+   * Beim Weiterbauen am Ende entstehen Haken und Schleifen (Henning, 29.12.2026): wo zwei Stellen eines Wegs viel
+   * kürzer zu verbinden sind, wird nur das Stück dazwischen neu gelegt. Alles davor und danach bleibt samt Ware.
+   */
+  private glaette(s: Sim, l: Linie, a: Abnehmer) {
+    for (let i = 0; i < 4 && this.kuerze(s, l, a); i++);
+  }
+
+  /** die lohnendste Abkürzung eines Wegs bauen; false: es gibt keine */
+  private kuerze(s: Sim, l: Linie, a: Abnehmer): boolean {
+    const alt = a.befehle, n = alt.length, m = l.module[l.module.length - 1];
+    if (!n || !alt.every((c) => this.steht(s, c))) return false;
+    const zellen = alt.map((c) => (c.t === 'place' ? [feld(c.x, c.y)] : [feld(c.x0, c.y0), feld(c.x1, c.y1)]));
+    // Stelle jedes Befehls auf dem Weg, in Feldern; eine Brücke zählt mit allem, was sie überspannt
+    const anfang: number[] = [];
+    let lang = 0;
+    for (const c of alt) {
+      anfang.push(lang);
+      lang += c.t === 'place' ? 1 : Math.abs(c.x1 - c.x0) + Math.abs(c.y1 - c.y0) + 1;
+    }
+    const letzter = alt[n - 1], ende = zellen[n - 1][zellen[n - 1].length - 1];
+    const hinein = letzter.t === 'place' ? s.bei(letzter.x, letzter.y)!.dir : letzter.dir;
+    const senke = nachbar(ende, hinein);
+    const aus = feld(m.x + m.plan.ausgang.x, m.y + m.plan.ausgang.y);
+    // hier mündet eine andere Linie ein: das Feld darf nicht wegfallen
+    const zulauf = new Map<number, number[]>();
+    for (const o of this.linien)
+      for (const b of o.abnehmer) {
+        const c = b.befehle[b.befehle.length - 1];
+        if (b.muendet !== a || !c) continue;
+        const d = c.dir, f = nachbar(c.t === 'place' ? feld(c.x, c.y) : feld(c.x1, c.y1), d);
+        zulauf.set(f, [...(zulauf.get(f) ?? []), d]);
+      }
+    const weit = (p: number, q: number) => Math.abs((p % W) - (q % W)) + Math.abs(Math.floor(p / W) - Math.floor(q / W));
+    // i = -1: vom Ausgang der Linie; j = n: in den Abnehmer selbst
+    const wahl: { i: number; j: number; lohnt: number }[] = [];
+    for (let i = -1; i < n; i++) {
+      if (i >= 0 && alt[i].t !== 'place') continue;
+      const von = i < 0 ? aus : zellen[i][0], ab = i < 0 ? 0 : anfang[i] + 1;
+      for (let j = i + 1; j <= n; j++) {
+        const nach = j < n ? zellen[j][0] : senke;
+        const dazwischen = (j < n ? anfang[j] : lang) - ab;
+        const lohnt = dazwischen - (weit(von, nach) - 1);
+        if (lohnt >= UMWEG && (j === n || alt[j].t === 'place')) wahl.push({ i, j, lohnt });
+        if (j < n && zellen[j].some((f) => zulauf.has(f))) break;
+      }
+    }
+    wahl.sort((x, y) => y.lohnt - x.lohnt || y.i - x.i || x.j - y.j);
+    // nur wenige, deutlich verschiedene Versuche: die Wegsuche ist das Teuerste an der KI
+    const probiert: { i: number; j: number }[] = [];
+    for (const { i, j } of wahl) {
+      if (probiert.length >= VERSUCHE) break;
+      if (probiert.some((p) => Math.abs(p.i - i) < UMWEG && Math.abs(p.j - j) < UMWEG)) continue;
+      probiert.push({ i, j });
+      const weg_ = alt.slice(i + 1, j);
+      const frei = new Set(zellen.slice(i + 1, j).flat());
+      const nur = new Map<number, number>(), quer = new Map<number, number>(), ziel = new Set<number>();
+      if (j < n) ziel.add(zellen[j][0]), quer.set(zellen[j][0], s.bei(zellen[j][0] % W, Math.floor(zellen[j][0] / W))!.dir);
+      else if (a.muendet) ziel.add(senke), quer.set(senke, s.bei(senke % W, Math.floor(senke / W))!.dir);
+      else {
+        const p = a.posten?.befehle[0];
+        for (const e of p?.t === 'place' ? postenEingaenge(p.x, p.y, p.dir) : s.eingaenge(s.vortex(this.p))) ziel.add(e.f), nur.set(e.f, e.d);
+      }
+      let starts = this.ausgaenge(m);
+      const anker = i < 0 ? null : (alt[i] as Extract<Befehl, { t: 'place' }>);
+      if (anker) {
+        const f = zellen[i][0], davor = i ? zellen[i - 1][zellen[i - 1].length - 1] : aus;
+        // nicht dorthin zurück, woher die Ware kommt, und nicht einem Zulauf entgegen
+        starts = [0, 1, 2, 3].map((d) => ({ f: nachbar(f, d), d }))
+          .filter((q) => q.f !== davor && !zulauf.get(f)?.includes(gegen(q.d)));
+        frei.add(f); // der Anker dreht sich: was vor ihm liegt, wird frei
+      }
+      const direkt = starts.find((q) => ziel.has(q.f) && (nur.get(q.f) ?? q.d) === q.d && !(quer.has(q.f) && q.d === gegen(quer.get(q.f)!)));
+      const neu = direkt ? { befehle: [] as Setzen[], startDir: direkt.d }
+        : this.weg(s, starts, ziel, undefined, -1, nur, quer, frei);
+      if (!neu) continue;
+      const laenge = neu.befehle.reduce((k, c) => k + (c.t === 'place' ? 1 : Math.abs(c.x1 - c.x0) + Math.abs(c.y1 - c.y0) + 1), 0);
+      if (laenge > (j < n ? anfang[j] : lang) - (i < 0 ? 0 : anfang[i] + 1) - UMWEG) continue;
+      this.reisseAb(s, { befehle: weg_, fehltSeit: 0 });
+      if (!this.baue(s, neu.befehle)) {
+        this.heile(s, { befehle: weg_, fehltSeit: 0 });
+        continue;
+      }
+      const vorn = alt.slice(0, i + 1);
+      if (anker) {
+        vorn[i] = { ...anker, dir: neu.startDir };
+        s.anwenden(vorn[i]);
+      }
+      a.befehle = [...vorn, ...neu.befehle, ...alt.slice(j)];
+      return true;
+    }
     return false;
   }
 
@@ -688,7 +785,7 @@ export class KI {
   }
 
   /** Felder, in die schon ein Gebäude hineinliefert, und Plätze vor noch freien Eingängen */
-  private belegtVorne(s: Sim): Set<number> {
+  private belegtVorne(s: Sim, ohne?: Set<number>): Set<number> {
     const out = new Set<number>();
     // am Ausgang eines Moduls bleibt Platz für die nächste Abzweigung, auch solange er nur ein Band ist
     for (const m of this.linien.flatMap((l) => l.module)) {
@@ -698,6 +795,7 @@ export class KI {
     for (const b of s.bauten.values()) {
       if (b.art === 'vortex' || b.art === 'posten' || b.art === 'muell') continue;
       if (b.art === 'untergrund' && b.einstieg) continue;
+      if (ohne?.has(b.felder[0])) continue;
       for (const f of b.felder)
         for (let d = 0; d < 4; d++) if (b.art === 'verteiler' || d === b.dir) out.add(nachbar(f, d));
     }
@@ -934,10 +1032,10 @@ export class KI {
    * Billigster Weg für ein Band von einem der Starts in ein Zielfeld, mit Untergrund über Hindernisse.
    * verboten: Richtung, mit der nicht ins Ziel geliefert werden darf. quer: Zielfelder, die Bänder sind (nicht von vorn).
    */
-  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1, nur = new Map<number, number>(), quer?: Map<number, number>): Weg | null {
+  private weg(s: Sim, starts: Start[], ziel: Set<number>, meide = new Set<number>(), verboten = -1, nur = new Map<number, number>(), quer?: Map<number, number>, frei?: Set<number>): Weg | null {
     // Eingänge nehmen nur aus einer Richtung, Bänder nicht von vorn
     const passt = (f: number, d: number) => (nur.get(f) ?? d) === d && !(quer?.has(f) && d === gegen(quer.get(f)!));
-    const sperre = this.belegtVorne(s);
+    const sperre = this.belegtVorne(s, frei);
     // Direkt vor einem freien Vortex-Eingang läuft kein Band vorbei. Weiter draußen ungern, aber lieber quer durch als
     // außen herum: eine Schlaufe um die Gasse stellt den Eingang genauso zu
     const gasse = new Set<number>();
@@ -959,7 +1057,7 @@ export class KI {
     };
     // Zubänder von Extraktoren dürfen durchs Vorkommen laufen: so stehen auch innen Extraktoren, beidseits des Bands
     const ernte = starts.some((a) => a.quelle !== undefined);
-    const offenes = (f: number) => (this.nutzbar(s, f) || (ernte && f >= 0 && !!s.vorkommen[f] && !s.belegt[f] && s.eigen(this.p, f))) && !meide.has(f);
+    const offenes = (f: number) => (this.nutzbar(s, f) || !!frei?.has(f) || (ernte && f >= 0 && !!s.vorkommen[f] && !s.belegt[f] && s.eigen(this.p, f))) && !meide.has(f);
     const tunnelZu = (f: number) => !!s.unter[f] || s.bauten.get(s.belegt[f])?.art === 'untergrund';
     // Zustand = Feld * 4 + Richtung, in der die Ware dort ankommt
     const n = W * H * 4, kosten = new Int32Array(n).fill(1 << 30), von = new Int32Array(n).fill(-1), sprung = new Int32Array(n);
@@ -1135,6 +1233,10 @@ export class KI {
   }
 }
 
+/** So viele Felder muss eine Abkürzung mindestens sparen, damit ein stehendes Band dafür weicht */
+const UMWEG = 6;
+/** so viele Abkürzungen werden je Durchgang höchstens gesucht */
+const VERSUCHE = 6;
 /** Kosten eines Felds Band; eine Kurve kostet ein Viertel davon */
 const SCHRITT = 4;
 /** quelle: Extraktorplatz; mit zapf stattdessen das Band, das zum Verteiler wird */

@@ -212,7 +212,7 @@ describe('Missionen', () => {
         if (n > vorher) geliefert += n - vorher;
         vorher = n;
         // öfter Luft holen: sonst meldet der Testläufer in der CI "Timeout calling onTaskUpdate"
-        if (s.tick % 200 === 0) await new Promise((r) => setTimeout(r, 1));
+        if (s.tick % 40 === 0) await new Promise((r) => setTimeout(r, 1));
       }
       geholt += s.gewonnen.filter((t) => t >= 0).length;
       // ohne laufende Mission steht nichts mehr davon, sobald die KI wieder am Zug war
