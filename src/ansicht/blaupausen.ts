@@ -1,6 +1,6 @@
 // Blaupausen: gespeicherte Ausschnitte einer Fabrik, im Browser gemerkt. Ohne Zeichnen, damit testbar.
 import { GEBAEUDE } from '../config';
-import { gueltigeWeiche, istEintrag } from '../sim/weiche';
+import { gueltigeWeiche } from '../sim/weiche';
 import type { Teil, Tunnel, Vorlage } from './auswahl';
 
 export interface Blaupause { name: string; vorlage: Vorlage }
@@ -14,7 +14,6 @@ function teil(t: Teil): Teil[] {
   return [{
     art: t.art, x: t.x, y: t.y, dir: ((t.dir % 4) + 4) % 4, spiegel: !!t.spiegel,
     ...(t.art === 'filter' ? { weiche: gueltigeWeiche(t.weiche, t.filter) } : {}),
-    ...(t.art === 'extraktor' && istEintrag(t.filter) && t.filter ? { filter: t.filter } : {}),
   }];
 }
 const tunnel = (t: Tunnel): Tunnel[] => (t && ganz(t.x0, t.y0, t.x1, t.y1, t.dir, t.einDir) ? [{ x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1, dir: t.dir, einDir: t.einDir }] : []);
@@ -40,10 +39,9 @@ export function benenneUm(liste: Blaupause[], i: number, name: string): Blaupaus
   return liste.map((b, j) => (j === i ? { ...b, name: sauber } : b));
 }
 
-/** neu vorn; ein vorhandener Name wird überschrieben */
-export function merke(liste: Blaupause[], name: string, vorlage: Vorlage): Blaupause[] {
+/** neu vorn, unter der ersten freien Nummer; umbenannt wird in der Liste */
+export function merke(liste: Blaupause[], vorlage: Vorlage): Blaupause[] {
   let n = 1;
-  while (!name.trim() && liste.some((b) => b.name === `Blaupause ${n}`)) n++;
-  const sauber = name.trim().slice(0, NAME_LAENGE) || `Blaupause ${n}`;
-  return [{ name: sauber, vorlage }, ...liste.filter((b) => b.name !== sauber)];
+  while (liste.some((b) => b.name === `Blaupause ${n}`)) n++;
+  return [{ name: `Blaupause ${n}`, vorlage }, ...liste];
 }

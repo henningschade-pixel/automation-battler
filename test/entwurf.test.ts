@@ -1,18 +1,14 @@
-// Blaupausen, Entwurf-Werkbank, gespiegelter Rotor, gedrehte Formen als eigene Formen (Henning, 28.12.2026).
+// Blaupausen, gespiegelter Rotor, gedrehte Formen als eigene Formen (Henning, 28.12.2026).
 import { describe, expect, it } from 'vitest';
 import { passendeRichtung } from '../src/ansicht/bauen';
 import { kopiere, spiegle } from '../src/ansicht/auswahl';
 import { benenneUm, liesBlaupausen, merke } from '../src/ansicht/blaupausen';
 import { parse, rotate } from '../src/sim/formen';
 import { feld } from '../src/sim/raster';
-import { KLASSISCH } from '../src/sim/satz';
-import { Sim } from '../src/sim/sim';
-import { STANDARD } from '../src/sim/werte';
 import { gueltigeWeiche, schalte, STANDARD_WEICHE } from '../src/sim/weiche';
 import { baue, lauf, leer } from './hilfen';
 
 const HALB = parse('CuCu----'), KREIS = parse('CuCuCuCu');
-const werkbank = () => new Sim(1, { frei: true, entwurf: true, ohneVorkommen: true, missionen: false, satz: KLASSISCH, werte: STANDARD });
 
 describe('gedrehte Formen', () => {
   it('zählen an Vortex und Front nicht als Zielform', () => {
@@ -70,37 +66,16 @@ describe('Filter mit drei Ausgängen', () => {
   });
 });
 
-describe('Entwurf', () => {
-  it('der Extraktor steht überall und fördert das Gewählte, der Zähler läuft mit', () => {
-    const s = werkbank();
-    s.anwenden({ t: 'place', p: 0, art: 'extraktor', x: 10, y: 10, dir: 0, filter: HALB });
-    s.anwenden({ t: 'place', p: 0, art: 'muell', x: 11, y: 10, dir: 0 });
-    lauf(s, 405);
-    expect([s.bei(10, 10)!.stueck, s.bei(11, 10)!.stueck]).toEqual([10, 10]);
-    s.anwenden({ t: 'place', p: 0, art: 'extraktor', x: 10, y: 10, dir: 0, filter: KREIS });
-    expect(s.vorkommen[feld(10, 10)]).toBe(KREIS);
-    s.anwenden({ t: 'remove', p: 0, x: 10, y: 10 });
-    expect(s.vorkommen[feld(10, 10)]).toBe(0);
-  });
-  it('außerhalb des Entwurfs bringt niemand ein Vorkommen mit', () => {
-    const s = leer();
-    s.anwenden({ t: 'place', p: 0, art: 'extraktor', x: 10, y: 10, dir: 0, filter: KREIS });
-    expect(s.bei(10, 10)).toBeUndefined();
-  });
-});
-
 describe('Blaupausen', () => {
-  const s = werkbank();
-  s.anwenden({ t: 'place', p: 0, art: 'extraktor', x: 10, y: 10, dir: 0, filter: KREIS });
+  const s = leer();
   s.anwenden({ t: 'place', p: 0, art: 'filter', x: 11, y: 10, dir: 0, weiche: [[KREIS], [HALB], []] });
   const vorlage = kopiere([...s.bauten.values()].filter((b) => b.art !== 'vortex').map((b) => ({ ...b, einstieg: false })));
 
-  it('überstehen das Speichern samt Quelle und Filterausgängen', () => {
-    const liste = merke([], '', vorlage);
+  it('überstehen das Speichern samt Filterausgängen', () => {
+    const liste = merke([], vorlage);
     expect(liste[0].name).toBe('Blaupause 1');
     expect(liesBlaupausen(JSON.stringify(liste))).toEqual(liste);
-    expect(merke(liste, '', vorlage).map((b) => b.name)).toEqual(['Blaupause 2', 'Blaupause 1']);
-    expect(merke(liste, 'Blaupause 1', vorlage)).toHaveLength(1);
+    expect(merke(liste, vorlage).map((b) => b.name)).toEqual(['Blaupause 2', 'Blaupause 1']);
   });
   it('Unbrauchbares im Speicher wird übergangen', () => {
     expect(liesBlaupausen('quatsch')).toEqual([]);
@@ -109,20 +84,9 @@ describe('Blaupausen', () => {
 });
 
 
-describe('Werkbank ohne Vortex und Zone', () => {
-  it('hat keinen Vortex, kein gefärbtes Gebiet und darf überall bauen', () => {
-    const s = werkbank();
-    expect([...s.bauten.values()]).toEqual([]);
-    expect(s.gebiet.herr.every((h) => h === 0)).toBe(true);
-    s.anwenden({ t: 'place', p: 0, art: 'band', x: 0, y: 0, dir: 0 });
-    lauf(s, 100);
-    expect(s.bauten.size).toBe(1);
-  });
-});
-
 describe('Blaupause umbenennen', () => {
   const v = { teile: [{ art: 'band' as const, x: 0, y: 0, dir: 0, spiegel: false }], tunnel: [] };
-  const liste = merke(merke([], 'A', v), 'B', v);
+  const liste = benenneUm(merke(benenneUm(merke([], v), 0, 'A')!, v), 0, 'B')!;
   it('ändert nur den Namen und behält den Platz in der Liste', () => {
     expect(benenneUm(liste, 1, ' Neu ')?.map((b) => b.name)).toEqual(['B', 'Neu']);
   });

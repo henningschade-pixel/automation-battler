@@ -48,7 +48,6 @@ export function maschinenFertig(s: Sim) {
     if (b.fortschritt < brauch) continue;
     b.fortschritt -= brauch; // Rest zählt für den nächsten Takt, damit die Rate genau stimmt
     const aus = MASCHINEN[b.art]!.ergebnis(b.arbeit, b.spiegel);
-    s.zaehle(b);
     b.aus = [aus[0] ?? 0, aus[1] ?? 0];
     b.arbeit = [];
     b.laeuft = false;
