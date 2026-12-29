@@ -105,7 +105,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 - An einem Ausgang richten sich nur Band und Rotor selbst aus (Henning, 28.12.2026).
 - Blaupausen (`B`, gelten nur in der laufenden Runde): den ausgewählten Bereich speichern, wieder einsetzen, umbenennen und im Entwurf bearbeiten. Der Entwurf ist eine leere Werkbank neben der laufenden Partie, ohne Vortex, Zone, Stufen und Gegner, mit Stück je Minute über jeder Maschine. Was in der Partie nicht gesetzt werden kann, wird beim Einsetzen ausgelassen und mit Grund gemeldet.
 - Beim Bandziehen setzt `C` einen Anker, Rücktaste oder rechte Taste nimmt ihn zurück. Die Vorschau zeigt Ecken schon rund.
-- Mehrfachauswahl (`V` oder Umschalt+Ziehen): kopieren (`C`), löschen (`Entf`), die Kopie drehen und spiegeln.
+- Mehrfachauswahl (`V` oder Umschalt+Ziehen): kopieren (`Strg+C`), löschen (`Entf`), die Kopie drehen und spiegeln.
 
 ### Front und Gebiet
 

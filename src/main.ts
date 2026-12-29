@@ -449,7 +449,7 @@ function zeigeAuswahl() {
   zeigeAktionen();
   if (werkzeug === 'auswahl' || (!werkzeug && auswahl.size))
     grundhinweis = vorlage ? 'Klicken setzt die Kopie ab, R dreht, M spiegelt, Esc beendet.'
-      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, C kopiert, B speichert als Blaupause, Strg+X schneidet aus, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
+      : auswahl.size ? `${auswahl.size} Gebäude ausgewählt: ziehen verschiebt, Strg+C kopiert, B speichert als Blaupause, Strg+X schneidet aus, X nimmt die Waren weg, Entf löscht, Umschalt links/rechts nimmt dazu oder heraus, Rechtsklick wählt ab.`
       : ERKLAERUNG_AUSWAHL;
   vorschau();
 }
@@ -758,7 +758,6 @@ function taste(e: KeyboardEvent) {
   if (zug && k === 'c') return setzeAnker();
   if (werkzeug === 'band' && (k === 'e' || k === 'q')) return hebe(k === 'e');
   if (zug && k === 'backspace') { e.preventDefault(); nimmAnker(); return; }
-  if (auswahl.size && k === 'c') return kopiereAuswahl();
   if (auswahl.size && (k === 'delete' || k === 'backspace')) { e.preventDefault(); return loescheAuswahl(); }
   if (auswahl.size && k === 'x') return leereAuswahl();
   if (k === 'b') return tasteB();
