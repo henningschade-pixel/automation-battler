@@ -65,8 +65,8 @@ export class KI {
     this.pflege(s);
     this.forsche(s);
     this.zuwenigPunkte(s);
-    if (!this.mission(s)) this.baueAus(s);
-    this.stelleUm(s);
+    const gebaut = this.mission(s) || this.baueAus(s);
+    this.stelleUm(s, !gebaut && s.posten(this.p) >= POSTEN_MAX[s.seiten[this.p].forschung.posten]);
     if (s.tick - this.zuletzt > STILLSTAND) this.raeumeAuf(s);
     this.weichen(s);
     if (`${s.stand},${s.seiten[this.p].punkte}` !== vorher && s.stand) {
@@ -293,10 +293,11 @@ export class KI {
   }
 
   /**
-   * Frontposten nachziehen, höchstens einen alle 30 Sekunden: zuerst die, in deren Wirkung kein fremdes Feld
-   * mehr liegt, sonst den hintersten, wenn es deutlich nach vorne geht.
+   * Frontposten nachziehen, höchstens einen alle 30 Sekunden: jederzeit die, in deren Wirkung kein fremdes Feld
+   * mehr liegt. Den hintersten der übrigen nur, wenn nichts zu bauen und kein Posten frei ist (auchAktive): jeder
+   * Umzug legt ein langes Band, das sonst den Platz für die Missionslinie nimmt.
    */
-  private stelleUm(s: Sim) {
+  private stelleUm(s: Sim, auchAktive = false) {
     if ((this.gesperrt.get('um') ?? 0) > s.tick) return;
     const alle = this.linien.flatMap((l) => l.abnehmer.filter((a) => a.posten).map((a) => [l, a] as const));
     if (!alle.length) return;
@@ -310,7 +311,7 @@ export class KI {
     const plaetze = this.postenPlaetze(s);
     for (const { l, a, x, y, muessig } of wahl) {
       const sperre = `um${feld(x, y)}`;
-      if ((this.gesperrt.get(sperre) ?? 0) > s.tick) continue;
+      if ((this.gesperrt.get(sperre) ?? 0) > s.tick || !(muessig || auchAktive)) continue;
       const passt = (nx: number, ny: number) => this.hatZiel(s, nx, ny) && (muessig || weit(x, y) - weit(nx, ny) >= 6);
       if (!plaetze.some(([nx, ny]) => passt(nx, ny))) continue;
       this.entferne(s, l, a);
