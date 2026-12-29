@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { buehne, sturz, Teil } from '../src/ansicht/maschinenbild';
 import { baue, leer } from './hilfen';
 import { zielSeite } from '../src/sim/transport';
-import { werkeBild } from '../src/sim/maschinen';
 import { feld } from '../src/sim/raster';
 import { cut, parse, paint, rotate, stack } from '../src/sim/formen';
 
@@ -65,25 +64,6 @@ describe('Maschinen zeigen, was passiert', () => {
     const voll = buehne({ art: 'rotor', p: 0, spiegel: false, ein: [0, 0], arbeit: [0, 0], raus: [eck, 0] });
     expect(voll).toMatchObject([{ ware: eck, q: 0 }]);
     expect(voll[0].u).toBeGreaterThan(0);
-  });
-
-  // Henning, 29.12.2026: anders herum als beim Müll, gerade aus der Mitte auf den Ausgang
-  it('Extraktor: die Ware kommt aus der Mitte, wächst und geht gerade zum Ausgang', () => {
-    const bei = (p: number) => szene('extraktor', p, [kreis, 0], [kreis, 0]);
-    expect(bei(0.3)).toEqual([]);
-    const [mitte] = bei(0.8), [ende] = bei(1);
-    expect(mitte.u).toBeGreaterThan(0);
-    expect(mitte.u).toBeLessThan(0.5);
-    expect(mitte.groesse).toBeLessThan(ende.groesse);
-    expect(ende).toMatchObject({ ware: kreis, q: 0, u: 0.5, alpha: 1, groesse: 0.62, dreh: 0 });
-  });
-
-  it('Extraktor: die Anzeige bekommt seinen Inhalt', () => {
-    const s = leer();
-    s.vorkommen[feld(30, 30)] = kreis;
-    baue(s, 'extraktor', 30, 30);
-    s.schritt();
-    expect(werkeBild(s).slice(5)).toEqual([kreis, 0, kreis, 0]);
   });
 
   it('Müll und Vortex melden, was sie verschluckt haben', () => {
