@@ -5,6 +5,7 @@ import type { Eintrag, Rahmen } from './net/gleichlauf';
 import type { Aufstellung } from './net/lobby';
 import type { Landkarte } from './sim/landkarte';
 import type { Art } from './sim/raster';
+import type { StandInfo } from './spielstand';
 import type { Satz } from './sim/satz';
 import type { Erfolg, Messpunkt } from './statistik';
 import type { Befehl } from './sim/sim';
@@ -15,7 +16,9 @@ export type AnWorker =
   | { t: 'befehl'; c: Befehl }
   | { t: 'tempo'; v: number } // 0 = Pause
   | { t: 'info'; id: number } // Gebäude unter der Infokarte, 0 = keins
-  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte; raten?: RatenOption }
+  | { t: 'neu'; seed: number; lasttest?: boolean; blau: Spieler; rot: Gegner; sieg?: Sieg; karte?: Landkarte; raten?: RatenOption; sichern?: boolean }
+  | { t: 'sichern' } // sofort speichern, etwa wenn der Tab verdeckt wird
+  | { t: 'laden' } // den gespeicherten Stand fortsetzen
   // Online-Partie
   | { t: 'netz'; rolle: 'gastgeber' | 'gast'; seed: number; log: Eintrag[]; upTo: number; tempo: number; sieg?: Sieg; karte?: Landkarte; wer: Aufstellung; ich: number; mitglied: number; fehlt: number[]; zuschauer: boolean; raten?: RatenOption }
   | { t: 'rahmen'; rahmen: Rahmen } // beim Gast: vom Gastgeber
@@ -81,6 +84,8 @@ export interface Auswertung {
 }
 
 export type VonWorker =
+  | { t: 'spielstand'; info: StandInfo | null; unlesbar?: boolean } // was gespeichert ist
+  | { t: 'geladen'; rot: Gegner } // Karte, Gebäude und Stand davor sind schon geschickt
   | { t: 'rahmen'; gen: number; rahmen: Rahmen } // Gastgeber: an den Gast weitergeben
   | { t: 'abweichung'; gen: number }
   | { t: 'karte'; werte: Werte; breite: number; hoehe: number; vorkommen: number[]; loch: Uint8Array; tuerme: readonly (readonly [number, number])[]; punkte: readonly (readonly [number, number])[]; vortex: { x: number; y: number; front: number }[]; satz: Satz; teams: number[]; missionen: boolean }
