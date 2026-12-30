@@ -261,7 +261,7 @@ export class Karte {
     });
   }
 
-  private bild(art: BauBild['art'], p = 0) {
+  private bild(art: BauBild['art'], p = 0, dir = 0) {
     if (art === 'vortex') {
       const { farbe } = this.spielerFarbe(p);
       return this.textur(`vortex${farbe}`, () => bauBild(art, farbe));
@@ -269,7 +269,9 @@ export class Karte {
     const { farbe } = this.spielerFarbe(p);
     // die Enden einer Brücke sind ein Stück Band, über dem die Rampe beginnt
     if (art === 'untergrund') return this.bandTextur(0, p);
-    return this.textur(aktiv().toent ? art : `${art}${farbe}`, () => bauBild(art, farbe));
+    // die Schnittlinie im Zerschneider steht senkrecht, auch wenn das Gebäude nach Süden oder Norden zeigt
+    const quer = art === 'zerschneider' && dir % 2 === 1, name = quer ? `${art}Quer` : art;
+    return this.textur(aktiv().toent ? name : `${name}${farbe}`, () => bauBild(art, farbe, false, quer));
   }
 
   private bandTextur(kurve: -1 | 0 | 1, p: number) {
@@ -307,7 +309,7 @@ export class Karte {
       } else if (b.art === 'posten') {
         const { farbe } = this.spielerFarbe(b.p);
         t = this.textur(aktiv().toent ? 'postenKern' : `postenKern${farbe}`, () => bauBild('posten', farbe, true));
-      } else t = this.bild(b.art, b.p);
+      } else t = this.bild(b.art, b.p, b.dir);
       const s = new Sprite(t);
       this.lege(s, b.art, b.felder, b.dir, b.spiegel);
       if (b.art !== 'vortex') s.tint = this.toenung(b.p); // der Vortex ist schon in Spielerfarbe gemalt
@@ -656,7 +658,7 @@ export class Karte {
         }
       if (!felder.length) continue;
       const kurve = q.kurve ?? 0;
-      const s = new Sprite(q.art === 'band' ? this.bandTextur(kurve, this.ich) : this.bild(q.art, this.ich));
+      const s = new Sprite(q.art === 'band' ? this.bandTextur(kurve, this.ich) : this.bild(q.art, this.ich, q.dir));
       this.lege(s, q.art, felder, q.dir, q.spiegel && (breit === 2 || q.art === 'filter' || q.art === 'rotor'));
       s.alpha = 0.65;
       if (!q.ok) s.tint = 0xff4a4a;
