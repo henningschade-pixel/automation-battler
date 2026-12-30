@@ -12,6 +12,7 @@ import { zielSeite } from './sim/transport';
 import { H, nachbar, richtung, W } from './sim/raster';
 import { Sim } from './sim/sim';
 import type { RatenOption } from './sim/werte';
+import { entpacke, lies, loesche, packe, schreibe, SPIELSTAND } from './spielstand';
 import { Mitschrift, verdient } from './statistik';
 
 const FENSTER = 600; // Messfenster der Auslastung: 30 s
@@ -34,6 +35,11 @@ let fehlt: number[] = []; // Gastgeber: Plätze ohne verbundenen Menschen
 const wartet = () => fehlt.some((p) => sim.lebt[p]); // dann steht die Partie
 let gen = 0; // zählt die Online-Partien, damit späte Nachrichten einer alten nichts durcheinanderbringen
 let abweichungGemeldet = false;
+// Speichern: nur die Solopartie, die ein Mensch begonnen oder fortgesetzt hat
+let sichern = false;
+let ungesichert = false;
+let gegner: Gegner = 'uebung';
+let ablage = Promise.resolve(); // Schreiben und Löschen nacheinander
 
 const sende = (m: VonWorker) => postMessage(m);
 
@@ -65,6 +71,7 @@ function frisch() {
 
 function netz(m: Extract<AnWorker, { t: 'netz' }>) {
   frisch();
+  sichern = false;
   gen++;
   kis = [];
   zuschauen = m.zuschauer; // wer keine Fabrik hat, befiehlt nichts
@@ -92,6 +99,41 @@ function neu(seed: number, last: boolean, blau: Spieler, rot: Gegner, sieg?: Sie
   if (!last && rot !== 'uebung') kis.push(new KI(1, rot));
   if (last) lasttest();
   meldeKarte();
+}
+
+/** Stand ablegen; eine entschiedene Partie wird gelöscht */
+function sichere() {
+  if (!sichern || !sim || !ungesichert) return;
+  ungesichert = false;
+  if (sim.sieger >= 0) {
+    sichern = false;
+    ablage = ablage.then(loesche).then(() => sende({ t: 'spielstand', info: null })).catch(() => {});
+    return;
+  }
+  const stand = packe(sim, kis, mitschrift, messung, gegner), tick = sim.tick;
+  ablage = ablage.then(() => schreibe(stand)).then(() => sende({ t: 'spielstand', info: { rot: stand.rot, tick } })).catch(() => {});
+}
+
+async function lade() {
+  await ablage;
+  const roh = await lies();
+  const s = entpacke(roh);
+  if (!s) {
+    await loesche().catch(() => {});
+    return sende({ t: 'spielstand', info: null, unlesbar: true });
+  }
+  gast = gastgeber = null;
+  ich = 0;
+  frisch();
+  ({ sim, kis, mitschrift, messung } = s);
+  gegner = s.rot;
+  zuschauen = false;
+  sichern = true;
+  ungesichert = false;
+  rest = 0;
+  meldeKarte();
+  melde();
+  sende({ t: 'geladen', rot: s.rot });
 }
 
 function info(): InfoBild | null {
@@ -200,7 +242,13 @@ function messe() {
 
 onmessage = (e: MessageEvent<AnWorker>) => {
   const m = e.data;
-  if (m.t === 'neu') neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.raten);
+  if (m.t === 'neu') {
+    neu(m.seed, !!m.lasttest, m.blau, m.rot, m.sieg, m.karte, m.raten);
+    sichern = !!m.sichern;
+    ungesichert = false; // erst nach dem ersten Takt oder Befehl ersetzt sie den alten Stand
+    gegner = m.rot;
+  } else if (m.t === 'laden') return void lade();
+  else if (m.t === 'sichern') return sichere();
   else if (m.t === 'netz') netz(m);
   else if (m.t === 'info') infoId = m.id;
   else if (m.t === 'da') fehlt = m.fehlt;
@@ -217,7 +265,10 @@ onmessage = (e: MessageEvent<AnWorker>) => {
   else if (zuschauen || gast) return; // die Befehle des Gasts gehen übers Netz
   else if (gastgeber) return gastgeber.befehl(m.c, ich, mitglied);
   else if (tempo) return void sim.befehle.push(m.c);
-  else sim.anwenden(m.c); // in der Pause wird sofort gebaut
+  else {
+    sim.anwenden(m.c); // in der Pause wird sofort gebaut
+    ungesichert = true;
+  }
   melde();
 };
 
@@ -262,8 +313,18 @@ setInterval(() => {
   // nach einer Unterbrechung (Tab im Hintergrund) höchstens eine halbe Sekunde nachholen
   rest = gastgeber && wartet() ? 0 : Math.min(rest + takte, hoechstens);
   const rechnet = sim.sieger < 0 && rest >= 1;
-  if (rechnet) for (; rest >= 1; rest--) schritt();
+  if (rechnet) {
+    for (; rest >= 1; rest--) schritt();
+    ungesichert = true;
+    if (sim.sieger >= 0) sichere();
+  }
   // der Gastgeber meldet auch im Stillstand, damit der Gast von Pause und Tempo erfährt
   if (gastgeber) sende({ t: 'rahmen', gen, rahmen: gastgeber.rahmen(wartet() ? 0 : tempo) });
   if (rechnet) melde();
 }, 1000 / TICKS_PRO_SEKUNDE);
+
+setInterval(sichere, 10_000);
+void lies().then((roh) => {
+  const s = roh as { rot: Gegner; sim: { tick: number }; version: number } | null;
+  if (s?.version === SPIELSTAND) sende({ t: 'spielstand', info: { rot: s.rot, tick: s.sim.tick } });
+}).catch(() => {});

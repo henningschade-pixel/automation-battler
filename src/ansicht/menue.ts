@@ -2,6 +2,7 @@
 import { KARTEN_GRENZEN, KI_PROFILE, MISSION, Profil, Sieg, SIEG, ZUFALLSRATEN, UEBERNAHME, TICKS_PRO_SEKUNDE } from '../config';
 import type { EigeneRaten } from '../sim/werte';
 import type { Gegner, Spieler } from '../protokoll';
+import type { StandInfo } from '../spielstand';
 import { aktiv, DESIGNS, DesignId } from './design';
 import type { Ton } from './ereignisse';
 
@@ -15,6 +16,7 @@ export interface Lage {
   karten: { wert: string; name: string }[]; // mitgelieferte und eigene Karten für zwei
   karte: string; // gewählte Karte, '' = Standardkarte
   laeuft: boolean; // eine Partie, zu der man zurückkehren kann
+  gespeichert: StandInfo | null; // Solopartie im Browserspeicher, die nicht gerade läuft
   raum: string | null; // Code der laufenden Online-Partie
   sieg: Sieg; // Siegbedingung der laufenden Partie, sonst die gewählte
   punkte: number; // Capture: Siegpunkte auf der gewählten Karte
@@ -32,6 +34,7 @@ export interface Taten {
   waehleTon(neu: Partial<Ton>): void;
   editor(): void;
   online(): void;
+  fortsetzen(): void;
   neuImRaum(): void;
 }
 
@@ -100,6 +103,7 @@ const TASTEN: [string[], string][] = [
   [['Esc'], 'abwählen, dann Menü'],
 ];
 
+const uhr = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const knopf = (tat: string, text: string, klasse = '') => `<button data-tat="${tat}" class="${klasse}">${text}</button>`;
 /** eine Reihe zum Umschalten, darunter nur die Erklärung des Gewählten */
 const auswahl = (name: string, titel: string, gewaehlt: string, werte: [string, string, string][]) =>
@@ -174,14 +178,15 @@ export function baueMenue(el: HTMLElement, t: Taten) {
 
   /** Startseite: nur die Wege, alles Einstellbare liegt eine Seite tiefer */
   function haupt(lage: Lage) {
-    const { wahl, laeuft, raum } = lage;
+    const { wahl, laeuft, raum, gespeichert } = lage;
     const { art, wert } = wahl.sieg;
     const sieg = art === 'capture' ? `Capture: ${SIEGE[art].wort(noetig(wert, lage.punkte))}` : SIEGE[art].werte.length ? SIEGE[art].wort(wert) : SIEGE[art].name;
     const wege = raum
       ? zeileMit('online', `Raum ${raum.toUpperCase()}`, 'Mitspieler und Verbindung') +
         zeileMit('partie', 'Spieleinstellungen', 'gelten ab der nächsten Partie im Raum') +
         zeileMit('neuImRaum', 'Neue Partie im Raum', sieg)
-      : zeileMit('partie', 'Neue Partie', `gegen ${GEGNER[gegnerWahl(lage)][0]}, ${sieg}`, laeuft ? '' : 'haupt') +
+      : (gespeichert ? zeileMit('fortsetzen', laeuft ? 'Gespeicherte Partie' : 'Weiterspielen', `gegen ${GEGNER[gespeichert.rot][0]}, Stand ${uhr(gespeichert.tick / TICKS_PRO_SEKUNDE)}`, laeuft ? '' : 'haupt') : '') +
+        zeileMit('partie', 'Neue Partie', `gegen ${GEGNER[gegnerWahl(lage)][0]}, ${sieg}`, laeuft || gespeichert ? '' : 'haupt') +
         zeileMit('online', 'Mehrspieler', 'bis zu vier, per Raumcode') +
         zeileMit('duell', 'KI-Duell', 'zwei KIs, du schaust zu');
     return `<div><h1>Automation-Battler</h1><p class="unter">Baue Fabriken, liefere Formen, verschiebe die Front.</p></div>
@@ -299,6 +304,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       : tat === 'duellStart' ? { blau: duellWahl('blau', lage), rot: duellWahl('rot', lage), sieg, ratenModus, eigeneRaten } : null;
     zu();
     if (w) t.starte(w);
+    else if (tat === 'fortsetzen') t.fortsetzen();
     else if (tat === 'online') t.online();
     else if (tat === 'neuImRaum') t.neuImRaum();
   });
@@ -311,6 +317,12 @@ export function baueMenue(el: HTMLElement, t: Taten) {
       if (t.lage().laeuft) zu();
     },
     offen: () => !el.hidden,
+    /** die Startseite neu zeichnen, wenn sich an der Lage etwas geändert hat */
+    auffrischen() {
+      if (el.hidden || seite !== 'haupt') return;
+      male();
+      blatt.querySelector<HTMLElement>('button.haupt')?.focus({ preventScroll: true });
+    },
     zu,
   };
 }

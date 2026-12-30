@@ -35,6 +35,9 @@ import { untergrundWeg } from './sim/transport';
 import { liesRaten, RatenOption, STANDARD, Werte } from './sim/werte';
 import { baueUebersicht } from './ansicht/uebersicht';
 
+import { naechsterSchritt } from './ansicht/einfuehrung';
+import type { StandInfo } from './spielstand';
+
 declare const __BUILD__: string;
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -100,6 +103,11 @@ let forschText = '';
 let grundhinweis = '';
 let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
+let gespeichert: StandInfo | null = null; // Solopartie im Browserspeicher
+let sichert = false; // ist das die laufende Partie?
+let beliefert = false; // hat ein eigener Frontposten schon Nachschub bekommen?
+let geliefertEtwas = false;
+let schrittText: string | null = null; // der zuletzt gezeigte Schritt der Einführung
 let kartenLage = '';
 let ratenFaellig = false; // eine neue Partie: erst die Raten zeigen
 let ratenHaelt = false; // online: der Gastgeber hat für die Übersicht angehalten
@@ -500,12 +508,20 @@ function zeigeAktionen() {
   $('aktionen').hidden = !baut && !vorlage && !auswahl.size;
 }
 
-/** Ohne Werkzeug: der nächste Schritt, solange noch nichts liefert, danach die Bedienung */
+/** der nächste Schritt der Einführung, null wenn durch */
+function anfang() {
+  const eigene = [...karte.bauten.values()].filter((b) => b.p === ich), habe = new Set(eigene.map((b) => b.art));
+  return naechsterSchritt({
+    extraktor: habe.has('extraktor'), band: habe.has('band'), geliefert: geliefertEtwas, beliefert,
+    postenForschung: stand.forschung.posten, punkte: stand.punkte, posten: stand.posten, stufe: stand.stufe,
+  });
+}
+
+/** Ohne Werkzeug: der nächste Schritt der Einführung, danach die Bedienung */
 function ruhehinweis() {
   if (zuschaut()) return 'Du schaust zu. Ziehen verschiebt die Karte, Mausrad zoomt.';
-  const habe = new Set([...karte.bauten.values()].filter((b) => b.p === ich).map((b) => b.art));
-  if (!habe.has('extraktor')) return 'Erster Schritt: Extraktor wählen (Taste 1) und auf ein Vorkommen setzen.';
-  if (!habe.has('band')) return 'Führe ein Band (Taste 2) vom Extraktor zu einem grünen Eingang des Vortex. Wie jede Stufe entsteht, zeigt ein Klick auf die Zielform oben links.';
+  const schritt = anfang();
+  if (schritt) return schritt;
   return 'Klick markiert ein Gebäude, Ziehen verschiebt die Karte, Mausrad zoomt. Rechte Taste reißt ab, Umschalt + Ziehen wählt mehrere.';
 }
 
@@ -1245,6 +1261,8 @@ function setzeZurueck() {
   auswahl = new Set();
   zeigeAktionen();
   beendet = false;
+  beliefert = geliefertEtwas = false;
+  schrittText = null;
   ratenHaelt = false;
   $('ende').hidden = $('forschung').hidden = $('raten').hidden = true;
 }
@@ -1257,9 +1275,24 @@ function starte() {
   document.body.classList.toggle('zuschauen', blau !== 'mensch');
   if (blau !== 'mensch') waehle(null);
   zeigeNamen();
+  // gespeichert wird nur, was selbst gespielt wird; die Partie hinter dem Menü beim Laden nicht
+  sichert = begonnen && !lasttest() && blau === 'mensch';
   // jede Partie eigene Formen; der Zufall steht außerhalb der Simulation
-  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene, raten: ratenOption() });
+  sende({ t: 'neu', seed: (Math.random() * 2 ** 31) | 0, lasttest: lasttest(), blau, rot, sieg, karte: eigene, raten: ratenOption(), sichern: sichert });
   setzeTempo(1);
+}
+
+/** die gespeicherte Partie fortsetzen, angehalten: erst umsehen */
+function setzeFort() {
+  setzeZurueck();
+  ratenFaellig = false;
+  begonnen = sichert = true;
+  wahl.blau = 'mensch';
+  wahl.rot = gespeichert!.rot;
+  ich = 0;
+  document.body.classList.remove('zuschauen');
+  setzeTempo(0);
+  sende({ t: 'laden' });
 }
 
 // ---------- Raten-Übersicht ----------
@@ -1309,16 +1342,17 @@ const istCapture = () => wahl.sieg.art === 'capture';
 let begonnen = false; // gibt es eine Partie, zu der das Menü zurückführen kann?
 const oeffneMenue = () => menue.zeige('haupt');
 const menue = baueMenue($('menue'), {
-  lage: () => ({ ton, wahl, karten: waehlbar(2, istCapture()), karte: gewaehlteKarte(2, istCapture()), punkte: punktZahl(), laeuft: begonnen && !beendet, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
+  lage: () => ({ ton, wahl, karten: waehlbar(2, istCapture()), karte: gewaehlteKarte(2, istCapture()), punkte: punktZahl(), laeuft: begonnen && !beendet, gespeichert: gespeichert && !(sichert && !beendet) ? gespeichert : null, raum: MP?.started ? MP.code : null, sieg: begonnen && !beendet ? siegPartie : wahl.sieg, rezepte: rezeptListe }),
   waehleSieg,
   waehleRaten,
   waehleDesign,
   waehleKarte: (wert) => waehleKarte(wert, 2, istCapture()),
   waehleTon,
   editor: () => {
-    // eine Online-Partie lässt sich fortsetzen, eine allein gespielte nicht
-    if (begonnen && !beendet && !MP?.started && !confirm('Zum Map-Designer? Die laufende Partie geht dabei verloren.')) return;
-    location.href = 'editor.html';
+    // Online- und eigene Solopartie lassen sich fortsetzen, ein KI-Duell nicht
+    if (begonnen && !beendet && !MP?.started && !sichert && !confirm('Zum Map-Designer? Die laufende Partie geht dabei verloren.')) return;
+    sende({ t: 'sichern' });
+    setTimeout(() => (location.href = 'editor.html'), sichert ? 300 : 0);
   },
   umgeschaltet: () => meldeTempo(),
   starte: (neu) => {
@@ -1330,6 +1364,7 @@ const menue = baueMenue($('menue'), {
     einpassen(false);
   },
   online: onlineFenster,
+  fortsetzen: () => { setzeFort(); zeigeNamen(); },
   neuImRaum: () => { if (confirm('Neu beginnen? Das gilt für alle im Raum.')) starte(); },
 });
 const zuschaut = () => document.body.classList.contains('zuschauen');
@@ -1512,6 +1547,14 @@ function zeigeAuswertung(a: Auswertung) {
 worker.onmessage = (e: MessageEvent<VonWorker>) => {
   const m = e.data;
   if (mpFromWorker(m)) return;
+  if (m.t === 'spielstand') {
+    const neu = !gespeichert !== !m.info;
+    gespeichert = m.info;
+    if (m.unlesbar) { toast('Der gespeicherte Stand passt nicht mehr zu dieser Version und wurde verworfen.'); begonnen = sichert = false; starte(); oeffneMenue(); }
+    else if (neu) menue.auffrischen();
+    return;
+  }
+  if (m.t === 'geladen') { zeigeNamen(); einpassen(false); return; }
   if (m.t === 'karte') {
     // Blaupausen gelten nur in ihrer Runde, die Raten wechseln; Fortsetzen und Abgleich zählen als dieselbe
     if (begonnen) {
@@ -1570,7 +1613,10 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
     stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
     zeigeForschung();
-    if (geaendert) vorschau();
+    geliefertEtwas = m.geliefert.some((n) => n > 0);
+    beliefert ||= m.lagen.some(([id, l]) => l === 0 && karte.bauten.get(id)?.art === 'posten' && karte.bauten.get(id)?.p === ich);
+    const naechster = anfang();
+    if (geaendert || naechster !== schrittText) { schrittText = naechster; vorschau(); }
     siegPartie = m.sieg;
     const s = Math.floor(m.tick / 20);
     zeigeUhr(s, m.sieg);
@@ -1637,7 +1683,11 @@ if (einladung) {
 } else if (lasttest()) begonnen = true;
 else oeffneMenue();
 addEventListener('hashchange', () => location.reload());
-$('neuladen').addEventListener('click', () => location.reload());
+document.addEventListener('visibilitychange', () => { if (document.hidden) sende({ t: 'sichern' }); });
+$('neuladen').addEventListener('click', () => {
+  sende({ t: 'sichern' });
+  setTimeout(() => location.reload(), 300);
+});
 if (!import.meta.env.DEV) setInterval(neueVersion, 60000);
 
 // Bilder je Sekunde: für die Abnahme (mindestens 50 mit 2.000 Bändern, Adresse mit #lasttest)
