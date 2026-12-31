@@ -1,8 +1,4 @@
-Musik je Design, alle Lizenz CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), von https://opengameart.org.
+Musik, alle Lizenz CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), von https://opengameart.org.
 Nach MP3 gewandelt und auf gleiche Lautheit gebracht.
 
-flowerbed_fields   "Flowerbed Fields", Zane Little Music   /content/flowerbed-fields-loop
 calm_track         "Calm Track", pmiller                   /content/calm-track
-vintage_menu       "Vintage Menu", iamoneabe               /content/vintage-menu
-a_clockwork        "A Clockwork", skrjablin                /content/a-clockwork
-through_the_snow   "Through the Snow", Cleyton Kauffman    /content/snow-theme
