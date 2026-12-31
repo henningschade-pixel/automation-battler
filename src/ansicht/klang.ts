@@ -1,9 +1,10 @@
-// Alle Klänge entstehen im Browser aus Schwingungen und Rauschen: keine Tondateien, nichts Fremdes.
+// Die Klänge entstehen im Browser aus Schwingungen und Rauschen; nur die Baugeräusche sind Aufnahmen (proben.ts).
 // Was nach welchem Design klingt, steht in klangsets.ts.
 import { stoss } from './bausteine';
 import type { DesignId } from './designs/art';
 import { Klang, KlangName, Sperrzeit, Ton } from './ereignisse';
 import { KlangSet, KLANGSETS, stufenTon } from './klangsets';
+import { Probe, PROBEN, ProbenName } from './proben';
 
 /** Die Effekte. Aufbau und Tonfolge sind überall gleich, Instrument, Tonart und Geräusche kommen aus dem Klangset */
 type Effekt = (s: KlangSet, c: BaseAudioContext, z: AudioNode, t: number, stufe: number) => void;
@@ -65,6 +66,8 @@ export class Klaenge {
   private schlag = 0;
   private set: KlangSet = KLANGSETS.spiel;
   private summe!: AudioNode;
+  private design: DesignId = 'spiel';
+  private aufnahmen = new Map<string, AudioBuffer | null>(); // null: wird geladen oder fehlt
   private brummen: { o: OscillatorNode; tief: BiquadFilterNode }[] = [];
 
   constructor(private ton: Ton) {}
@@ -88,6 +91,7 @@ export class Klaenge {
         return { o, tief };
       });
       this.stimme();
+      this.lade();
       this.stelle(this.ton);
       setInterval(() => this.plane(), 200);
     }
@@ -98,6 +102,7 @@ export class Klaenge {
   setzeSet(id: DesignId) {
     if (this.set === KLANGSETS[id]) return;
     this.set = KLANGSETS[id];
+    this.design = id;
     const c = this.c;
     if (!c) return;
     const alt = this.musik;
@@ -108,6 +113,20 @@ export class Klaenge {
     this.musik.gain.value = this.ton.an ? pegel(this.ton.musik, 4) : 0;
     this.naechster = this.nr = 0;
     this.stimme();
+    this.lade();
+  }
+
+  /** die Aufnahmen des Designs holen, jede nur einmal */
+  private lade() {
+    for (const { datei } of Object.values(PROBEN[this.design])) {
+      if (this.aufnahmen.has(datei)) continue;
+      this.aufnahmen.set(datei, null);
+      fetch(`klang/${datei}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then((b) => this.c!.decodeAudioData(b))
+        .then((b) => this.aufnahmen.set(datei, b))
+        .catch(() => { /* dann bleibt der synthetische Klang */ });
+    }
   }
 
   /** Fabrikbrummen nach dem Klangset */
@@ -136,7 +155,14 @@ export class Klaenge {
   spiele({ name, stufe = 1 }: Klang) {
     const c = this.c;
     if (!c || !this.ton.an || c.state !== 'running' || !this.sperre.frei(name, c.currentTime)) return;
-    spieleEffekt(this.set, name, c, this.effekte, c.currentTime + 0.01, stufe);
+    const probe = (PROBEN[this.design] as Partial<Record<string, Probe>>)[name as ProbenName];
+    const aufnahme = probe && this.aufnahmen.get(probe.datei);
+    if (!aufnahme) return spieleEffekt(this.set, name, c, this.effekte, c.currentTime + 0.01, stufe);
+    const quelle = c.createBufferSource(), laut = c.createGain();
+    quelle.buffer = aufnahme;
+    laut.gain.value = probe.laut;
+    quelle.connect(laut).connect(this.effekte);
+    quelle.start();
   }
 
   /** wie viele eigene Maschinen gerade arbeiten, 0 in der Pause */
