@@ -18,3 +18,18 @@ export const PROBEN: Record<DesignId, Record<ProbenName, Probe>> = {
   technik: satz('tick_002', 'impactMetal_medium_000', 'impactBell_heavy_000', 'impactPlate_heavy_000', 'switch_001', 'impactTin_medium_000'),
   simpel: satz('select_001', 'impactGeneric_light_000', 'impactPunch_heavy_000', 'minimize_002', 'toggle_001', 'error_001'),
 };
+
+/** Ein Musikstück je Design, läuft in Schleife (public/musik/, CC0). Fehlt die Datei, spielt die synthetische Musik. */
+export const MUSIK: Record<DesignId, string> = {
+  spiel: 'flowerbed_fields', natur: 'calm_track', hightech: 'vintage_menu', technik: 'a_clockwork', simpel: 'through_the_snow',
+};
+/** Verstärkung der auf -18 LUFS gebrachten Stücke */
+export const MUSIK_LAUT = 0.6;
+
+/** Anfang und Ende ohne die Stille, die beim MP3-Wandeln entsteht (Sekunden), damit die Schleife nicht stockt */
+export function schleife(daten: Float32Array, rate: number): [number, number] {
+  let a = 0, b = daten.length;
+  while (a < b && Math.abs(daten[a]) < 0.001) a++;
+  while (b > a && Math.abs(daten[b - 1]) < 0.001) b--;
+  return b > a ? [a / rate, b / rate] : [0, daten.length / rate];
+}
