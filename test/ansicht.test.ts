@@ -48,6 +48,6 @@ describe('Infokarte erklärt, warum eine Maschine steht', () => {
 describe('Forschung: nächste Stufe', () => {
   const stufe = FORSCHUNGEN.find((f) => f.was === 'stufe')!;
   it('nennt die Geräte, die mit der Stufe frei werden', () => {
-    expect([0, 1, 2, 3, 4].map((n) => stufe.wirkung(n))).toEqual(['Zerschneider, Rotor und Form 2', 'Stapler und Form 3', 'Färber und Form 4', 'Mischer und Form 5', 'alle Stufen frei']);
+    expect([0, 1, 2, 3, 4].map((n) => stufe.wirkung(n))).toEqual(['Zerschneider und Form 2', 'Stapler und Form 3', 'Färber und Form 4', 'Mischer und Form 5', 'alle Stufen frei']);
   });
 });
