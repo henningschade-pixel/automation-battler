@@ -175,7 +175,6 @@ describe('Forschung', () => {
 
   it('Bandtempo und Maschinentempo wirken', () => {
     const s = reich();
-    forsche(s, 'stufe'); // der Rotor kommt mit Stufe 2
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 15, y: 25, dir: 0 });
     s.anwenden({ t: 'place', p: 0, art: 'band', x: 16, y: 25, dir: 0 });
     s.anwenden({ t: 'place', p: 0, art: 'rotor', x: 15, y: 30, dir: 0 });
