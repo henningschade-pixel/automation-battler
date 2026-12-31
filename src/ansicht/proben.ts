@@ -19,9 +19,9 @@ export const PROBEN: Record<DesignId, Record<ProbenName, Probe>> = {
   simpel: satz('select_001', 'impactGeneric_light_000', 'impactPunch_heavy_000', 'minimize_002', 'toggle_001', 'error_001'),
 };
 
-/** Ein Musikstück je Design, läuft in Schleife (public/musik/, CC0). Fehlt die Datei, spielt die synthetische Musik. */
+/** Musikstück je Design (Henning 31.12.: ruhig; vorerst überall dasselbe), läuft in Schleife (public/musik/, CC0). Fehlt die Datei, spielt die synthetische Musik. */
 export const MUSIK: Record<DesignId, string> = {
-  spiel: 'flowerbed_fields', natur: 'calm_track', hightech: 'vintage_menu', technik: 'a_clockwork', simpel: 'through_the_snow',
+  spiel: 'calm_track', natur: 'calm_track', hightech: 'calm_track', technik: 'calm_track', simpel: 'calm_track',
 };
 /** Verstärkung der auf -18 LUFS gebrachten Stücke */
 export const MUSIK_LAUT = 0.6;
