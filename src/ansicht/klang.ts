@@ -1,10 +1,10 @@
-// Die Klänge entstehen im Browser aus Schwingungen und Rauschen; nur die Baugeräusche sind Aufnahmen (proben.ts).
+// Die Klänge entstehen im Browser aus Schwingungen und Rauschen; Baugeräusche und Musik sind Aufnahmen (proben.ts).
 // Was nach welchem Design klingt, steht in klangsets.ts.
 import { stoss } from './bausteine';
 import type { DesignId } from './designs/art';
 import { Klang, KlangName, Sperrzeit, Ton } from './ereignisse';
 import { KlangSet, KLANGSETS, stufenTon } from './klangsets';
-import { Probe, PROBEN, ProbenName } from './proben';
+import { MUSIK, MUSIK_LAUT, Probe, PROBEN, ProbenName, schleife } from './proben';
 
 /** Die Effekte. Aufbau und Tonfolge sind überall gleich, Instrument, Tonart und Geräusche kommen aus dem Klangset */
 type Effekt = (s: KlangSet, c: BaseAudioContext, z: AudioNode, t: number, stufe: number) => void;
@@ -54,6 +54,8 @@ export function takt(s: KlangSet, c: BaseAudioContext, ziel: AudioNode, t: numbe
 /** Lautstärke der Regler 0..100 als Verstärkung: unten feiner */
 const pegel = (p: number, voll: number) => (p / 100) ** 2 * voll;
 
+interface Stueck { datei: string; quelle: AudioBufferSourceNode | null; fehlt: boolean }
+
 export class Klaenge {
   private c: AudioContext | null = null;
   private effekte!: GainNode;
@@ -68,6 +70,7 @@ export class Klaenge {
   private summe!: AudioNode;
   private design: DesignId = 'spiel';
   private aufnahmen = new Map<string, AudioBuffer | null>(); // null: wird geladen oder fehlt
+  private stueck: Stueck | null = null;
   private brummen: { o: OscillatorNode; tief: BiquadFilterNode }[] = [];
 
   constructor(private ton: Ton) {}
@@ -114,6 +117,31 @@ export class Klaenge {
     this.naechster = this.nr = 0;
     this.stimme();
     this.lade();
+    this.ladeMusik();
+  }
+
+  /** das Musikstück des Designs holen und in Schleife spielen; nur eines liegt entpackt im Speicher */
+  private ladeMusik() {
+    const datei = MUSIK[this.design];
+    if (!this.c || !this.ton.musik || this.stueck?.datei === datei) return;
+    this.stueck?.quelle?.stop(this.c.currentTime + 1); // erst nach dem Ausblenden
+    const stueck: NonNullable<Stueck> = { datei, quelle: null, fehlt: false };
+    this.stueck = stueck;
+    fetch(`musik/${datei}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      .then((b) => this.c!.decodeAudioData(b))
+      .then((b) => {
+        if (this.stueck !== stueck) return; // inzwischen anderes Design
+        const quelle = this.c!.createBufferSource(), laut = this.c!.createGain();
+        quelle.buffer = b;
+        quelle.loop = true;
+        [quelle.loopStart, quelle.loopEnd] = schleife(b.getChannelData(0), b.sampleRate);
+        laut.gain.value = MUSIK_LAUT;
+        quelle.connect(laut).connect(this.musik);
+        quelle.start(0, quelle.loopStart);
+        stueck.quelle = quelle;
+      })
+      .catch(() => { stueck.fehlt = true; });
   }
 
   /** die Aufnahmen des Designs holen, jede nur einmal */
@@ -149,7 +177,7 @@ export class Klaenge {
     this.effekte.gain.value = ton.an ? pegel(ton.effekte, 2.4) : 0;
     this.musik.gain.value = ton.an ? pegel(ton.musik, 4) : 0;
     if (!ton.an) { this.werk.gain.value = 0; void this.c.suspend(); }
-    else this.wecke();
+    else { this.wecke(); this.ladeMusik(); }
   }
 
   spiele({ name, stufe = 1 }: Klang) {
@@ -178,7 +206,7 @@ export class Klaenge {
     if (c.state !== 'running') return;
     if (this.naechster < c.currentTime + 0.5) {
       this.naechster = Math.max(this.naechster, c.currentTime + 0.1);
-      if (this.ton.musik) takt(this.set, c, this.musik, this.naechster, this.nr++);
+      if (this.ton.musik && this.stueck?.fehlt) takt(this.set, c, this.musik, this.naechster, this.nr++);
       this.naechster += this.set.musik.takt;
     }
     // leises Klappern: je mehr Maschinen, desto öfter
