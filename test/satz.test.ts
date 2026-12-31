@@ -52,7 +52,7 @@ describe('Zielformen je Partie', () => {
   });
 
   it('je Stufe kommt ein Gerät dazu', () => {
-    expect(AB_STUFE).toEqual({ zerschneider: 2, rotor: 2, stapler: 3, faerber: 4, mischer: 5 });
+    expect(AB_STUFE).toEqual({ zerschneider: 2, stapler: 3, faerber: 4, mischer: 5 });
     const s = new Sim(1, { wechselnd: true });
     expect(stufenFormen(s.satz)[0]).toMatch(/^(CuCuCuCu|RuRuRuRu)$/);
   });

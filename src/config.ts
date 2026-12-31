@@ -240,8 +240,8 @@ export const POSTEN_MAX = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
  * [Seite, Randfeld 0..2 im Uhrzeigersinn], für Seite 0 (Seite 0 = Osten, also zur Front). Der erste zeigt zur Front.
  */
 export const VORTEX_PLAETZE = [[0, 1], [3, 1], [1, 1], [2, 1]] as const;
-/** Je Stufe ein neues Gerät (Henning): ab welcher Stufe es gebaut werden kann */
-export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { zerschneider: 2, rotor: 2, stapler: 3, faerber: 4, mischer: 5 };
+/** Je Stufe ein neues Gerät (Henning): ab welcher Stufe es gebaut werden kann. Ohne Eintrag (Rotor, Henning 31.12.2026): von Anfang an */
+export const AB_STUFE: Partial<Record<keyof typeof GEBAEUDE, number>> = { zerschneider: 2, stapler: 3, faerber: 4, mischer: 5 };
 /**
  * Übungsgegner: feste Frontposten, die nach Zeitplan dazukommen und stärker werden.
  * Lagen wie für Seite 0 angegeben und um 180° gedreht. Ein Posten entsteht nur auf Gebiet, das dem Gegner gehört.

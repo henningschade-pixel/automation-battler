@@ -37,7 +37,7 @@ Jede Stufe entsteht aus der vorigen (ab Stufe 3 enthält sie diese vollständig)
 
 - Jede Stufe bringt genau ein neues Gerät dazu (Henning, 25.12.2026):
   1. Kreis oder Quadrat, wie sie aus dem Vorkommen kommen (Extraktor und Band).
-  2. Zerschneider und Rotor: die Vorstufe halbieren oder vierteln.
+  2. Zerschneider: die Vorstufe halbieren oder vierteln. Den Rotor gibt es schon ab Stufe 1 (Henning, 31.12.2026).
   3. Stapler: ein Viertel, eine Hälfte, ein Dreiviertel oder eine ganze Form dazu.
   4. Färber: die oberste Ebene in der nahen Grundfarbe.
   5. Mischer: den Stern aus der Kartenmitte in Orange oder Grün aufsetzen (Gelb mit Rot oder Blau).
@@ -140,7 +140,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
-| Stufe 2 | Zerschneider, Rotor, Form 2 | 50 |
+| Stufe 2 | Zerschneider, Form 2 | 50 |
 | Stufe 3 | Stapler, Form 3 | 150 |
 | Stufe 4 | Färber, Form 4 | 400 |
 | Stufe 5 | Mischer, Form 5 | 800 |
@@ -151,7 +151,7 @@ Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür 
 | Maschinentempo, 4 Schritte | je +25 % für die übrigen Maschinen | 100, 250, 500, 1.000 |
 | Frontposten-Tempo, 4 Schritte | 30, 43, 60, 80 Formen je Minute | 100, 250, 500, 1.000 |
 
-Zu Beginn verfügbar sind Extraktor, Frontposten und alle Transportteile; die Maschinen kommen mit ihren Stufen. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
+Zu Beginn verfügbar sind Extraktor, Rotor, Frontposten und alle Transportteile; die Maschinen kommen mit ihren Stufen. Die Kosten der Stufen zielen darauf, dass Stufe 2 nach etwa 4 Minuten und Stufe 5 nach etwa 25 Minuten kommt.
 
 ### Karte
 
