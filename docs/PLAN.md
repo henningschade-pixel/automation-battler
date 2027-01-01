@@ -111,14 +111,13 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
-- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an. Sein Druck ist Grundstärke × Stückzahl × Stufenwert (1, 2, 4, 8, 16), über 15 s geglättet.
-- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern) und baut sich nach dem Bau über 45 Sekunden auf. Er hat keine Reichweitengrenze (Henning, 29.12.2026).
-- Wer in einer Zone im Druckvorteil ist, nimmt sie ein, immer im selben Tempo, egal wie groß der Vorsprung ist (Henning, 01.01.2027): eine freie Zone nach 15 s, eine gegnerische nach 40 s. Bei Gleichstand ruht die Front. Die Farbe spielt keine Rolle.
-- Eingenommen werden nur Zonen, die an eigenes Gebiet grenzen: die Front rückt Zone um Zone vor (Ergänzung von Claude; ohne sie schlüge mit gleichem Tempo die ganze unverteidigte Karte auf einmal um).
+- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an; ein Tempolimit und die Forschung dazu gibt es nicht (Henning, 29.12.2026). Druck = Grundstärke × Druckfaktor × Anlieferung, gemessen an einer Form je 3 s, über 15 s geglättet.
+- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Beim Frontposten endet er an einer Grenze je Stufe der verbrauchten Form: 12, 16, 22, 30, 40 Felder (Henning, 25.12.2026). Die Anzeige zeigt diese Grenzen als Kreise.
+- Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
 - Jede Seite beginnt ohne Frontposten und kann bis zu zehn freischalten, einzeln (Henning, 27.12.2026).
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
 
-Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 32, Vortex-Druck 10 mit Halbwert 4, eigener Druck im eigenen Gebiet zählt voll (100 %), Startgebiet mit Radius 18. Der Vortex deckt genau eine Zone ab.
+Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 23.12.2026, vorher 8), Reichweite 11, Vortex-Druck 5 (vorher 10) mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
 
 ### Türme auf der Karte (Henning, 24.12.2026)
 
@@ -138,8 +137,6 @@ Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 32, Vortex
 ### Forschung im Vortex
 
 Jede Form im Vortex zahlt ihre Punkte auf ein Konto. Der Spieler wählt, wofür er sie ausgibt. Jeder Pfad hat wie die Formen fünf Stufen, also Start und vier Käufe (Henning, 24.12.2026); Ausnahme ist das Postenlimit, das einzeln steigt (Henning, 27.12.2026). Alle Kosten sind Startwerte für das spätere Balancing.
-
-Höhere Schritte verlangen zusätzlich einen Nachweis (Henning, 01.01.2027; Zahlen von Claude, `NACHWEIS` in `config.ts`): so viele Formen einer Stufe oder höher muss man insgesamt in den Vortex geliefert haben, sie werden nicht verbraucht. Stufe 3, 4, 5: 100 × Stufe 2, 150 × Stufe 3, 200 × Stufe 4. Tempo und Brückenlänge, Schritt 2 bis 4: 50 × Stufe 2, 3, 4. Frontposten 4 und 5: Stufe 2; 6 und 7: Stufe 3; 8 und 9: Stufe 4; 10: Stufe 5 (je 50).
 
 | Forschung | Wirkung | Kosten in Punkten |
 |---|---|---|
@@ -162,7 +159,6 @@ Die Karte hat 192×120 Felder (zu dritt und viert 180×180; Henning, 23.12.2026:
 
 | Vorkommen | Lage | Extraktoren | Reicht für |
 |---|---|---|---|
-| Grundform, zusätzlich | zwei Felder je Spieler zwischen Start und Mitte (Henning, 01.01.2027) | je 9 | Stufe 1 und 2 |
 | Kreis, Quadrat | im Hinterland hinter dem Vortex, gut zu verteidigen (Henning, 23.12.2026) | gut 30 (8 Bänder) | Stufe 1 bis 3 |
 | Rot | eigene Hälfte, weiter vorn an der Front | 13 (3 Bänder) | Stufe 4 und 5 |
 | Blau | nahe der Mittellinie, umkämpft | 10 (2 Bänder) | Stufe 5 |

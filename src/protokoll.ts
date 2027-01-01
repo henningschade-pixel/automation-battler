@@ -68,8 +68,6 @@ export interface InfoBild {
   vorkommen: number;
   vorrat: number[]; // Frontposten: wartende Stufen
   kraft: number; // Druckfaktor der laufenden Form
-  stueck: number; // Frontposten: Anlieferung je Minute
-  wert: number; // Frontposten: mittlerer Stufenwert der Anlieferung
   aufbau: number; // Prozent
 }
 
@@ -109,9 +107,6 @@ export type VonWorker =
       herr: number[]; // Besitzer (Team + 1) je Zone
       wert: number[];
       anspruch: number[]; // Team + 1, das gerade an der Zone baut
-      vorn: number[]; // je Zone: wer im Druckvorteil ist (Team + 1, 0 = Patt), -1 = kein Druck
-      stark: number[]; // die beiden stärksten Drücke in Punkten
-      schwach: number[];
       lebt: boolean[];
       sperre: Uint8Array; // je Feld: 0 frei, sonst 1 + 8 * Fabrik + wer
       forschung: Record<Forschung, number>;
