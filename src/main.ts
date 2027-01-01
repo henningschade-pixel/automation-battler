@@ -16,7 +16,7 @@ import { Geist, Karte, T } from './ansicht/karte';
 import { bauKlang, Horcher, KlangBau, leseTon, Ton } from './ansicht/ereignisse';
 import { Klaenge } from './ansicht/klang';
 import { baueMenue, leseModus, leseSieg, Wahl } from './ansicht/menue';
-import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS, PUNKT_HINWEIS, postenZeilen, druckHinweis } from './ansicht/texte';
+import { erklaerung, ERKLAERUNG_AUSWAHL, felderWort, FORSCHUNGEN, lageText, NAMEN, raten, Rate, rezepte, vorkommenName, warenName, TURM_HINWEIS, PUNKT_HINWEIS } from './ansicht/texte';
 import { explosionsBild, teileListe, warenBild } from './ansicht/formbild';
 import { farben } from './ansicht/farben';
 import { meinName, MP, mpAntwort, mpHalt, mpMitglied, mpFehlende, mpFromWorker, mpHost, mpInit, mpJoin, mpLeave, mpLocal, mpName, mpResume, mpSaved, mpUebernimm, type TempoFrage } from './net/mp';
@@ -29,7 +29,7 @@ import { vortexeFuer } from './sim/landkarte';
 import { KLASSISCH, Satz, stufenFarbe, stufenFormen } from './sim/satz';
 import { eingaenge, istMaschine } from './sim/lage';
 import { Art, DX, DY, feld, felder, H, inKarte, setzeMasse, W } from './sim/raster';
-import { bauverbot, nachweis } from './sim/regeln';
+import { bauverbot } from './sim/regeln';
 import { zoneVon } from './sim/gebiet';
 import { untergrundWeg } from './sim/transport';
 import { liesRaten, RatenOption, STANDARD, Werte } from './sim/werte';
@@ -101,7 +101,7 @@ let werte: Werte = STANDARD; // Takte der laufenden Partie
 let zielText = '';
 let forschText = '';
 let grundhinweis = '';
-let stand = { stufe: 1, posten: 0, punkte: 0, geliefert: [0, 0, 0, 0, 0], forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, tunnel: 0 } as Record<Forschung, number> };
+let stand = { stufe: 1, posten: 0, punkte: 0, forschung: { stufe: 0, posten: 0, band: 0, foerderung: 0, maschine: 0, tunnel: 0 } as Record<Forschung, number> };
 let beendet = false;
 let gespeichert: StandInfo | null = null; // Solopartie im Browserspeicher
 let sichert = false; // ist das die laufende Partie?
@@ -186,12 +186,6 @@ const geteilt = () => !!MP?.started && (MP.wer.kennungen[ich]?.filter(Boolean).l
 const meineSperre = () => 1 + 8 * ich + mpMitglied();
 const fremdGesperrt = (f: number) => !!sperre[f] && (sperre[f] - 1) >> 3 === ich && sperre[f] !== meineSperre();
 const sperrerName = (f: number) => MP?.wer.namen[ich]?.split(' & ')[(sperre[f] - 1) & 7] ?? 'deinem Partner';
-let zonenDruck: [number[], number[], number[]] = [[], [], []];
-const druckBei = (f: number) => {
-  const z = zoneVon(f), [vorn, stark, schwach] = zonenDruck, v = vorn[z] ?? -1;
-  // erst nennen, wenn es um mindestens einen Punkt geht
-  return v < 0 || !stark[z] ? '' : druckHinweis(v ? teamName(v - 1) : null, stark[z], schwach[z]);
-};
 const eigen = (f: number) => werkbank() || (karte.herr[zoneVon(f)] === teams[ich] + 1 && !fremdGesperrt(f));
 /** was dort steht; was gerade verschoben wird, zählt nicht */
 const stehtAuf = (f: number) => { const b = karte.belegt.get(f); return b && umzug?.ids.has(b.id) ? undefined : b; };
@@ -540,7 +534,7 @@ function vorschau() {
     nein = verbot(werkzeug, ...a, l.dir, l.spiegel);
   }
   const zu = maus && inKarte(...maus) && fremdGesperrt(feld(...maus)) ? `Von ${sperrerName(feld(...maus))} gesperrt. ` : '';
-  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.punktBei(feld(...maus)) ? PUNKT_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : maus && inKarte(...maus) ? druckBei(feld(...maus)) : '') + (nein && !b && !zu ? nein : werkzeug || auswahl.size ? grundhinweis : ruhehinweis());
+  $('hinweis').textContent = zu + (v ? `Vorkommen: ${vorkommenName(v)}. ` : maus && inKarte(...maus) && karte.turmBei(feld(...maus)) ? TURM_HINWEIS : maus && inKarte(...maus) && karte.punktBei(feld(...maus)) ? PUNKT_HINWEIS : maus && inKarte(...maus) && karte.loch[feld(...maus)] ? 'Loch: nur eine ausgebaute Brücke kommt darüber. ' : '') + (nein && !b && !zu ? nein : werkzeug || auswahl.size ? grundhinweis : ruhehinweis());
   karte.hebeHervor(b?.art === 'untergrund' ? b.id : 0);
   if (!maus) return karte.vorschau([], [], null, gewaehlt().flatMap((b) => b.felder));
   const [x, y] = maus;
@@ -861,7 +855,6 @@ function zeigeInfo(i: InfoBild | null) {
     teile += `<div class="balken"><i style="width:${Math.round(info.anteil * 100)}%"></i></div>`;
     teile += zeile('Auslastung (30 s)', `${info.auslastung} %`);
   } else if (info.ware) teile += zeile('Auf dem Feld', ware(info.ware));
-  if (info.art === 'posten' && info.stueck) teile += postenZeilen(info.stueck, info.wert).map(([name, wert]) => zeile(name, wert)).join('');
   if (info.art === 'untergrund') teile += zeile('Auf der Brücke', `${info.unterwegs} Stück`);
   teile += `<p class="${l.warnung ? 'warn' : ''}">${l.text}</p>`;
   if (teile !== infoText) el.innerHTML = infoText = teile;
@@ -878,12 +871,10 @@ function zeigeForschung() {
     $(`s-${was}`).innerHTML = FORSCHUNG[was].map((_, i) => `<i class="${i < n ? 'voll' : ''}"></i>`).join('');
     const k = $(`k-${was}`) as HTMLButtonElement;
     k.textContent = kosten === undefined ? 'fertig' : `${kosten} Punkte`;
-    const beweis = nachweis(was, n, stand.geliefert);
-    k.disabled = kosten === undefined || stand.punkte < kosten || beweis?.erfuellt === false;
-    if (beweis && !beweis.erfuellt) $(`w-${was}`).innerHTML = `${wirkung(n)}<br>Noch nötig: ${bild(parse(stufenFormen(satz)[beweis.stufe - 1]), 16)} Stufe ${beweis.stufe} im Vortex, ${Math.min(beweis.hat, beweis.stueck)} / ${beweis.stueck}`;
+    k.disabled = kosten === undefined || stand.punkte < kosten;
   }
   // Marke am Knopf, sobald etwas bezahlbar ist
-  $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity) && nachweis(was, stand.forschung[was], stand.geliefert)?.erfuellt !== false));
+  $('forschknopf').classList.toggle('bezahlbar', FORSCHUNGEN.some(({ was }) => stand.punkte >= (FORSCHUNG[was][stand.forschung[was]] ?? Infinity)));
   for (const k of $('werkzeuge').querySelectorAll<HTMLElement>('button[data-w]')) {
     const art = k.dataset.w as Art;
     k.classList.toggle('gesperrt', !werkbank() && ((AB_STUFE[art] ?? 1) > stand.stufe));
@@ -1610,8 +1601,6 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     if (MP?.started) { tempo = m.tempo; zeigeTempo(m.tempo); }
     karte.setzeStand(m.waren, m.takt, m.tempo, m.lagen, m.unterwegs, m.werke, m.verschluckt);
     karte.setzeLand(m.herr, m.wert, m.anspruch);
-    karte.setzeStreit(m.vorn, m.schwach);
-    zonenDruck = [m.vorn, m.stark, m.schwach];
     karte.setzeStaetten(m.staetten);
     sperre = m.sperre;
     karte.setzeSperren(sperre, ich, meineSperre());
@@ -1622,7 +1611,7 @@ worker.onmessage = (e: MessageEvent<VonWorker>) => {
     hoere(m);
     zeigeZiele(m.punkte, m.geliefert);
     const geaendert = m.stufe !== stand.stufe || m.posten !== stand.posten;
-    stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, geliefert: [...m.geliefert], forschung: m.forschung };
+    stand = { stufe: m.stufe, posten: m.posten, punkte: m.punkte, forschung: m.forschung };
     zeigeForschung();
     geliefertEtwas = m.geliefert.some((n) => n > 0);
     beliefert ||= m.lagen.some(([id, l]) => l === 0 && karte.bauten.get(id)?.art === 'posten' && karte.bauten.get(id)?.p === ich);

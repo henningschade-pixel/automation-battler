@@ -26,7 +26,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   faerber: 'Links die Form (Schild mit Scheibe), rechts die Farbe (Schild mit Tropfen): färbt die oberste Ebene.',
   mischer: 'Mischt die Grundfarben von beiden Eingängen: Rot und Blau geben Lila, Rot und Gelb Orange, Blau und Gelb Grün.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
-  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Sein Druck ist Stückzahl × Stufenwert: Wer in einer Zone mehr hat, nimmt sie ein, immer gleich schnell. Er nimmt in der Mitte jeder Seite an, hat also vier Eingänge.',
+  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Höhere Stufen drücken stärker. Er nimmt in der Mitte jeder Seite an, hat also vier Eingänge.',
 };
 
 /** Erklärung in der Infokarte; die Farbmenge des Färbers hängt von der Partie ab */
@@ -124,7 +124,7 @@ export function raten(art: Art, f: Record<Forschung, number>, spiegel = false, w
 export function lageText(i: InfoBild, ziele?: number[], werte: Werte = STANDARD): { text: string; warnung: boolean } {
   const w = (text: string) => ({ text, warnung: true }), ok = (text: string) => ({ text, warnung: false });
   if (i.art === 'vortex') return ok('Liefere Zielformen per Band in einen grünen Eingang.');
-  if (i.art === 'posten') return i.kraft ? ok('drückt über die ganze Karte: das Gebiet fällt Zone um Zone') : w('Kein Nachschub: liefere Zielformen per Band in den grünen Eingang.');
+  if (i.art === 'posten') return i.kraft ? ok('drückt über die ganze Karte, in der Ferne nur sehr langsam') : w('Kein Nachschub: liefere Zielformen per Band in den grünen Eingang.');
   if (i.art === 'band' || i.art === 'verteiler' || i.art === 'untergrund' || i.art === 'filter') {
     if (!i.ware) return ok('leer');
     if (!i.wartet) return ok('befördert');
@@ -146,17 +146,3 @@ const UEBERNAHME_SATZ = `Wer seine Zone ${UEBERNAHME_SEKUNDEN} Sekunden lang hä
 /** Hinweise, wenn die Maus auf einem Turm oder Siegpunkt liegt */
 export const TURM_HINWEIS = `Turm: sein Besitzer dämpft gegnerischen Druck im Kreis um ${100 - TURM.rest} %. ${UEBERNAHME_SATZ} `;
 export const PUNKT_HINWEIS = `Siegpunkt: zählt für seinen Besitzer. ${UEBERNAHME_SATZ} `;
-
-/** Frontposten: woraus sein Druck besteht */
-export function postenZeilen(stueck: number, wert: number): [string, string][] {
-  return [
-    ['Stück je Minute', String(stueck)],
-    ['Stufenwert', `×${zahl(wert)}`],
-    ['Druck (Stück × Wert)', String(Math.round(stueck * wert))],
-  ];
-}
-
-/** Hinweis über einer Zone, auf die gedrückt wird. wer: im Vorteil, null = Patt */
-export function druckHinweis(wer: string | null, stark: number, schwach: number) {
-  return wer ? `Druck ${stark} gegen ${schwach}: Vorteil ${wer}. ` : `Druck ${stark} gegen ${schwach}: Patt, die Front steht. `;
-}
