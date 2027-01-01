@@ -14,7 +14,7 @@ export const MISCHUNGEN = [
 
 /**
  * Die fünf Zielformen. Jede entsteht aus der vorigen (ab Stufe 3 enthält sie diese vollständig). Stufe n steht an Index n - 1.
- * wert: Forschungspunkte im Vortex und zugleich Druckfaktor am Frontposten, beides gleich (Henning).
+ * wert: Forschungspunkte im Vortex und zugleich die Durchsetzung am Frontposten (Henning). Das Eroberungstempo hängt nicht davon ab.
  */
 export const STUFEN = [
   { form: 'CuCuCuCu', wert: 1 },
@@ -103,6 +103,9 @@ export const KARTE = {
     // viele kleine Mischfelder: verschiedene Formen, verschiedene Wege zum Zuschneiden (Henning, 26.12.2026).
     // Sie liegen weit verteilt außerhalb des Startgebiets: wer sie will, muss expandieren (Henning, 27.12.2026)
     { ware: 'CuCuCuCu', x: 14.5, y: 47.5, r: 1 }, // genau 4 Felder (Henning, 27.12.2026)
+    // Weitere reine Grundform zwischen Start und Mitte: wer sich ausdehnt, fördert mehr (Henning, 01.01.2027; Lage von Claude)
+    { ware: 'CuCuCuCu', x: 42, y: 40, r: 1.5 },
+    { ware: 'CuCuCuCu', x: 70, y: 92, r: 1.5 },
     { ware: 'misch1', x: 25, y: 29, r: 2 },
     { ware: 'misch2', x: 4, y: 78, r: 2 },
     { ware: 'misch3', x: 44, y: 81, r: 2 },
@@ -144,6 +147,8 @@ export const KARTE4 = {
   vortex: { x: 33, y: 36, front: 0 },
   vorkommen: [
     { ware: 'CuCuCuCu', x: 20.5, y: 36.5, r: 1 }, // genau 4 Felder
+    { ware: 'CuCuCuCu', x: 52, y: 24, r: 1.5 }, // weitere reine Grundform wie in der Karte für zwei
+    { ware: 'CuCuCuCu', x: 62, y: 48, r: 1.5 },
     { ware: 'misch1', x: 4, y: 50, r: 2 },
     { ware: 'misch2', x: 34, y: 4, r: 2 },
     { ware: 'misch3', x: 4, y: 17, r: 2 },
@@ -184,7 +189,10 @@ export const GEBIET = {
   kritisch: 600, // ab diesem Wert wechselt eine Zone den Besitzer
   startRadius: 18, // um den Vortex, in Feldern (Henning, 27.12.2026: enger)
   alle: 5, // Ticks zwischen zwei Verrechnungen
-  verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
+  // Besitzwert je Verrechnung für den im Vorteil: eine freie Zone fällt nach 15 s, eine gegnerische nach 40 s (Wert von Claude)
+  tempo: 10,
+  // % des eigenen Drucks, der im eigenen Gebiet zählt. Unter 100 wechselte eine gleich stark bedrängte Zone ständig hin und her
+  verteidigung: 100,
 } as const;
 
 /**
@@ -209,16 +217,18 @@ export interface Sieg { art: 'zerstoerung' | 'zeit' | 'gebiet' | 'capture'; wert
 export const SIEG: Sieg = { art: 'zeit', wert: 40 };
 
 /**
- * staerke: Druck in der Mitte; halbwert: Felder, nach denen er halb so stark ist. Nach außen fällt er invers-quadratisch,
- * halbwert² / (halbwert² + Abstand²).
+ * Die Front (Henning, 01.01.2027): wer in einer Zone im Druckvorteil ist (Stückzahl × Stufenwert), nimmt sie ein,
+ * immer im selben Tempo (GEBIET.tempo), egal wie groß der Vorsprung ist; siehe sim/gebiet.ts.
+ * staerke: Druck bei einer Form alle `takt` Ticks (20 je Minute), ein volles Band also 96 Punkte (Wert von Claude).
+ * halbwert: Felder, nach denen er halb so stark ist; nach außen fällt er invers-quadratisch, halbwert² / (halbwert² + Abstand²).
+ * Der Posten nimmt wie der Vortex alles an und hat keinen Wirkradius (Henning, 29.12.2026).
+ * mittel: über so viele Ticks wird die Anlieferung geglättet.
  */
-/**
- * Der Frontposten nimmt wie der Vortex alles an, was geliefert wird; sein Druck folgt der Anlieferung (Henning, 29.12.2026).
- * Sein Druck hat keinen Wirkradius (Henning, 29.12.2026): er nimmt nur mit der Entfernung ab.
- * staerke: Druck bei einer Form der Stufe 1 alle `takt` Ticks. mittel: über so viele Ticks wird die Anlieferung geglättet.
- */
-export const FRONTPOSTEN = { staerke: 16, halbwert: 7, takt: 3 * TICKS_PRO_SEKUNDE, mittel: 15 * TICKS_PRO_SEKUNDE, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
-export const VORTEX_DRUCK = { staerke: 5, halbwert: 4 } as const;
+export const FRONTPOSTEN = { staerke: 32, halbwert: 7, takt: 3 * TICKS_PRO_SEKUNDE, mittel: 15 * TICKS_PRO_SEKUNDE, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
+/** zählt für Tempo und Durchsetzung gleich; mit den Posten verdoppelt (Wert von Claude) */
+export const VORTEX_DRUCK = { staerke: 10, halbwert: 4 } as const;
+/** Übungsgegner: so viele Formen je takt bringt ein Posten je Stufe (Stufe 1: eine halbe, Stufe 5: zweieinhalb) */
+export const UEBUNG_MENGE = 0.5;
 
 export type Forschung = 'stufe' | 'posten' | 'band' | 'foerderung' | 'maschine' | 'tunnel';
 /**
@@ -232,6 +242,21 @@ export const FORSCHUNG: Record<Forschung, readonly number[]> = {
   foerderung: [100, 250, 500, 1000],
   maschine: [100, 250, 500, 1000],
   tunnel: [25, 50, 200, 600],
+};
+/**
+ * Nachweis je Schritt zusätzlich zu den Punkten (Henning, 01.01.2027: höhere Forschung praktisch nur mit höheren
+ * Formen): so viele Stück der Stufe (oder höher) muss man insgesamt in den Vortex geliefert haben. Sie werden nicht
+ * verbraucht. null = nur Punkte. Werte von Claude.
+ */
+export type Nachweis = readonly [stufe: number, stueck: number] | null;
+const TEMPO_NACHWEIS: readonly Nachweis[] = [null, [2, 50], [3, 50], [4, 50]];
+export const NACHWEIS: Record<Forschung, readonly Nachweis[]> = {
+  stufe: [null, [2, 100], [3, 150], [4, 200]],
+  posten: [null, null, null, [2, 50], [2, 50], [3, 50], [3, 50], [4, 50], [4, 50], [5, 50]],
+  band: TEMPO_NACHWEIS,
+  foerderung: TEMPO_NACHWEIS,
+  maschine: TEMPO_NACHWEIS,
+  tunnel: TEMPO_NACHWEIS,
 };
 /** so viele Frontposten darf eine Seite je Forschungsschritt haben */
 export const POSTEN_MAX = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
