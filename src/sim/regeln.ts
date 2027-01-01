@@ -1,5 +1,5 @@
 // Darf hier gebaut werden? Dieselbe Regel für Simulation und Bauvorschau.
-import { AB_STUFE } from '../config';
+import { AB_STUFE, Forschung, NACHWEIS } from '../config';
 import type { Art } from './raster';
 
 export interface Lageplan {
@@ -25,4 +25,14 @@ export function bauverbot(art: Art, felder: number[] | null, l: Lageplan): strin
   if (art === 'posten' && l.posten >= l.postenMax) return l.postenMax ? `Höchstens ${l.postenMax} Frontposten: mehr im Vortex erforschen.` : 'Noch kein Frontposten frei: den ersten im Vortex erforschen.';
   if (art === 'extraktor' && !l.vorkommen(felder[0])) return 'Der Extraktor braucht ein Vorkommen.';
   return null;
+}
+
+/** Was dem Forschungsschritt nach `erledigt` Käufen noch an Lieferungen fehlen kann; null = kein Nachweis nötig */
+export function nachweis(was: Forschung, erledigt: number, geliefert: readonly number[]) {
+  const n = NACHWEIS[was]?.[erledigt];
+  if (!n) return null;
+  const [stufe, stueck] = n;
+  // höhere Stufen zählen mit
+  const hat = geliefert.slice(stufe - 1).reduce((a, b) => a + b, 0);
+  return { stufe, stueck, hat, erfuellt: hat >= stueck };
 }
