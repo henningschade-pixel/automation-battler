@@ -26,7 +26,7 @@ export const ERKLAERUNG: Record<Art, string> = {
   faerber: 'Links die Form (Schild mit Scheibe), rechts die Farbe (Schild mit Tropfen): färbt die oberste Ebene.',
   mischer: 'Mischt die Grundfarben von beiden Eingängen: Rot und Blau geben Lila, Rot und Gelb Orange, Blau und Gelb Grün.',
   vortex: 'Nimmt die erforschten Zielformen an und gibt dafür Forschungspunkte, nur an den vier grün markierten Eingängen, je Seite einer. Anklicken öffnet die Forschung.',
-  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Sein Druck ist Stückzahl × Stufenwert: Wer in einer Zone mehr hat, nimmt sie ein, immer gleich schnell. Er nimmt in der Mitte jeder Seite an, hat also vier Eingänge.',
+  posten: 'Verbraucht Zielformen und drückt die Front nach außen. Sein Druck ist Stückzahl × Stufenwert: Wer in einer Zone mehr hat, nimmt sie ein, immer gleich schnell. Mehrere Posten addieren sich nicht: je Zone zählt nur der stärkste. Er nimmt in der Mitte jeder Seite an, hat also vier Eingänge.',
 };
 
 /** Erklärung in der Infokarte; die Farbmenge des Färbers hängt von der Partie ab */

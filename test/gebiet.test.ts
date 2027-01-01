@@ -112,6 +112,26 @@ describe('Frontposten', () => {
   });
 });
 
+describe('Frontposten stapeln nicht', () => {
+  /** Druck der Seite 0 an der Zone nach einer Verrechnung */
+  const druck = (lagen: [number, number][]) => {
+    const s = neu();
+    for (const [x, y] of lagen) {
+      const b = posten(s, 0, x, y);
+      b.aufbau = FRONTPOSTEN.aufbau;
+      b.schub = b.wucht = 4000;
+    }
+    gebietSchritt(s);
+    return s.gebiet.stark[zoneVon(feld(43, 28))];
+  };
+
+  it('mehrere Posten wirken wie der stärkste allein', () => {
+    expect(druck([[33, 27]])).toBeGreaterThan(0);
+    expect(druck([[33, 27], [33, 21], [33, 33]])).toBe(druck([[33, 27]]));
+    expect(druck([[33, 21], [33, 27]])).toBe(druck([[33, 27]]));
+  });
+});
+
 describe('Duell an der Front: wer im Vorteil ist, nimmt ein', () => {
   /** zwei gespiegelt stehende Posten, eingeschwungen; Stückzahl und Stufe je Seite */
   const duell = (a: [number, number], b: [number, number]) => {

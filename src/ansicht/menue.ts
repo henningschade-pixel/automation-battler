@@ -224,7 +224,7 @@ export function baueMenue(el: HTMLElement, t: Taten) {
         <p>Die Lage zählt: eine gedrehte Form ist eine andere, außer sie sieht genauso aus.</p>
         <p><b>Blaupausen:</b> Gebäude markieren und B drücken speichert sie. B ohne Markierung zeigt die Liste: dort einsetzen, umbenennen oder löschen.</p>
         <p>Im <b>Vortex</b> (dem Wirbel in deiner Basis) bringen sie Forschungspunkte. Im <b>Frontposten</b> erzeugen sie Druck, der dein Gebiet ausdehnt. Gebaut wird nur auf eigenem Gebiet.</p>
-        <p><b>Die Front:</b> Der Druck eines Frontpostens ist Stückzahl × Stufenwert (1, 2, 4, 8, 16) und nimmt mit der Entfernung ab. Wer in einer Zone mehr Druck hat, nimmt sie ein, immer gleich schnell und Zone um Zone vom eigenen Gebiet aus. Rauten an der Grenze zeigen, wer im Vorteil ist, weiß heißt Patt.</p>
+        <p><b>Die Front:</b> Der Druck eines Frontpostens ist Stückzahl × Stufenwert (1, 2, 4, 8, 16) und nimmt mit der Entfernung ab. Mehrere Posten addieren sich nicht: je Zone zählt nur der stärkste, auch im Team. Wer in einer Zone mehr Druck hat, nimmt sie ein, immer gleich schnell und Zone um Zone vom eigenen Gebiet aus. Rauten an der Grenze zeigen, wer im Vorteil ist, weiß heißt Patt.</p>
         <p><b>Forschung:</b> Höhere Schritte verlangen neben Punkten gelieferte Formen höherer Stufen.</p>
         <p>Die <b>Türme</b> auf der Karte gehören dem, dem ihre Zone gehört. Sie dämpfen gegnerischen Druck in ihrem Umkreis. Ein Turm wechselt erst, wenn man seine Zone eine Weile hält.</p>
         <p><b>Capture:</b> Auf der Karte stehen Siegpunkte (Fahnen). Sie haben keine Wirkung, zählen aber für den Sieg. Halte ihre Zone ${UEBERNAHME.dauer / TICKS_PRO_SEKUNDE} Sekunden, dann gehören sie dir, bis der Gegner dasselbe tut.</p>

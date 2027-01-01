@@ -113,6 +113,7 @@ Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von
 
 - Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an. Sein Druck ist Grundstärke × Stückzahl × Stufenwert (1, 2, 4, 8, 16), über 15 s geglättet.
 - Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern) und baut sich nach dem Bau über 45 Sekunden auf. Er hat keine Reichweitengrenze (Henning, 29.12.2026).
+- Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Seite zählt nur der stärkste Posten, auch im Team. Der Vortex kommt dazu.
 - Wer in einer Zone im Druckvorteil ist, nimmt sie ein, immer im selben Tempo, egal wie groß der Vorsprung ist (Henning, 01.01.2027): eine freie Zone nach 15 s, eine gegnerische nach 40 s. Bei Gleichstand ruht die Front. Die Farbe spielt keine Rolle.
 - Eingenommen werden nur Zonen, die an eigenes Gebiet grenzen: die Front rückt Zone um Zone vor (Ergänzung von Claude; ohne sie schlüge mit gleichem Tempo die ganze unverteidigte Karte auf einmal um).
 - Jede Seite beginnt ohne Frontposten und kann bis zu zehn freischalten, einzeln (Henning, 27.12.2026).
