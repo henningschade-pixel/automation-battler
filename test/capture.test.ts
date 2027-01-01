@@ -48,9 +48,9 @@ describe('Übernahme fester Gebäude', () => {
       st.herr = herr;
       gib(s, zone(st), 1); // Zone beim Angreifer
       const b = s.setze('posten', 1, st.x + 6, st.y, 0);
-      b.schub = 1000; b.aufbau = FRONTPOSTEN.aufbau;
+      b.schub = b.wucht = 1000; b.aufbau = FRONTPOSTEN.aufbau;
       gebietSchritt(s);
-      return s.gebiet.wert[zoneVon(feld(st.x + 7, st.y + 1))];
+      return s.gebiet.stark[zoneVon(feld(st.x + 7, st.y + 1))];
     };
     expect(lauf(1)).toBeLessThan(lauf(0));
   });

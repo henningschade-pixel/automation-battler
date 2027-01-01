@@ -1,5 +1,5 @@
 // Die mitgelieferten Karten, im Format des Map-Designers. Beschrieben ist je der Teil des ersten blauen Vortex,
-// der Rest entsteht durch die Symmetrie. Aufbau überall gleich: am Vortex vier Felder reine erste Grundform, außerhalb des Startgebiets weit verteilt sechs kleine Mischfelder, Rot und Blau weiter
+// der Rest entsteht durch die Symmetrie. Aufbau überall gleich: am Vortex vier Felder reine erste Grundform, weiter draußen zweimal neun davon, außerhalb des Startgebiets weit verteilt sechs kleine Mischfelder, Rot und Blau weiter
 // draußen, Stern und Gelb klein und weit vorn. Gräben (2 und 3 Felder) kommen erst mit ausgebauten Brücken. Dazu schwächende Türme zwischen den Seiten.
 import { Mischzeichen, MISCHZEICHEN } from './misch';
 import { gegenstuecke, Landkarte, LOCH, neueKarte, Punkt, setzePunkt, setzeTurm, setzeVortex, Symmetrie, Zeichen } from './landkarte';
@@ -9,6 +9,8 @@ interface Stift {
   vorkommen(z: Zeichen | Mischzeichen, x: number, y: number, r: number): void;
   /** 4 Felder reine Grundform am ersten blauen Vortex und außerhalb des Startgebiets sechs Mischfelder (Abstand zur Vortex-Mitte) */
   heimat(mischfelder: readonly Punkt[]): void;
+  /** weitere reine Grundform außerhalb des Startgebiets, je 9 Felder: wer sich ausdehnt, fördert mehr (Henning, 01.01.2027) */
+  grundform(lagen: readonly Punkt[]): void;
   loch(x: number, y: number, breit: number, hoch: number): void;
   /** Ringgraben um (x, y), innen ragt bis |dx|, |dy| <= innen */
   insel(x: number, y: number, innen: number, breit: number): void;
@@ -35,6 +37,7 @@ function baue(name: string, breite: number, hoehe: number, symmetrie: Symmetrie,
       stift.vorkommen('K', vortex[0] + 1 - 10.5, vortex[1] + 1 - 10.5, 1);
       mischfelder.forEach(([dx, dy], i) => stift.vorkommen(MISCHZEICHEN[i], vortex[0] + 1 + dx, vortex[1] + 1 + dy, 2));
     },
+    grundform: (lagen) => lagen.forEach(([x, y]) => stift.vorkommen('K', x, y, 1.5)),
     turm: (x, y) => tuerme.push([x, y]),
     punkt: (x, y) => punkte.push([x, y]),
     vorkommen(z, x, y, r) {
@@ -61,6 +64,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // klein und schnell: kurze Wege, je ein Riegel vor der Basis und eine Insel
   baue('Kurzes Duell', 120, 72, 'dreh', 2, [15, 33], (s) => {
     s.heimat([[0, -29], [27, -11], [6, 29], [31, 9], [-12, 33], [36, -28]]);
+    s.grundform([[42, 34], [50, 65]]);
     s.vorkommen('r', 36, 12, 2.5);
     s.vorkommen('b', 50, 58, 2);
     s.vorkommen('S', 55, 27, 1);
@@ -73,6 +77,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // ein Fluss teilt die Karte, hinüber führen zwei Furten: oder man baut Brücken
   baue('Der Graben', 192, 108, 'dreh', 2, [21, 51], (s) => {
     s.heimat([[0, -29], [20, 21], [-18, 23], [27, -16], [45, 8], [0, 46]]);
+    s.grundform([[48, 52], [22, 8]]);
     s.vorkommen('r', 52, 24, 2.5);
     s.vorkommen('b', 70, 80, 2);
     s.vorkommen('S', 84, 46, 1);
@@ -88,6 +93,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // lange Gräben teilen drei Bahnen: außen Rot und Blau, in der Mitte Stern und Gelb
   baue('Drei Bahnen', 168, 108, 'dreh', 2, [18, 51], (s) => {
     s.heimat([[0, -29], [-15, 25], [25, 29], [36, -27], [3, 45], [45, 8]]);
+    s.grundform([[45, 52], [19, 8]]);
     s.vorkommen('r', 54, 16, 2.5);
     s.vorkommen('b', 58, 91, 2.5);
     s.vorkommen('S', 76, 48, 1);
@@ -103,6 +109,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // Stern und Gelb liegen reichlich in einer ummauerten Mitte mit Zugang von oben und unten
   baue('Die Festung', 192, 120, 'dreh', 2, [24, 57], (s) => {
     s.heimat([[0, -29], [-21, 20], [13, 26], [40, 13], [38, -24], [-9, 45]]);
+    s.grundform([[51, 58], [25, 14]]);
     s.vorkommen('r', 56, 28, 2.5);
     s.vorkommen('b', 62, 96, 2.5);
     s.vorkommen('S', 86, 52, 1.5);
@@ -119,6 +126,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // zwei gegen zwei: die Verbündeten teilen sich die Vorkommen an ihrer gemeinsamen Flanke
   baue('Flanken (2 gegen 2)', 192, 144, 'kreuz', 4, [21, 33], (s) => {
     s.heimat([[0, -29], [15, 25], [-18, 23], [29, 7], [37, -13], [37, 27]]);
+    s.grundform([[48, 34], [56, 6]]);
     s.vorkommen('r', 52, 15, 2.5);
     s.vorkommen('b', 46, 60, 2.5);
     s.vorkommen('S', 84, 66, 1);
@@ -134,6 +142,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // zwei gegen zwei um eine Insel in der Mitte: an Land liegt wenig Stern und Gelb, auf der Insel viel
   baue('Mittelinsel (2 gegen 2)', 216, 156, 'kreuz', 4, [21, 36], (s) => {
     s.heimat([[0, -29], [11, 27], [-18, 23], [34, 13], [27, -33], [44, -12]]);
+    s.grundform([[48, 37], [56, 9]]);
     s.vorkommen('r', 54, 18, 2.5);
     s.vorkommen('b', 56, 68, 2.5);
     s.vorkommen('S', 92, 36, 1);
@@ -151,6 +160,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // klein: fünf Punkte, kurze Wege
   baue('Capture: Fünf Höfe', 141, 81, 'dreh', 2, [15, 39], (s) => {
     s.heimat([[0, -29], [-12, 27], [40, -5], [30, -34], [28, 36], [42, 18]]);
+    s.grundform([[42, 40], [54, 18]]);
     s.vorkommen('r', 36, 14, 2.5);
     s.vorkommen('b', 52, 64, 2);
     s.vorkommen('S', 62, 30, 1);
@@ -164,6 +174,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // groß: sieben Punkte über die ganze Höhe, dazwischen je ein Turm
   baue('Capture: Sieben Posten', 195, 117, 'dreh', 2, [21, 57], (s) => {
     s.heimat([[0, -29], [-18, 23], [19, 23], [35, -25], [45, 8], [0, 46]]);
+    s.grundform([[48, 58], [22, 14]]);
     s.vorkommen('r', 54, 24, 2.5);
     s.vorkommen('b', 68, 93, 2);
     s.vorkommen('S', 84, 48, 1);
@@ -180,6 +191,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // die Punkte liegen in ummauerten Höfen mit je einem Tor: wer sie halten will, muss hinein
   baue('Capture: Drei Burgen', 171, 105, 'dreh', 2, [18, 51], (s) => {
     s.heimat([[0, -29], [-15, 25], [19, 23], [36, -27], [3, 45], [45, 8]]);
+    s.grundform([[43, 42], [19, 8]]);
     s.vorkommen('r', 48, 14, 2.5);
     s.vorkommen('b', 48, 90, 2.5);
     s.vorkommen('S', 70, 30, 1);
@@ -199,6 +211,7 @@ export const STANDARDKARTEN: Landkarte[] = [
   // zwei gegen zwei: ein Punkt in der Mitte, je zwei vor den Flanken und zwischen den Verbündeten
   baue('Capture: Kreuz (2 gegen 2)', 195, 147, 'kreuz', 4, [21, 33], (s) => {
     s.heimat([[0, -29], [8, 28], [-18, 23], [29, 5], [35, 29], [43, -16]]);
+    s.grundform([[46, 24], [60, 56]]);
     s.vorkommen('r', 52, 15, 2.5);
     s.vorkommen('b', 46, 62, 2.5);
     s.vorkommen('S', 84, 60, 1);

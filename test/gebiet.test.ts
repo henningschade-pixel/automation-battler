@@ -1,8 +1,8 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { NACHWEIS, POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
-import { abfall, druckVon, gebietSchritt, ZH, ZW } from '../src/sim/gebiet';
+import { abfall, druckVon, gebietSchritt, zoneVon, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
 import { lauf, liefere } from './hilfen';
@@ -12,7 +12,14 @@ const MINUTE = 1200;
 
 /** Posten (für Seite 1 um 180° gedreht), der dauerhaft mit Formen der Stufe versorgt wird */
 function posten(s: Sim, p: number, x: number, y: number) {
-  return s.setze('posten', p, p ? W - x - 3 : x, p ? H - y - 3 : y, 0);
+  const b = s.setze('posten', p, p ? W - x - 3 : x, p ? H - y - 3 : y, 0);
+  // wie im Spiel steht er auf eigenem Gebiet: von dort rückt die Front aus
+  for (const f of b.felder) {
+    const z = zoneVon(f);
+    s.gebiet.herr[z] = s.gebiet.anspruch[z] = s.teams[p] + 1;
+    s.gebiet.wert[z] = GEBIET.max;
+  }
+  return b;
 }
 function versorgt(s: Sim, ticks: number, ziele: [Bau, number][]) {
   for (let t = 0; t < ticks; t++) {
@@ -105,16 +112,50 @@ describe('Frontposten', () => {
   });
 });
 
+describe('Duell an der Front: wer im Vorteil ist, nimmt ein', () => {
+  /** zwei gespiegelt stehende Posten, eingeschwungen; Stückzahl und Stufe je Seite */
+  const duell = (a: [number, number], b: [number, number]) => {
+    const s = neu();
+    for (const [p, [menge, stufe]] of [a, b].entries()) {
+      const q = posten(s, p, 33, 27);
+      q.aufbau = FRONTPOSTEN.aufbau;
+      q.schub = 1000 * menge;
+      q.wucht = 1000 * menge * STUFEN[stufe - 1].wert;
+    }
+    for (let i = 0; i < 2000; i++) gebietSchritt(s);
+    return s;
+  };
+
+  it('die höhere Stufe setzt sich gegen gleich viele niedrigere durch', () => {
+    const [a, b] = duell([1, 1], [1, 3]).gebiet.anteile();
+    expect(b).toBeGreaterThan(a + 20);
+  });
+
+  it('genug Stückzahl wiegt die Stufe auf', () => {
+    const [a, b] = duell([8, 1], [1, 3]).gebiet.anteile();
+    expect(a).toBeGreaterThan(b);
+  });
+
+  it('gleich starke Seiten teilen sich die Karte gespiegelt', () => {
+    const s = duell([2, 1], [1, 2]);
+    const [a, b] = s.gebiet.anteile();
+    expect(a).toBe(b);
+    expect(symmetrisch(s)).toBe(true);
+  });
+});
+
 describe('Forschung', () => {
   const reich = () => {
     const s = neu();
     s.seiten[0].punkte = 100000;
+    s.seiten[0].geliefert = [1000, 1000, 1000, 1000, 1000];
     return s;
   };
   const forsche = (s: Sim, was: keyof typeof FORSCHUNG, mal = 1) => { for (let i = 0; i < mal; i++) s.anwenden({ t: 'research', p: 0, was }); };
 
   it('kostet Punkte, geht nicht ohne und endet beim letzten Schritt', () => {
     const s = neu();
+    s.seiten[0].geliefert = [1000, 1000, 1000, 1000, 1000];
     s.seiten[0].punkte = FORSCHUNG.posten[0] - 1;
     forsche(s, 'posten');
     expect(s.seiten[0].forschung.posten).toBe(0);
@@ -124,6 +165,22 @@ describe('Forschung', () => {
     s.seiten[0].punkte = 100000;
     forsche(s, 'band', 9);
     expect(s.seiten[0].forschung.band).toBe(FORSCHUNG.band.length);
+  });
+
+  it('höhere Schritte verlangen gelieferte höhere Formen, ohne sie zu verbrauchen', () => {
+    const s = neu();
+    s.seiten[0].punkte = 100000;
+    s.seiten[0].geliefert = [1000, 0, 0, 0, 0];
+    forsche(s, 'stufe', 2);
+    expect(s.seiten[0].forschung.stufe).toBe(1); // Stufe 3 braucht Stücke der Stufe 2
+    const [stufe, stueck] = NACHWEIS.stufe[1]!;
+    s.seiten[0].geliefert[stufe - 1] = stueck - 1;
+    forsche(s, 'stufe');
+    expect(s.seiten[0].forschung.stufe).toBe(1);
+    s.seiten[0].geliefert[stufe] = 1; // höhere Stufen zählen mit
+    forsche(s, 'stufe');
+    expect([s.seiten[0].forschung.stufe, s.seiten[0].geliefert[stufe - 1]]).toEqual([2, stueck - 1]);
+    for (const [was, schritte] of Object.entries(NACHWEIS)) expect(schritte, was).toHaveLength(FORSCHUNG[was as keyof typeof FORSCHUNG].length);
   });
 
   it.each([1, 2, 3, 4])('%i Stufenschritte: Vortex und Posten nehmen die nächste Form an', (n) => {
@@ -286,32 +343,29 @@ describe('Abfall nach außen', () => {
 });
 
 describe('Frontposten ohne Wirkradius', () => {
-  /** ein eingeschwungener Posten links, sonst leere Karte */
-  const aufbauen = (stufe: number) => {
+  /** ein eingeschwungener Posten links, der Gegner drückt nicht */
+  const aufbauen = (menge: number) => {
     const s = neu(), b = posten(s, 0, 30, 27);
     b.aufbau = FRONTPOSTEN.aufbau;
-    b.schub = 1000 * STUFEN[stufe - 1].wert;
-    s.gebiet.wert.fill(0);
-    s.gebiet.anspruch.fill(0);
+    b.schub = b.wucht = 1000 * menge;
+    s.lebt[1] = false;
     return s;
   };
-  /** die Zone auf Höhe des Postens am rechten Kartenrand, weit hinter jedem früheren Radius */
-  const fern = Math.floor(28 / GEBIET.zone) * ZW + ZW - 1;
-  const nach = (s: Sim, mal: number) => { for (let i = 0; i < mal; i++) gebietSchritt(s); return s.gebiet.wert[fern]; };
+  const rechne = (s: Sim, mal: number) => { for (let i = 0; i < mal; i++) gebietSchritt(s); return s.gebiet.anteile()[0]; };
+  const fern = ZW - 1; // Ecke oben rechts, niemandes Land
 
-  it('nimmt auch eine ferne Zone ein, nur sehr langsam', () => {
-    const s = aufbauen(1);
-    // der gegnerische Vortex drückt dort nicht mit
-    s.lebt[1] = false;
-    const wert = nach(s, 2000);
-    expect(s.gebiet.anspruch[fern]).toBe(1);
-    expect(wert).toBeGreaterThan(0);
-    expect(wert).toBeLessThan(GEBIET.kritisch);
+  it('auf freiem Gebiet erobert jeder Druck gleich schnell', () => {
+    expect(rechne(aufbauen(1), 300)).toBe(rechne(aufbauen(50), 300));
   });
 
-  it('höhere Stufen kommen dort schneller voran', () => {
-    const wert = (stufe: number) => { const s = aufbauen(stufe); s.lebt[1] = false; return nach(s, 400); };
-    expect(wert(3)).toBeGreaterThan(wert(1) * 3);
+  it('nimmt Zone um Zone ein und erreicht so auch die ferne Seite', () => {
+    const s = aufbauen(1), jeZone = GEBIET.kritisch / GEBIET.tempo;
+    const start = rechne(s, 0);
+    const erster = rechne(s, jeZone) - start;
+    expect(erster).toBeGreaterThan(0);
+    expect(s.gebiet.herr[fern]).toBe(0); // nicht die ganze Karte auf einmal
+    rechne(s, 60 * jeZone);
+    expect(s.gebiet.herr[fern]).toBe(1);
   });
 
   it('der Vortex allein kriecht nicht über die Karte', () => {

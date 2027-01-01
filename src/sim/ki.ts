@@ -8,6 +8,7 @@ import { istForm } from './formen';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
 import { untergrundWeg } from './transport';
+import { nachweis } from './regeln';
 
 type Setzen = Extract<Befehl, { t: 'place' | 'dig' }>;
 /** Was zusammen gebaut wurde und zusammen repariert oder abgerissen wird */
@@ -50,7 +51,6 @@ export class KI {
   linien: Linie[] = [];
   extra: Extra | null = null;
   private geraeumt = -1; // Mission, für die eine Linie weichen musste
-  private forschung = 0; // Stelle in der Reihenfolge des Profils
   private gesperrt = new Map<string, number>(); // Vorhaben, das nicht ging: erst später wieder
   /** Tick des letzten Befehls, der etwas geändert hat, und die längste Pause bisher */
   zuletzt = 0;
@@ -79,18 +79,19 @@ export class KI {
   // ---------- Forschung ----------
   private forsche(s: Sim) {
     const reihe: readonly Forschung[] = KI_PROFILE[this.profil].reihenfolge;
-    const liste = reihe.filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
-    let was: Forschung | undefined = liste[this.forschung];
+    const { forschung: f, geliefert, punkte } = s.seiten[this.p];
+    // offen und nicht noch an einen Nachweis gebunden
+    const geht = (w: Forschung) => !this.ohne.includes(w) && FORSCHUNG[w][f[w]] !== undefined && nachweis(w, f[w], geliefert)?.erfuellt !== false;
+    // der erste Eintrag der Reihenfolge, der noch fehlt und geht; auf Nachweise wartet die Liste nicht
+    const gesehen: Partial<Record<Forschung, number>> = {};
+    let was = reihe.find((w) => (gesehen[w] = (gesehen[w] ?? 0) + 1) > f[w] && geht(w));
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
+      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'tunnel'] as const).filter(geht);
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
-    if (!was) return;
-    const kosten = FORSCHUNG[was][f[was]];
-    if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
+    if (!was || punkte < FORSCHUNG[was][f[was]]) return;
     s.anwenden({ t: 'research', p: this.p, was });
-    this.forschung++;
   }
 
   // ---------- Missionen ----------

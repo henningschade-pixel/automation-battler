@@ -2,9 +2,9 @@
 
 exports[`Spielstand > die Felder des gespeicherten Zustands sind unverändert 1`] = `
 {
-  "bau": "alter arbeit art aufbau aus brennt dir ein einstieg felder filter fortschritt gesammelt her id kraft laeuft p partner rest rr schlange schub speicher spiegel uebung vorrat ware warte weg x y",
-  "gebiet": "anspruch herr rest startNah wert",
-  "ki": "extra forschung geraeumt gesperrt laengstePause linien offen ohne p profil rand spieler zuletzt",
+  "bau": "alter arbeit art aufbau aus brennt dir ein einstieg felder filter fortschritt gesammelt gewichtet her id kraft laeuft p partner rest rr schlange schub speicher spiegel uebung vorrat ware warte weg wucht x y",
+  "gebiet": "anspruch herr schwach stark startNah vorn wert",
+  "ki": "extra geraeumt gesperrt laengstePause linien offen ohne p profil rand spieler zuletzt",
   "seite": "forschung geliefert punkte",
   "sim": "auftrag bauten befehle belegt boost eigeneKarte frei gebiet gestartet gewonnen grund lagen lebt loch missionen naechste punkte satz seiten sieg sieger sperrStand sperre staetten stand teams tick tuerme uebung unter verschluckt vorkommen wartetBis werte ziele",
 }
