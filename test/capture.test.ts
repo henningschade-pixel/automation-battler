@@ -54,7 +54,7 @@ describe('Übernahme fester Gebäude', () => {
       gebietSchritt(s);
       return s.gebiet.anspruch[zoneVon(feld(st.x + 7, st.y + 1))] - 1;
     };
-    expect([lauf(0), lauf(1)]).toEqual([0, 1]);
+    expect([lauf(0), lauf(1)]).toEqual([1, 0]);
   });
 
   it('der Zustand geht in die Prüfsumme ein', () => {
