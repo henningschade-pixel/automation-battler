@@ -114,7 +114,6 @@ Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von
 - Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an; ein Tempolimit und die Forschung dazu gibt es nicht (Henning, 29.12.2026). Druck = Grundstärke × Druckfaktor × Anlieferung, gemessen an einer Form je 3 s, über 15 s geglättet.
 - Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Beim Frontposten endet er an einer Grenze je Stufe der verbrauchten Form: 12, 16, 22, 30, 40 Felder (Henning, 25.12.2026). Die Anzeige zeigt diese Grenzen als Kreise.
 - Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
-- Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Seite zählt nur der stärkste, auch im Team. Der Vortex kommt dazu.
 - Jede Seite beginnt ohne Frontposten und kann bis zu zehn freischalten, einzeln (Henning, 27.12.2026).
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
 
