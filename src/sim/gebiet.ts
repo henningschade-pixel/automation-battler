@@ -52,6 +52,15 @@ export class Gebiet {
 /** invers-quadratischer Abfall: staerke * halbwert² / (halbwert² + d²), d2 = Abstand² in Feldern. Nur ganze Zahlen */
 export const abfall = (staerke: number, halbwert: number, d2: number) => Math.trunc((staerke * halbwert * halbwert) / (halbwert * halbwert + d2));
 
+function isqrt(n: number) {
+  let x = Math.floor(Math.sqrt(n));
+  while (x * x > n) x--;
+  while ((x + 1) * (x + 1) <= n) x++;
+  return x;
+}
+/** Überproportionaler Druck, damit sich Konzentration lohnt. Druck in Hundertsteln, Wucht in Tausendsteln eines Punktes je Verrechnung */
+const wucht = (p: number) => (p > 0 ? Math.trunc((p * isqrt(p)) / 100) : 0);
+
 /** Druck eines Gebäudes in seiner Mitte (mal 10) und sein Halbwertsabstand */
 export function druckVon(s: Sim, b: Bau): [number, number] {
   if (b.art === 'vortex' && !s.lebt[b.p]) return [0, VORTEX_DRUCK.halbwert];
@@ -92,10 +101,8 @@ export function gebietSchritt(s: Sim) {
   const zonen = ZW * ZH, mitten = Array.from({ length: zonen }, (_, z) => zonenMitte(z));
   const teams = [...new Set(s.teams)].sort();
   const druck = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
-  // Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Team zählt nur der stärkste, auch im Team
-  const posten = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
-  // wie nah die nächste Druckquelle des Teams ist, 0 bis 1000: davon allein hängt das Tempo ab
-  const naehe = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
+  // wo ein Posten drückt, sammeln sich auch Bruchteile: so wirkt er ohne Radius, fern nur sehr langsam
+  const posten = Array.from({ length: MAX_SPIELER }, () => new Uint8Array(zonen));
   for (const b of s.bauten.values()) {
     if (b.art !== 'vortex' && b.art !== 'posten') continue;
     const [staerke, halbwert] = druckVon(s, b);
@@ -104,14 +111,14 @@ export function gebietSchritt(s: Sim) {
     for (let z = 0; z < zonen; z++) {
       const [a, c] = mitten[z];
       const d2 = (a - x) ** 2 + (c - y) ** 2;
-      naehe[team][z] = Math.max(naehe[team][z], abfall(1000, halbwert, d2));
-      // Druck in Tausendsteln; der Vortex zählt nur in ganzen Schritten
+      // Druck in Hundertsteln; der Vortex zählt nur in ganzen Schritten und kriecht so nicht über die Karte
       if (b.art === 'vortex') eigener[z] += abfall(staerke, halbwert, d2) * 100;
-      else posten[team][z] = Math.max(posten[team][z], abfall(staerke * 100, halbwert, d2));
+      else {
+        eigener[z] += abfall(staerke * 100, halbwert, d2);
+        posten[team][z] = 1;
+      }
     }
   }
-  // der Vortex ist kein Frontposten: er kommt zum stärksten Posten dazu
-  teams.forEach((t) => { for (let z = 0; z < zonen; z++) druck[t][z] += posten[t][z]; });
   // Türme: wer ihn übernommen hat, lässt von fremdem Druck im Umkreis nur einen Teil durch
   const gedaempft = teams.map(() => new Uint8Array(zonen));
   for (const { art, x: tx, y: ty, herr } of s.staetten) {
@@ -132,21 +139,17 @@ export function gebietSchritt(s: Sim) {
     // das stärkste Team gegen das zweitstärkste: Verbündete zählen zusammen
     let vorn = 0, erster = 0, zweiter = 0;
     for (const t of teams) {
-      const w = herr === t + 1 ? Math.trunc((druck[t][z] * GEBIET.verteidigung) / 100) : druck[t][z];
+      const w = wucht(herr === t + 1 ? Math.trunc((druck[t][z] * GEBIET.verteidigung) / 100) : druck[t][z]);
       if (w > erster) zweiter = erster, erster = w, vorn = t + 1;
       else if (w > zweiter) zweiter = w;
     }
-    // Wer vorne liegt, nimmt ein; wie hoch der Vorsprung ist, zählt nicht. Das Tempo fällt mit dem Abstand,
-    // unter der Schwelle wird gar nicht eingenommen (Henning, 02.01.2027)
-    const nah = erster > zweiter ? naehe[vorn - 1][z] : 0;
-    let zug = 0;
-    if (nah >= GEBIET.schwelle * 10) {
-      // Bruchteile sammeln sich, sonst blieben ferne Zonen ganz stehen
-      let summe = GEBIET.tempo * nah;
+    let summe = erster - zweiter;
+    // nur ohne nennenswerten Gegendruck: wo beide spürbar drücken, ruht eine ausgeglichene Front
+    if (summe && zweiter < 1000 && posten[vorn - 1][z]) {
       if (Math.trunc(g.rest[z] / 1000) === vorn) summe += g.rest[z] % 1000;
       g.rest[z] = vorn * 1000 + (summe % 1000);
-      zug = Math.trunc(summe / 1000);
     }
+    const zug = Math.trunc(summe / 1000);
     if (zug) {
       if (g.anspruch[z] === vorn) g.wert[z] = Math.min(GEBIET.max, g.wert[z] + zug);
       else if (g.wert[z] >= zug) g.wert[z] -= zug; // erst den fremden Anspruch abbauen

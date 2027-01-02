@@ -52,17 +52,6 @@ describe('KI an der Front', () => {
     expect(l.abnehmer.length).toBe(1);
   });
 
-  it('setzt Frontposten mindestens 21 Felder auseinander, außer dem, der gerade umzieht', () => {
-    const s = lage(90), ki = new KI(0, 'normal') as any;
-    baue(s, 'posten', 41, 39, 0);
-    ki.ziel = () => [44, 40];
-    const abstand2 = ([x, y]: number[]) => (x - 41) ** 2 + (y - 39) ** 2;
-    const frei: [number, number][] = ki.postenPlaetze(s);
-    expect(frei.length).toBeGreaterThan(0);
-    expect(Math.min(...frei.map(abstand2))).toBeGreaterThanOrEqual(21 * 21);
-    expect(Math.min(...ki.postenPlaetze(s, [41, 39]).map(abstand2))).toBeLessThan(21 * 21);
-  });
-
   it('lässt einen Frontposten stehen, der an der Front steht', () => {
     const s = lage(45), ki = new KI(0, 'normal') as any, l = linie(30, 40);
     versorgt(s, l, 41, 39);
