@@ -10,7 +10,7 @@ afterEach(() => setzeMasse());
 const zone = ([x, y]: readonly [number, number]) => zoneVon(feld(x, y));
 const gib = (s: Sim, z: number, team: number) => { s.gebiet.herr[z] = s.gebiet.anspruch[z] = team + 1; s.gebiet.wert[z] = GEBIET.max; };
 /** Übungsposten von Seite 1 mit voller Wirkung, ohne dass ein Tick läuft */
-const posten = (s: Sim, x: number, y: number) => { const b = s.setze('posten', 1, x, y, 0); b.schub = b.wucht = 1000; b.aufbau = FRONTPOSTEN.aufbau; return b; };
+const posten = (s: Sim, x: number, y: number) => { const b = s.setze('posten', 1, x, y, 0); b.schub = 1000; b.aufbau = FRONTPOSTEN.aufbau; return b; };
 
 describe('Türme auf der Karte', () => {
   it.each([[2, KARTE.tuerme.length * 2], [4, KARTE4.tuerme.length * 4]])('liegen bei %i Spielern drehsymmetrisch, frei und außerhalb der Startgebiete', (n, anzahl) => {
@@ -36,18 +36,21 @@ describe('Türme auf der Karte', () => {
   });
 
   it('wer die Zone hält, schwächt den gegnerischen Druck im Umkreis, sonst nirgends', () => {
+    // wer nimmt die Zone ein? Seite 1 drückt etwas stärker als Seite 0, beide vom selben Fleck
     const lauf = (besitzer: number | null, abstand: number) => {
       const s = new Sim(1), [x, y] = s.tuerme[0];
       if (besitzer !== null) gib(s, zone([x, y]), besitzer), (s.staetten[0].herr = besitzer + 1);
       posten(s, x + abstand, y);
+      const b = s.setze('posten', 0, x + abstand, y, 0);
+      b.schub = 800; b.aufbau = FRONTPOSTEN.aufbau;
       gebietSchritt(s);
-      return s.gebiet.stark[zoneVon(feld(x + abstand + 1, y + 1))];
+      return s.gebiet.anspruch[zoneVon(feld(x + abstand + 1, y + 1))] - 1;
     };
     const nah = 6, fern = TURM.radius + 12;
-    expect(lauf(0, nah)).toBeLessThan(lauf(null, nah));
-    expect(lauf(0, nah)).toBeGreaterThan(0);
-    expect(lauf(1, nah)).toBe(lauf(null, nah)); // der eigene Turm bremst nicht
-    expect(lauf(0, fern)).toBe(lauf(null, fern));
+    expect(lauf(null, nah)).toBe(1);
+    expect(lauf(0, nah)).toBe(0);
+    expect(lauf(1, nah)).toBe(1); // der eigene Turm bremst nicht
+    expect(lauf(0, fern)).toBe(1);
   });
 
   it('die Zone eines Turms fällt wie jede andere, der Turm selbst folgt erst mit der Übernahme (capture.test.ts)', () => {
