@@ -597,9 +597,9 @@ export class KI {
       }
   }
 
-  /** Liegt fremdes oder freies Gebiet dort, wo ein Posten bei (x, y) noch spürbar drückt? */
+  /** Liegt fremdes oder freies Gebiet im Wirkradius eines Postens bei (x, y)? */
   private hatZiel(s: Sim, x: number, y: number): boolean {
-    const reich = 2 * FRONTPOSTEN.halbwert;
+    const reich = FRONTPOSTEN.radius;
     const meins = s.teams[this.p] + 1, n = GEBIET.zone;
     for (let z = 0; z < ZW * ZH; z++) {
       if (s.gebiet.herr[z] === meins) continue;
@@ -1223,7 +1223,8 @@ export class KI {
     const n = GEBAEUDE.posten.breit;
     for (let y = 1; y + n < H; y += 2)
       for (let x = 1; x + n < W; x += 2) {
-        if (eigene.some((b) => Math.abs(b.x - x) < 6 && Math.abs(b.y - y) < 6)) continue;
+        // Posten stapeln nicht: dicht beieinander decken sie fast denselben Kreis ab
+        if (eigene.some((b) => Math.abs(b.x - x) < FRONTPOSTEN.radius / 2 && Math.abs(b.y - y) < FRONTPOSTEN.radius / 2)) continue;
         const fs = felder('posten' as Art, x, y, 0)!;
         if (!fs.every((f) => this.nutzbar(s, f) && !sperre.has(f))) continue;
         out.push([x, y, (x + 1 - zx) ** 2 + (y + 1 - zy) ** 2]);

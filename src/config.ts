@@ -220,11 +220,11 @@ export const SIEG: Sieg = { art: 'zeit', wert: 40 };
  * Die Front (Henning, 01.01.2027): wer in einer Zone im Druckvorteil ist (Stückzahl × Stufenwert), nimmt sie ein,
  * immer im selben Tempo (GEBIET.tempo), egal wie groß der Vorsprung ist; siehe sim/gebiet.ts.
  * staerke: Druck bei einer Form alle `takt` Ticks (20 je Minute), ein volles Band also 96 Punkte (Wert von Claude).
- * halbwert: Felder, nach denen er halb so stark ist; nach außen fällt er invers-quadratisch, halbwert² / (halbwert² + Abstand²).
- * Der Posten nimmt wie der Vortex alles an und hat keinen Wirkradius (Henning, 29.12.2026).
+ * radius: so viele Felder weit drückt er, darin überall gleich, außerhalb gar nicht (Henning, 02.01.2027).
+ * Der Posten nimmt wie der Vortex alles an.
  * mittel: über so viele Ticks wird die Anlieferung geglättet.
  */
-export const FRONTPOSTEN = { staerke: 32, halbwert: 7, takt: 3 * TICKS_PRO_SEKUNDE, mittel: 15 * TICKS_PRO_SEKUNDE, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
+export const FRONTPOSTEN = { staerke: 32, radius: 16, takt: 3 * TICKS_PRO_SEKUNDE, mittel: 15 * TICKS_PRO_SEKUNDE, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
 /** zählt für Tempo und Durchsetzung gleich; mit den Posten verdoppelt (Wert von Claude) */
 export const VORTEX_DRUCK = { staerke: 10, halbwert: 4 } as const;
 /** Übungsgegner: so viele Formen je takt bringt ein Posten je Stufe (Stufe 1: eine halbe, Stufe 5: zweieinhalb) */

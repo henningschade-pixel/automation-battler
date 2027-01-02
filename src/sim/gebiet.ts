@@ -59,12 +59,12 @@ export const abfall = (staerke: number, halbwert: number, d2: number) => Math.tr
 /** so viel Vorsprung (Tausendstel Punkte) braucht, wer nur mit dem Vortex drückt */
 const VORTEX_SCHWELLE = 2000;
 
-/** Druck eines Gebäudes in seiner Mitte (mal 10) und sein Halbwertsabstand */
+/** Druck eines Gebäudes (mal 10) und seine Weite: Halbwertsabstand des Vortex, Wirkradius des Postens */
 export function druckVon(s: Sim, b: Bau): [number, number] {
   if (b.art === 'vortex') return [s.lebt[b.p] ? VORTEX_DRUCK.staerke * 10 : 0, VORTEX_DRUCK.halbwert];
-  if (b.art !== 'posten') return [0, FRONTPOSTEN.halbwert];
+  if (b.art !== 'posten') return [0, 0];
   // Stückzahl × Stufenwert
-  return [Math.trunc((FRONTPOSTEN.staerke * 10 * b.wucht * b.aufbau) / (1000 * FRONTPOSTEN.aufbau)), FRONTPOSTEN.halbwert];
+  return [Math.trunc((FRONTPOSTEN.staerke * 10 * b.wucht * b.aufbau) / (1000 * FRONTPOSTEN.aufbau)), FRONTPOSTEN.radius];
 }
 
 /**
@@ -104,19 +104,19 @@ export function gebietSchritt(s: Sim) {
   const teams = [...new Set(s.teams)].sort();
   const druck = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
   // Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Team zählt nur der stärkste, auch im Team.
-  // Wo einer drückt, genügt jeder Vorsprung: er wirkt ohne Radius
+  // Wo einer drückt, genügt jeder Vorsprung: im Radius überall gleich, außerhalb gar nicht
   const posten = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
   for (const b of s.bauten.values()) {
     if (b.art !== 'vortex' && b.art !== 'posten') continue;
-    const [staerke, halbwert] = druckVon(s, b);
+    const [staerke, weite] = druckVon(s, b); // beim Vortex der Halbwertsabstand, beim Posten der Radius
     if (!staerke) continue;
     const [x, y] = bauMitte(b), team = s.teams[b.p], eigener = druck[team];
     for (let z = 0; z < zonen; z++) {
       const [a, c] = mitten[z];
       const d2 = (a - x) ** 2 + (c - y) ** 2;
       // Druck in Tausendsteln; der Vortex zählt nur in ganzen Schritten und reicht so nicht über die Karte
-      if (b.art === 'vortex') eigener[z] += abfall(staerke, halbwert, d2) * 100;
-      else posten[team][z] = Math.max(posten[team][z], abfall(staerke * 100, halbwert, d2));
+      if (b.art === 'vortex') eigener[z] += abfall(staerke, weite, d2) * 100;
+      else if (d2 <= weite * weite) posten[team][z] = Math.max(posten[team][z], staerke * 100);
     }
   }
   // der Vortex ist kein Frontposten: er kommt zum stärksten Posten dazu
