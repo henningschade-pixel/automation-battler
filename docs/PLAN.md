@@ -112,7 +112,7 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
 - Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an. Sein Druck ist Grundstärke × Stückzahl × Stufenwert (1, 2, 4, 8, 16), über 15 s geglättet.
-- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern) und baut sich nach dem Bau über 45 Sekunden auf. Er hat keine Reichweitengrenze (Henning, 29.12.2026).
+- Der Druck wirkt 16 Felder weit, darin überall gleich, außerhalb gar nicht (`FRONTPOSTEN.radius`, Henning, 02.01.2027; Zahl von Claude). Er baut sich nach dem Bau über 45 Sekunden auf. Invers-quadratisch fällt nur noch der Druck des Vortex ab.
 - Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Seite zählt nur der stärkste Posten, auch im Team. Der Vortex kommt dazu.
 - Wer in einer Zone im Druckvorteil ist, nimmt sie ein, immer im selben Tempo, egal wie groß der Vorsprung ist (Henning, 01.01.2027): eine freie Zone nach 15 s, eine gegnerische nach 40 s. Bei Gleichstand ruht die Front. Die Farbe spielt keine Rolle.
 - Eingenommen werden nur Zonen, die an eigenes Gebiet grenzen: die Front rückt Zone um Zone vor (Ergänzung von Claude; ohne sie schlüge mit gleichem Tempo die ganze unverteidigte Karte auf einmal um).
@@ -345,7 +345,7 @@ Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die 
 
 In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
 
-- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`). Geändert am 25.12.2026 (Henning): Die Reichweite wächst mit der Stufe und hat je Stufe eine Grenze. Am 29.12.2026 hob Henning die Grenze wieder auf: Ein Posten wirkt über die ganze Karte, in der Ferne nur sehr langsam.
+- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`). Geändert am 25.12.2026 (Henning): Die Reichweite wächst mit der Stufe und hat je Stufe eine Grenze. Am 29.12.2026 hob Henning die Grenze wieder auf: Ein Posten wirkt über die ganze Karte, in der Ferne nur sehr langsam. Am 02.01.2027 begrenzte Henning die Wirkung wieder: fester Radius für alle Stufen, darin gleicher Druck.
 - Testreihen mit mindestens 40 Partien, Ergebnisse als Datei ablegen.
 - Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei. Ausnahme ist die Abfallfunktion oben.
 

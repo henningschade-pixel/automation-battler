@@ -48,7 +48,7 @@ describe('KI an der Front', () => {
     ki.linien = [l];
     ki.stelleUm(s);
     expect(posten(s).length).toBe(1);
-    expect(posten(s)[0].x + 1).toBeGreaterThanOrEqual(90 - 2 * FRONTPOSTEN.halbwert);
+    expect(posten(s)[0].x + 1).toBeGreaterThanOrEqual(90 - FRONTPOSTEN.radius);
     expect(l.abnehmer.length).toBe(1);
   });
 

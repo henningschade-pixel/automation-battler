@@ -1,6 +1,6 @@
 import './klein';
 import { describe, expect, it } from 'vitest';
-import { NACHWEIS, POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
+import { NACHWEIS, POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE, VORTEX_DRUCK } from '../src/config';
 import { parse } from '../src/sim/formen';
 import { abfall, druckVon, gebietSchritt, zoneVon, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
@@ -54,7 +54,7 @@ describe('Front', () => {
 
   it('mehr Druck verschiebt die Front messbar', () => {
     const s = neu();
-    versorgt(s, 6 * MINUTE, [[posten(s, 0, 33, 27), 4], [posten(s, 1, 33, 27), 1]]);
+    versorgt(s, 6 * MINUTE, [[posten(s, 0, 37, 27), 4], [posten(s, 1, 37, 27), 1]]);
     const [a, b] = s.gebiet.anteile();
     expect(a).toBeGreaterThan(b + 20);
   });
@@ -70,7 +70,7 @@ describe('Front', () => {
 
   it.each([0, 1])('Seite %i gewinnt, wenn der gegnerische Vortex fällt', (p) => {
     const s = neu();
-    versorgt(s, 6 * MINUTE, [[posten(s, p, 68, 28), 5], [posten(s, p, 68, 22), 5], [posten(s, p, 68, 34), 5]]);
+    versorgt(s, 6 * MINUTE, [[posten(s, p, 72, 28), 5], [posten(s, p, 72, 22), 5], [posten(s, p, 72, 34), 5]]);
     expect([s.sieger, s.grund]).toEqual([p, 'vortex']);
     const tick = s.tick;
     s.schritt();
@@ -137,7 +137,7 @@ describe('Duell an der Front: wer im Vorteil ist, nimmt ein', () => {
   const duell = (a: [number, number], b: [number, number]) => {
     const s = neu();
     for (const [p, [menge, stufe]] of [a, b].entries()) {
-      const q = posten(s, p, 33, 27);
+      const q = posten(s, p, 37, 27);
       q.aufbau = FRONTPOSTEN.aufbau;
       q.schub = 1000 * menge;
       q.wucht = 1000 * menge * STUFEN[stufe - 1].wert;
@@ -349,20 +349,15 @@ describe('Übungsgegner', () => {
   });
 });
 
-describe('Abfall nach außen', () => {
+describe('Abfall nach außen beim Vortex', () => {
   it('ist invers-quadratisch: halb nach einer Halbwertsweite, ein Viertel nach √3, ein Zehntel nach drei', () => {
-    const r = FRONTPOSTEN.halbwert, bei = (dx: number, dy = 0) => abfall(10000, r, dx * dx + dy * dy);
+    const r = VORTEX_DRUCK.halbwert, bei = (dx: number, dy = 0) => abfall(10000, r, dx * dx + dy * dy);
     expect([bei(0), bei(r), bei(3 * r)]).toEqual([10000, 5000, 1000]);
     expect(abfall(10000, r, 3 * r * r)).toBe(2500);
   });
-
-  it('wirkt tief im Gegnergebiet schwächer als früher', () => {
-    const r = FRONTPOSTEN.halbwert;
-    for (const d of [11, 22, 33]) expect(abfall(10000, r, d * d)).toBeLessThan(10000 * Math.exp(-d / 11));
-  });
 });
 
-describe('Frontposten ohne Wirkradius', () => {
+describe('Frontposten mit Wirkradius', () => {
   /** ein eingeschwungener Posten links, der Gegner drückt nicht */
   const aufbauen = (menge: number) => {
     const s = neu(), b = posten(s, 0, 30, 27);
@@ -378,14 +373,25 @@ describe('Frontposten ohne Wirkradius', () => {
     expect(rechne(aufbauen(1), 300)).toBe(rechne(aufbauen(50), 300));
   });
 
-  it('nimmt Zone um Zone ein und erreicht so auch die ferne Seite', () => {
+  const bei = (x: number) => zoneVon(feld(x, 28)); // der Posten steht mit seiner Mitte auf (31, 28)
+
+  it('drückt im Kreis überall gleich und außerhalb gar nicht', () => {
+    const s = aufbauen(1);
+    rechne(s, 1);
+    expect(s.gebiet.stark[bei(34)]).toBe(FRONTPOSTEN.staerke);
+    expect(s.gebiet.stark[bei(46)]).toBe(FRONTPOSTEN.staerke); // 15 Felder weit
+    expect(s.gebiet.stark[bei(49)]).toBe(0); // 18 Felder weit
+  });
+
+  it('nimmt Zone um Zone ein, aber nicht über seinen Radius hinaus', () => {
     const s = aufbauen(1), jeZone = GEBIET.kritisch / GEBIET.tempo;
     const start = rechne(s, 0);
-    const erster = rechne(s, jeZone) - start;
-    expect(erster).toBeGreaterThan(0);
-    expect(s.gebiet.herr[fern]).toBe(0); // nicht die ganze Karte auf einmal
-    rechne(s, 60 * jeZone);
-    expect(s.gebiet.herr[fern]).toBe(1);
+    expect(rechne(s, jeZone)).toBeGreaterThan(start);
+    expect(s.gebiet.herr[bei(46)]).toBe(0); // nicht den ganzen Kreis auf einmal
+    rechne(s, 20 * jeZone);
+    expect(s.gebiet.herr[bei(46)]).toBe(1);
+    expect(s.gebiet.herr[bei(49)]).toBe(0);
+    expect(s.gebiet.herr[fern]).toBe(0);
   });
 
   it('der Vortex allein kriecht nicht über die Karte', () => {
