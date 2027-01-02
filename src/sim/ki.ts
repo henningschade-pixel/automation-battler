@@ -421,12 +421,11 @@ export class KI {
       const { x, y } = a.posten!.befehle[0] as Extract<Befehl, { t: 'place' }>;
       return { l, a, x, y, muessig: !this.hatZiel(s, x, y) };
     }).sort((a, b) => +b.muessig - +a.muessig || weit(b.x, b.y) - weit(a.x, a.y));
-    const plaetze = this.postenPlaetze(s);
     for (const { l, a, x, y, muessig } of wahl) {
       const sperre = `um${feld(x, y)}`;
       if ((this.gesperrt.get(sperre) ?? 0) > s.tick || !(muessig || auchAktive)) continue;
       const passt = (nx: number, ny: number) => this.hatZiel(s, nx, ny) && (muessig || weit(x, y) - weit(nx, ny) >= 6);
-      if (!plaetze.some(([nx, ny]) => passt(nx, ny))) continue;
+      if (!this.postenPlaetze(s, [x, y]).some(([nx, ny]) => passt(nx, ny))) continue;
       if (this.rueckeVor(s, l, a, passt)) return;
       // nur um näher heranzukommen wird nichts abgerissen
       if (!muessig) {
@@ -1214,15 +1213,17 @@ export class KI {
   }
 
   /** freie 3×3-Plätze, die dem Ziel am nächsten liegen und Abstand zu den eigenen Posten halten */
-  private postenPlaetze(s: Sim): [number, number][] {
+  /** ohne: linke obere Ecke eines Postens, der gerade umziehen soll und deshalb nicht im Weg ist */
+  private postenPlaetze(s: Sim, ohne?: [number, number]): [number, number][] {
     const [zx, zy] = this.ziel(s);
-    const eigene = [...s.bauten.values()].filter((b) => b.art === 'posten' && b.p === this.p);
+    // Posten stapeln nicht: Abstand zu allen des Teams (Henning, 02.01.2027)
+    const team = [...s.bauten.values()].filter((b) => b.art === 'posten' && s.teams[b.p] === s.teams[this.p] && !(ohne && b.x === ohne[0] && b.y === ohne[1]));
     const sperre = this.belegtVorne(s);
     const out: [number, number, number][] = [];
     const n = GEBAEUDE.posten.breit;
     for (let y = 1; y + n < H; y += 2)
       for (let x = 1; x + n < W; x += 2) {
-        if (eigene.some((b) => Math.abs(b.x - x) < 6 && Math.abs(b.y - y) < 6)) continue;
+        if (team.some((b) => (b.x - x) ** 2 + (b.y - y) ** 2 < POSTEN_ABSTAND2)) continue;
         const fs = felder('posten' as Art, x, y, 0)!;
         if (!fs.every((f) => this.nutzbar(s, f) && !sperre.has(f))) continue;
         out.push([x, y, (x + 1 - zx) ** 2 + (y + 1 - zy) ** 2]);
@@ -1232,6 +1233,11 @@ export class KI {
   }
 }
 
+/**
+ * Mindestabstand² zwischen den Frontposten der KI: die Weite, bis zu der ein Posten Gebiet einnimmt, also 21 Felder
+ * (Henning, 02.01.2027). Ohne passenden Platz bleibt der Nachschub bei den stehenden Posten.
+ */
+const POSTEN_ABSTAND2 = FRONTPOSTEN.halbwert ** 2 * (100 / GEBIET.schwelle - 1);
 /** So viele Felder muss eine Abkürzung mindestens sparen, damit ein stehendes Band dafür weicht */
 const UMWEG = 6;
 /** so viele Abkürzungen werden je Durchgang höchstens gesucht */
