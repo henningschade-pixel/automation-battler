@@ -149,6 +149,9 @@ function info(): InfoBild | null {
     unterwegs: (sim.bauten.get(b.einstieg ? b.id : b.partner)?.schlange.length) ?? 0,
     vorkommen: sim.vorkommen[b.felder[0]],
     vorrat: b.vorrat, kraft: b.kraft || (b.uebung ? STUFEN[b.uebung - 1].wert : 0),
+    // schub: Tausendstel einer Form je FRONTPOSTEN.takt
+    stueck: Math.round((b.schub * TICKS_PRO_SEKUNDE * 60) / (1000 * FRONTPOSTEN.takt)),
+    wert: b.schub ? Math.round((10 * b.wucht) / b.schub) / 10 : 0,
     aufbau: Math.round((100 * b.aufbau) / FRONTPOSTEN.aufbau),
   };
 }
@@ -204,7 +207,7 @@ function melde() {
   sende({
     t: 'stand', tick: sim.tick, tempo, waren: new Float64Array(waren), werke: new Float64Array(werkeBild(sim)), verschluckt: sim.verschluckt.splice(0), takt: BAND_TICKS[s.forschung.band], unterwegs,
     lagen, punkte: s.punkte, geliefert: s.geliefert, info: info(),
-    herr: sim.gebiet.herr, wert: sim.gebiet.wert, anspruch: sim.gebiet.anspruch, lebt: sim.lebt, sperre: sim.sperre, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
+    herr: sim.gebiet.herr, wert: sim.gebiet.wert, anspruch: sim.gebiet.anspruch, vorn: sim.gebiet.vorn, stark: sim.gebiet.stark, schwach: sim.gebiet.schwach, lebt: sim.lebt, sperre: sim.sperre, forschung: s.forschung, stufe: sim.stufe(ich), posten: sim.posten(ich),
     auftrag: sim.auftrag && { nr: sim.auftrag.nr, stufe: sim.auftrag.stufe, ware: sim.auftrag.ware, rest: sim.auftrag.bis - sim.tick, stand: [...sim.auftrag.stand] },
     boost: sim.boost.map((bis) => Math.max(0, bis - sim.tick)), gewonnen: [...sim.gewonnen],
     warnungen: warnungen(), staetten: sim.staetten.map((q) => [q.herr, q.anspruch, q.zeit]), sieger: sim.sieger, grund: sim.grund, sieg: sim.sieg, ich, auswertung,

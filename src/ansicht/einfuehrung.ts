@@ -24,6 +24,6 @@ export function naechsterSchritt(a: Anfang): string | null {
   }
   if (!a.posten) return 'Setze den Frontposten (Taste 0) auf dein Gebiet, möglichst in Richtung Gegner.';
   if (!a.beliefert) return 'Führe ein Band mit Zielformen in einen grünen Eingang des Frontpostens. Sein Druck schiebt die Front vor und vergrößert dein Gebiet.';
-  if (a.stufe === 1) return 'Nächstes Ziel: die nächste Stufe in der Forschung (T). Höhere Formen bringen mehr Punkte und mehr Druck.';
+  if (a.stufe === 1) return 'Nächstes Ziel: die nächste Stufe in der Forschung (T). Höhere Formen bringen mehr Punkte und setzen sich gegen niedrigere durch.';
   return null;
 }
