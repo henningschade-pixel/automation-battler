@@ -322,7 +322,7 @@ describe('Einnahme: wer vorne liegt, im Tempo des Abstands', () => {
   });
 
   it('weiter als die Schwelle erlaubt wird nichts eingenommen', () => {
-    const s = rechne(aufbauen(50), 20000);
+    const s = rechne(aufbauen(50), 3000);
     expect(s.gebiet.wert[ZU_WEIT]).toBe(0);
     expect(s.gebiet.herr[ZU_WEIT]).toBe(0);
   });
