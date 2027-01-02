@@ -111,15 +111,13 @@ Das Verhalten der Maschinen folgt dem Vorbild:
 
 Das Gebiet besteht aus Zonen zu 3×3 Feldern. Jede Zone hat einen Besitzwert von −1000 bis +1000 und wechselt ab 600 die Seite. Gebäude auf verlorenem Gebiet verschwinden.
 
-- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an; ein Tempolimit und die Forschung dazu gibt es nicht (Henning, 29.12.2026). Druck = Grundstärke × Stufenwert × Anlieferung, über 15 s geglättet, und baut sich nach dem Bau über 45 Sekunden auf.
-- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4).
-- Wer in einer Zone mehr Druck hat, nimmt sie ein (Henning, 02.01.2027). Die Höhe des Vorsprungs zählt nicht. Bei Gleichstand ruht die Front. Die Farbe spielt keine Rolle.
-- Das Tempo hängt nur vom Abstand zur nächsten eigenen Druckquelle ab (gleicher invers-quadratischer Abfall): direkt am Posten fällt eine freie Zone nach 15 s, nach 7 Feldern nach 30 s, nach 21 nach 150 s. Eingenommen ist sie ab dem Besitzwert 600. Wo das Tempo unter 10 % läge (Posten: weiter als 21 Felder, Vortex: 12), wird nicht eingenommen (`GEBIET.tempo`, `GEBIET.schwelle`; Zahlen von Claude).
-- Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Seite zählt nur der stärkste, auch im Team. Der Vortex kommt dazu.
+- Ein Frontposten steht auf eigenem Gebiet und drückt, solange er beliefert wird. Er nimmt wie der Vortex jede Menge an; ein Tempolimit und die Forschung dazu gibt es nicht (Henning, 29.12.2026). Druck = Grundstärke × Druckfaktor × Anlieferung, gemessen an einer Form je 3 s, über 15 s geglättet.
+- Der Druck fällt mit der Entfernung invers-quadratisch ab (halb nach 7 Feldern, ein Zehntel nach 21; Vortex halb nach 4) und baut sich nach dem Bau über 45 Sekunden auf. Beim Frontposten endet er an einer Grenze je Stufe der verbrauchten Form: 12, 16, 22, 30, 40 Felder (Henning, 25.12.2026). Die Anzeige zeigt diese Grenzen als Kreise.
+- Pro Zone wird Druck gegen Druck gerechnet. Die Farbe einer Form spielt dabei keine Rolle.
 - Jede Seite beginnt ohne Frontposten und kann bis zu zehn freischalten, einzeln (Henning, 27.12.2026).
 - Fällt die Zone des Vortex, ist die Partie verloren. Nach 40 Minuten entscheidet sonst der Gebietsanteil.
 
-Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 23.12.2026, vorher 8), Reichweite 11, Vortex-Druck 5 (vorher 10) mit Reichweite 6, Verteidigung im eigenen Gebiet 100 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Der Vortex deckt genau eine Zone ab.
+Startwerte für die Front kommen aus dem heutigen Spiel: Grundstärke 16 (seit 23.12.2026, vorher 8), Reichweite 11, Vortex-Druck 5 (vorher 10) mit Reichweite 6, Verteidigung im eigenen Gebiet 75 %, Startgebiet mit Radius 24 (seit 23.12.2026, vorher 11). Druck wirkt überproportional (Druck hoch 1,5), damit Konzentration sich lohnt. Der Vortex deckt genau eine Zone ab.
 
 ### Türme auf der Karte (Henning, 24.12.2026)
 
@@ -342,7 +340,7 @@ Acht Etappen, jede ein eigener Pull Request. Eine Etappe beginnt erst, wenn die 
 
 In den gespeicherten Testreihen zu 0.32 bis 0.34 wurde keine der 99 KI-Partien in 45 Minuten entschieden. Das ist das wichtigste Problem, das der Neustart lösen muss.
 
-- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`). Geändert am 25.12.2026 (Henning): Die Reichweite wächst mit der Stufe und hat je Stufe eine Grenze. Am 29.12.2026 hob Henning die Grenze wieder auf: Ein Posten wirkt über die ganze Karte, in der Ferne nur sehr langsam. Am 02.01.2027: Wer vorne liegt, nimmt ein, das Tempo hängt nur vom Abstand ab, und ab einer Schwelle wird nicht mehr eingenommen.
+- Vorgabe von Henning (22.12.2026): Die Wirkung der Frontposten darf unbegrenzt weit reichen, soll aber invers-quadratisch mit der Entfernung abnehmen. Umgesetzt am 23.12.2026 (`FRONTPOSTEN.halbwert`, `abfall`). Geändert am 25.12.2026 (Henning): Die Reichweite wächst mit der Stufe und hat je Stufe eine Grenze. Am 29.12.2026 hob Henning die Grenze wieder auf: Ein Posten wirkt über die ganze Karte, in der Ferne nur sehr langsam.
 - Testreihen mit mindestens 40 Partien, Ergebnisse als Datei ablegen.
 - Nur Werte in `config.ts` ändern, je Testreihe höchstens zwei. Ausnahme ist die Abfallfunktion oben.
 

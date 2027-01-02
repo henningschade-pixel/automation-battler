@@ -2,7 +2,7 @@ import './klein';
 import { describe, expect, it } from 'vitest';
 import { POSTEN_MAX, FORSCHUNG, FRONTPOSTEN, GEBIET, SIEG, STUFEN, TICKS_PRO_SEKUNDE } from '../src/config';
 import { parse } from '../src/sim/formen';
-import { abfall, druckVon, gebietSchritt, zoneVon, ZH, ZW } from '../src/sim/gebiet';
+import { abfall, druckVon, gebietSchritt, ZH, ZW } from '../src/sim/gebiet';
 import { feld, H, W } from '../src/sim/raster';
 import { Bau, Sim } from '../src/sim/sim';
 import { lauf, liefere } from './hilfen';
@@ -285,64 +285,38 @@ describe('Abfall nach außen', () => {
   });
 });
 
-describe('Einnahme: wer vorne liegt, im Tempo des Abstands', () => {
-  /** eingeschwungene Posten der Seite 0 bei x = 30 (Mitte (31, 28)), der Gegner hat keinen Vortex mehr */
-  const aufbauen = (menge: number, mehr: [number, number][] = []) => {
-    const s = neu();
-    s.lebt[1] = false;
-    for (const [x, y] of [[30, 27], ...mehr]) {
-      const b = posten(s, 0, x, y);
-      b.aufbau = FRONTPOSTEN.aufbau;
-      b.schub = 1000 * menge;
-    }
+describe('Frontposten ohne Wirkradius', () => {
+  /** ein eingeschwungener Posten links, sonst leere Karte */
+  const aufbauen = (stufe: number) => {
+    const s = neu(), b = posten(s, 0, 30, 27);
+    b.aufbau = FRONTPOSTEN.aufbau;
+    b.schub = 1000 * STUFEN[stufe - 1].wert;
+    s.gebiet.wert.fill(0);
+    s.gebiet.anspruch.fill(0);
     return s;
   };
-  const bei = (x: number) => zoneVon(feld(x, 28));
-  const rechne = (s: Sim, mal: number) => { for (let i = 0; i < mal; i++) gebietSchritt(s); return s; };
-  const NAH = bei(37), FERN = bei(46), ZU_WEIT = bei(55); // 7, 15 und 24 Felder vom Posten, alle anfangs frei
+  /** die Zone auf Höhe des Postens am rechten Kartenrand, weit hinter jedem früheren Radius */
+  const fern = Math.floor(28 / GEBIET.zone) * ZW + ZW - 1;
+  const nach = (s: Sim, mal: number) => { for (let i = 0; i < mal; i++) gebietSchritt(s); return s.gebiet.wert[fern]; };
 
-  it('das Tempo hängt nicht von Menge oder Stufe ab', () => {
-    expect(rechne(aufbauen(1), 50).gebiet.wert).toEqual(rechne(aufbauen(50), 50).gebiet.wert);
+  it('nimmt auch eine ferne Zone ein, nur sehr langsam', () => {
+    const s = aufbauen(1);
+    // der gegnerische Vortex drückt dort nicht mit
+    s.lebt[1] = false;
+    const wert = nach(s, 2000);
+    expect(s.gebiet.anspruch[fern]).toBe(1);
+    expect(wert).toBeGreaterThan(0);
+    expect(wert).toBeLessThan(GEBIET.kritisch);
   });
 
-  it('außen füllt sich eine Zone langsamer', () => {
-    const s = rechne(aufbauen(1), 40);
-    expect(s.gebiet.wert[FERN]).toBeGreaterThan(0);
-    expect(s.gebiet.wert[NAH]).toBeGreaterThan(2 * s.gebiet.wert[FERN]);
-  });
-
-  it('eingenommen ist eine Zone erst ab der Schwelle; nahe zuerst, ferne später', () => {
-    const s = aufbauen(1), jeZone = GEBIET.kritisch / GEBIET.tempo;
-    rechne(s, jeZone);
-    expect([s.gebiet.herr[NAH], s.gebiet.herr[FERN]]).toEqual([0, 0]);
-    rechne(s, jeZone * 2);
-    expect([s.gebiet.herr[NAH], s.gebiet.herr[FERN]]).toEqual([1, 0]);
-    rechne(s, jeZone * 20);
-    expect(s.gebiet.herr[FERN]).toBe(1);
-  });
-
-  it('weiter als die Schwelle erlaubt wird nichts eingenommen', () => {
-    const s = rechne(aufbauen(50), 3000);
-    expect(s.gebiet.wert[ZU_WEIT]).toBe(0);
-    expect(s.gebiet.herr[ZU_WEIT]).toBe(0);
-  });
-
-  it('Posten stapeln nicht: mehrere an derselben Stelle wirken wie einer', () => {
-    const stand = (mehr: [number, number][]) => rechne(aufbauen(1, mehr), 100).gebiet.wert;
-    expect(stand([[30, 27], [30, 27]])).toEqual(stand([]));
-  });
-
-  it('die höhere Stufe schlägt die niedrigere bei gleicher Menge', () => {
-    const s = neu();
-    const ziele: [Bau, number][] = [[posten(s, 0, 33, 27), 1], [posten(s, 1, 33, 27), 3]];
-    versorgt(s, 6 * MINUTE, ziele);
-    const [a, b] = s.gebiet.anteile();
-    expect(b).toBeGreaterThan(a + 20);
+  it('höhere Stufen kommen dort schneller voran', () => {
+    const wert = (stufe: number) => { const s = aufbauen(stufe); s.lebt[1] = false; return nach(s, 400); };
+    expect(wert(3)).toBeGreaterThan(wert(1) * 3);
   });
 
   it('der Vortex allein kriecht nicht über die Karte', () => {
     const s = neu();
-    for (let i = 0; i < 3000; i++) gebietSchritt(s);
+    for (let i = 0; i < 100; i++) gebietSchritt(s);
     const vorher = [...s.gebiet.wert];
     for (let i = 0; i < 2000; i++) gebietSchritt(s);
     expect(s.gebiet.wert).toEqual(vorher);

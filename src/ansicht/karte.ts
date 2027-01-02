@@ -1,6 +1,6 @@
 // Zeichnet Karte, Gebäude, Waren und die Bauvorschau.
 import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
-import { FRONTPOSTEN, GEBAEUDE, GEBIET, TURM, UEBERNAHME } from '../config';
+import { GEBAEUDE, GEBIET, TURM, UEBERNAHME } from '../config';
 import type { BauBild, Lage } from '../protokoll';
 import { Art, DX, DY, feld, H, inKarte, nachbar, W } from '../sim/raster';
 import { istFarbe } from '../sim/formen';
@@ -40,7 +40,6 @@ export class Karte {
   private tuerme: readonly (readonly [number, number])[] = [];
   private punkte: readonly (readonly [number, number])[] = [];
   private turmBild = new Graphics();
-  private reichweiten = new Graphics();
   /** Besitzer und Übernahme je Turm und Siegpunkt, in der Reihenfolge der Simulation */
   private staetten: [herr: number, anspruch: number, zeit: number][] = [];
   private staettenStand = '';
@@ -90,7 +89,7 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.turmBild, this.reichweiten, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.sturzEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.sturzEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -293,7 +292,6 @@ export class Karte {
     this.belegt = new Map(liste.flatMap((b) => b.felder.map((f) => [f, b] as const)));
     this.zulaeufe.clear();
     this.gebaeude.removeChildren().forEach((c) => c.destroy());
-    this.reichweiten.clear();
     this.dreher = [];
     this.ringe = [];
     // Bänder zuerst: die Ein- und Ausgänge der Gebäude ragen über ihr Feld und sollen darauf liegen
@@ -318,11 +316,7 @@ export class Karte {
       if (b.art === 'vortex') s.destroy();
       else this.gebaeude.addChild(s);
       this.legeSchilder(b.art, b.felder, b.dir, this.gebaeude);
-      if (b.art === 'posten') {
-        this.legeRinge(b, s.tint);
-        const f = b.felder[0];
-        this.reichweite(this.reichweiten, f % W, Math.floor(f / W), this.spielerFarbe(b.p).zahl, 0.03, 0.4);
-      }
+      if (b.art === 'posten') this.legeRinge(b, s.tint);
       if (b.art === 'band')
         for (const d of muendungen(b.dir, this.zulaeufe.get(b.id)!, (d) => this.liefert(b.felder[0], d))) {
           const { farbe } = this.spielerFarbe(b.p);
@@ -646,12 +640,6 @@ export class Karte {
     this.zeichneDecks();
   }
 
-  /** Bis hierhin nimmt ein Frontposten Gebiet ein; (x, y) ist sein linkes oberes Feld */
-  private reichweite(g: Graphics, x: number, y: number, farbe: number, flaeche: number, rand: number) {
-    const felder = FRONTPOSTEN.halbwert * Math.sqrt(100 / GEBIET.schwelle - 1);
-    g.circle((x + 1.5) * T, (y + 1.5) * T, felder * T).fill({ color: farbe, alpha: flaeche }).stroke({ width: 3, color: farbe, alpha: rand });
-  }
-
   /** Bauvorschau: halbtransparente Gebäude, Brückenweg und Abriss-Markierung */
   vorschau(geister: Geist[], weg: number[] = [], abriss: { felder: number[] } | null = null, markiert: number[] = [], rahmen: [number, number, number, number] | null = null) {
     this.oben.removeChildren().forEach((c) => c.destroy());
@@ -662,7 +650,6 @@ export class Karte {
       const breit = GEBAEUDE[q.art as Art].breit === 2 ? 2 : 1;
       const felder: number[] = [];
       if (q.art === 'posten') {
-        this.reichweite(g, q.x, q.y, q.ok ? 0x3aa0ff : 0xff4a4a, 0.08, 0.9);
         for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (inKarte(q.x + i, q.y + j)) felder.push(feld(q.x + i, q.y + j));
       } else
         for (let i = 0; i < breit; i++) {

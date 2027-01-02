@@ -184,13 +184,7 @@ export const GEBIET = {
   kritisch: 600, // ab diesem Wert wechselt eine Zone den Besitzer
   startRadius: 18, // um den Vortex, in Feldern (Henning, 27.12.2026: enger)
   alle: 5, // Ticks zwischen zwei Verrechnungen
-  // % des eigenen Drucks, der im eigenen Gebiet zählt. Unter 100 wechselte eine gleich stark bedrängte Zone ständig hin und her
-  verteidigung: 100,
-  // Besitzwert je Verrechnung direkt an der Druckquelle; er fällt mit dem Abstand wie der Druck (Wert von Claude)
-  tempo: 10,
-  // Einnehmbar ist eine Zone nur, wo das Tempo noch mindestens so viel % davon beträgt: 10 sind beim Frontposten
-  // 21 Felder (Wert von Claude)
-  schwelle: 10,
+  verteidigung: 75, // % des eigenen Drucks, der im eigenen Gebiet zählt
 } as const;
 
 /**
@@ -220,7 +214,7 @@ export const SIEG: Sieg = { art: 'zeit', wert: 40 };
  */
 /**
  * Der Frontposten nimmt wie der Vortex alles an, was geliefert wird; sein Druck folgt der Anlieferung (Henning, 29.12.2026).
- * Wer in einer Zone mehr Druck hat, nimmt sie ein; das Tempo hängt nur vom Abstand ab (Henning, 02.01.2027), siehe GEBIET.
+ * Sein Druck hat keinen Wirkradius (Henning, 29.12.2026): er nimmt nur mit der Entfernung ab.
  * staerke: Druck bei einer Form der Stufe 1 alle `takt` Ticks. mittel: über so viele Ticks wird die Anlieferung geglättet.
  */
 export const FRONTPOSTEN = { staerke: 16, halbwert: 7, takt: 3 * TICKS_PRO_SEKUNDE, mittel: 15 * TICKS_PRO_SEKUNDE, aufbau: 45 * TICKS_PRO_SEKUNDE } as const;
