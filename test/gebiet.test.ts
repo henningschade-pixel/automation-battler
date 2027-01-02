@@ -105,6 +105,28 @@ describe('Frontposten', () => {
   });
 });
 
+describe('Frontposten stapeln nicht', () => {
+  /** Besitzwerte nach einigen Verrechnungen mit eingeschwungenen Posten an diesen Stellen */
+  const werte = (lagen: [number, number][]) => {
+    const s = neu();
+    for (const [x, y] of lagen) {
+      const b = posten(s, 0, x, y);
+      b.aufbau = FRONTPOSTEN.aufbau;
+      b.schub = 2000;
+    }
+    for (let i = 0; i < 100; i++) gebietSchritt(s);
+    return s.gebiet.wert;
+  };
+
+  it('je Feld und Team zählt nur der stärkste Posten', () => {
+    expect(werte([[33, 27], [33, 27], [33, 27]])).toEqual(werte([[33, 27]]));
+  });
+
+  it('ein zweiter Posten wirkt dort, wo er der stärkere ist', () => {
+    expect(werte([[33, 27], [33, 39]])).not.toEqual(werte([[33, 27]]));
+  });
+});
+
 describe('Forschung', () => {
   const reich = () => {
     const s = neu();

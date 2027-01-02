@@ -102,7 +102,8 @@ export function gebietSchritt(s: Sim) {
   const teams = [...new Set(s.teams)].sort();
   const druck = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
   // wo ein Posten drückt, sammeln sich auch Bruchteile: so wirkt er ohne Radius, fern nur sehr langsam
-  const posten = Array.from({ length: MAX_SPIELER }, () => new Uint8Array(zonen));
+  // Frontposten stapeln nicht (Henning, 02.01.2027): je Zone und Team zählt nur der stärkste, auch im Team
+  const posten = Array.from({ length: MAX_SPIELER }, () => new Array<number>(zonen).fill(0));
   for (const b of s.bauten.values()) {
     if (b.art !== 'vortex' && b.art !== 'posten') continue;
     const [staerke, halbwert] = druckVon(s, b);
@@ -113,12 +114,11 @@ export function gebietSchritt(s: Sim) {
       const d2 = (a - x) ** 2 + (c - y) ** 2;
       // Druck in Hundertsteln; der Vortex zählt nur in ganzen Schritten und kriecht so nicht über die Karte
       if (b.art === 'vortex') eigener[z] += abfall(staerke, halbwert, d2) * 100;
-      else {
-        eigener[z] += abfall(staerke * 100, halbwert, d2);
-        posten[team][z] = 1;
-      }
+      else posten[team][z] = Math.max(posten[team][z], abfall(staerke * 100, halbwert, d2));
     }
   }
+  // der Vortex ist kein Frontposten: er kommt zum stärksten Posten dazu
+  teams.forEach((t) => { for (let z = 0; z < zonen; z++) druck[t][z] += posten[t][z]; });
   // Türme: wer ihn übernommen hat, lässt von fremdem Druck im Umkreis nur einen Teil durch
   const gedaempft = teams.map(() => new Uint8Array(zonen));
   for (const { art, x: tx, y: ty, herr } of s.staetten) {
