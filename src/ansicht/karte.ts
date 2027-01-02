@@ -37,8 +37,6 @@ export class Karte {
   vortex: { x: number; y: number; front: number }[] = [];
   private grund = new Container();
   private land = new Graphics();
-  private streit = new Graphics(); // Marken an umkämpften Zonen
-  private streitStand = '';
   private tuerme: readonly (readonly [number, number])[] = [];
   private punkte: readonly (readonly [number, number])[] = [];
   private turmBild = new Graphics();
@@ -92,7 +90,7 @@ export class Karte {
     host.appendChild(this.app.canvas);
     // Kopf- und Fußzeile füllen sich erst nach dem Start: die Fläche folgt ihrem Rahmen, nicht nur dem Fenster
     new ResizeObserver(() => this.app.resize()).observe(host);
-    this.welt.addChild(this.grund, this.land, this.streit, this.turmBild, this.reichweiten, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.sturzEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
+    this.welt.addChild(this.grund, this.land, this.turmBild, this.reichweiten, this.gebaeude, this.werkGrund, this.werkWaren, this.werkOben, this.warenEbene, this.sturzEbene, this.decks, this.deckWaren, this.marken, this.sperren, this.warnt, this.oben);
     this.app.stage.addChild(this.welt);
     this.app.ticker.add(() => {
       this.ladeBilder();
@@ -142,8 +140,6 @@ export class Karte {
     this.werke = new Float64Array(0);
     this.stuerze.splice(0).forEach(({ s }) => s.destroy());
     this.land.clear();
-    this.streit.clear();
-    this.streitStand = '';
     this.grund.removeChildren().forEach((c) => c.destroy());
     this.offen = [];
     const boden = new TilingSprite({ texture: this.textur('boden', bodenBild), width: W * T, height: H * T });
@@ -453,22 +449,6 @@ export class Karte {
     });
   }
 
-  /** Wo zwei Seiten an einer Grenze drücken: eine Raute in der Farbe dessen, der im Vorteil ist; weiß = Patt */
-  setzeStreit(vorn: number[], schwach: number[]) {
-    const zw = W / GEBIET.zone, h = this.herr, z = GEBIET.zone * T;
-    const grenze = (i: number) => [i % zw ? i - 1 : -1, (i + 1) % zw ? i + 1 : -1, i - zw, i + zw].some((j) => h[j] !== undefined && h[j] !== h[i]);
-    const zeigen = vorn.map((v, i) => (v >= 0 && schwach[i] > 0 && grenze(i) ? `${i}.${v}` : '')).filter(Boolean);
-    const stand = zeigen.join();
-    if (stand === this.streitStand) return;
-    this.streitStand = stand;
-    const g = this.streit.clear();
-    for (const eintrag of zeigen) {
-      const [i, v] = eintrag.split('.').map(Number);
-      const x = (i % zw) * z + z / 2, y = Math.floor(i / zw) * z + z / 2, r = T * 0.5;
-      g.poly([x, y - r, x + r, y, x, y + r, x - r, y]).fill({ color: v ? this.farben.team[v - 1].zahl : 0xffffff, alpha: 0.75 });
-    }
-  }
-
   /** Gesperrte Felder der eigenen Fabrik: die eigenen weiß, die der Partner gelb */
   setzeSperren(sperre: Uint8Array, p: number, meine: number) {
     const felder: [number, boolean][] = [];
@@ -666,9 +646,10 @@ export class Karte {
     this.zeichneDecks();
   }
 
-  /** Wirkkreis eines Frontpostens, (x, y) ist sein linkes oberes Feld */
+  /** Bis hierhin nimmt ein Frontposten Gebiet ein; (x, y) ist sein linkes oberes Feld */
   private reichweite(g: Graphics, x: number, y: number, farbe: number, flaeche: number, rand: number) {
-    g.circle((x + 1.5) * T, (y + 1.5) * T, FRONTPOSTEN.radius * T).fill({ color: farbe, alpha: flaeche }).stroke({ width: 3, color: farbe, alpha: rand });
+    const felder = FRONTPOSTEN.halbwert * Math.sqrt(100 / GEBIET.schwelle - 1);
+    g.circle((x + 1.5) * T, (y + 1.5) * T, felder * T).fill({ color: farbe, alpha: flaeche }).stroke({ width: 3, color: farbe, alpha: rand });
   }
 
   /** Bauvorschau: halbtransparente Gebäude, Brückenweg und Abriss-Markierung */

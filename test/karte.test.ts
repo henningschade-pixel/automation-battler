@@ -11,10 +11,10 @@ describe('Karte', () => {
   const felderVon = (w: number) => s.vorkommen.flatMap((v, f) => (v === w ? [f] : []));
   const eigene = (w: number) => felderVon(w).filter((f) => f % W < W / 2);
 
-  it('nur die reine Grundform liegt im Startgebiet, weitere davon und die Mischfelder außerhalb', () => {
+  it('nur die reine Grundform liegt im Startgebiet, die Mischfelder außerhalb', () => {
     const rein = eigene(vorkommenWare(KLASSISCH, 'kreis'));
-    expect(rein.filter((f) => s.gebiet.besitzer(f) === 1).length).toBe(4);
-    expect(rein.filter((f) => s.gebiet.besitzer(f) === 0).length).toBe(18);
+    expect(rein.length).toBe(4);
+    for (const f of rein) expect(s.gebiet.besitzer(f)).toBe(1);
     for (const ware of zieheMisch(1, KLASSISCH)) {
       expect(felderVon(ware).length).toBeGreaterThan(0);
       for (const f of felderVon(ware)) expect(s.gebiet.besitzer(f), `${f % W},${Math.floor(f / W)}`).toBe(0);
@@ -35,7 +35,7 @@ describe('Übungsgegner auf der Spielkarte', () => {
   it('bekommt alle Posten gebaut und gewinnt gegen Nichtstun', { timeout: 60000 }, () => {
     const s = new Sim(1, { uebung: true });
     while (s.tick < 41 * 1200 && s.sieger < 0) s.schritt();
-    expect(s.posten(1)).toBe(UEBUNG.filter((e) => e.minute * 1200 < s.tick).reduce((n, e) => n + e.neu.length, 0));
+    expect(s.posten(1)).toBe(UEBUNG.reduce((n, e) => n + e.neu.length, 0));
     expect(s.sieger).toBe(1);
   });
 });

@@ -8,7 +8,6 @@ import { istForm } from './formen';
 import { Art, DX, DY, feld, felder, gegen, H, inKarte, nachbar, W } from './raster';
 import type { Befehl, Sim } from './sim';
 import { untergrundWeg } from './transport';
-import { nachweis } from './regeln';
 
 type Setzen = Extract<Befehl, { t: 'place' | 'dig' }>;
 /** Was zusammen gebaut wurde und zusammen repariert oder abgerissen wird */
@@ -51,6 +50,7 @@ export class KI {
   linien: Linie[] = [];
   extra: Extra | null = null;
   private geraeumt = -1; // Mission, für die eine Linie weichen musste
+  private forschung = 0; // Stelle in der Reihenfolge des Profils
   private gesperrt = new Map<string, number>(); // Vorhaben, das nicht ging: erst später wieder
   /** Tick des letzten Befehls, der etwas geändert hat, und die längste Pause bisher */
   zuletzt = 0;
@@ -79,19 +79,18 @@ export class KI {
   // ---------- Forschung ----------
   private forsche(s: Sim) {
     const reihe: readonly Forschung[] = KI_PROFILE[this.profil].reihenfolge;
-    const { forschung: f, geliefert, punkte } = s.seiten[this.p];
-    // offen und nicht noch an einen Nachweis gebunden
-    const geht = (w: Forschung) => !this.ohne.includes(w) && FORSCHUNG[w][f[w]] !== undefined && nachweis(w, f[w], geliefert)?.erfuellt !== false;
-    // der erste Eintrag der Reihenfolge, der noch fehlt und geht; auf Nachweise wartet die Liste nicht
-    const gesehen: Partial<Record<Forschung, number>> = {};
-    let was = reihe.find((w) => (gesehen[w] = (gesehen[w] ?? 0) + 1) > f[w] && geht(w));
+    const liste = reihe.filter((w) => !this.ohne.includes(w)), f = s.seiten[this.p].forschung;
+    let was: Forschung | undefined = liste[this.forschung];
     if (!was) { // Liste abgearbeitet: das Billigste, das noch offen ist
-      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'tunnel'] as const).filter(geht);
+      const offen = (['stufe', 'posten', 'band', 'foerderung', 'maschine', 'tunnel'] as const).filter((w) => FORSCHUNG[w][f[w]] !== undefined && !this.ohne.includes(w));
       offen.sort((a, b) => FORSCHUNG[a][f[a]] - FORSCHUNG[b][f[b]]);
       was = offen[0];
     }
-    if (!was || punkte < FORSCHUNG[was][f[was]]) return;
+    if (!was) return;
+    const kosten = FORSCHUNG[was][f[was]];
+    if (kosten !== undefined && s.seiten[this.p].punkte < kosten) return;
     s.anwenden({ t: 'research', p: this.p, was });
+    this.forschung++;
   }
 
   // ---------- Missionen ----------
@@ -597,9 +596,9 @@ export class KI {
       }
   }
 
-  /** Liegt fremdes oder freies Gebiet im Wirkradius eines Postens bei (x, y)? */
+  /** Liegt fremdes oder freies Gebiet dort, wo ein Posten bei (x, y) noch spürbar drückt? */
   private hatZiel(s: Sim, x: number, y: number): boolean {
-    const reich = FRONTPOSTEN.radius;
+    const reich = 2 * FRONTPOSTEN.halbwert;
     const meins = s.teams[this.p] + 1, n = GEBIET.zone;
     for (let z = 0; z < ZW * ZH; z++) {
       if (s.gebiet.herr[z] === meins) continue;
@@ -1223,8 +1222,7 @@ export class KI {
     const n = GEBAEUDE.posten.breit;
     for (let y = 1; y + n < H; y += 2)
       for (let x = 1; x + n < W; x += 2) {
-        // Posten stapeln nicht: dicht beieinander decken sie fast denselben Kreis ab
-        if (eigene.some((b) => Math.abs(b.x - x) < FRONTPOSTEN.radius / 2 && Math.abs(b.y - y) < FRONTPOSTEN.radius / 2)) continue;
+        if (eigene.some((b) => Math.abs(b.x - x) < 6 && Math.abs(b.y - y) < 6)) continue;
         const fs = felder('posten' as Art, x, y, 0)!;
         if (!fs.every((f) => this.nutzbar(s, f) && !sperre.has(f))) continue;
         out.push([x, y, (x + 1 - zx) ** 2 + (y + 1 - zy) ** 2]);

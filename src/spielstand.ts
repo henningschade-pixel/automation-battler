@@ -8,7 +8,7 @@ import type { Gegner } from './protokoll';
 import { Mitschrift } from './statistik';
 
 /** erhöhen, wenn sich die Felder des Zustands ändern: ältere Stände werden dann verworfen */
-export const SPIELSTAND = 2;
+export const SPIELSTAND = 3;
 
 export type Messung = Map<number, { an: number; ticks: number; wert: number }>;
 export interface Spielstand {

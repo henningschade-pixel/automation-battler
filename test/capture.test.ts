@@ -48,11 +48,13 @@ describe('Übernahme fester Gebäude', () => {
       st.herr = herr;
       gib(s, zone(st), 1); // Zone beim Angreifer
       const b = s.setze('posten', 1, st.x + 6, st.y, 0);
-      b.schub = b.wucht = 1000; b.aufbau = FRONTPOSTEN.aufbau;
+      b.schub = 1000; b.aufbau = FRONTPOSTEN.aufbau;
+      const a = s.setze('posten', 0, st.x + 6, st.y, 0); // drückt etwas schwächer vom selben Fleck
+      a.schub = 800; a.aufbau = FRONTPOSTEN.aufbau;
       gebietSchritt(s);
-      return s.gebiet.stark[zoneVon(feld(st.x + 7, st.y + 1))];
+      return s.gebiet.anspruch[zoneVon(feld(st.x + 7, st.y + 1))] - 1;
     };
-    expect(lauf(1)).toBeLessThan(lauf(0));
+    expect([lauf(0), lauf(1)]).toEqual([0, 1]);
   });
 
   it('der Zustand geht in die Prüfsumme ein', () => {

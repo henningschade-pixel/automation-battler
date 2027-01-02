@@ -198,9 +198,7 @@ describe('Missionen', () => {
     expect(lauf2()).toEqual(lauf2());
   });
 
-  // 600 s: seit der Frontregel (02.01.2027) baut die KI auf etwa doppelt so viel Gebiet, die Partien rechnen länger
-  // (in der GitHub-Prüfung 299 s bei vorher 100 bis 175 s)
-  it('die KI nimmt teil und holt Missionen; danach baut sie ihre Zusatzlinie ab', { timeout: 600000 }, async () => {
+  it('die KI nimmt teil und holt Missionen; danach baut sie ihre Zusatzlinie ab', { timeout: 300000 }, async () => {
     let geholt = 0, geliefert = 0;
     for (const seed of [1, 2, 3]) {
       const s = new Sim(seed, { wechselnd: true }), kis = [new KI(0, 'normal'), new KI(1, 'oekonom')];
